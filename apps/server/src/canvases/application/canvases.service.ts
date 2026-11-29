@@ -47,6 +47,7 @@ import {
   liveblocksRoomId,
 } from '@/canvases/domain/liveblocks.port';
 import { RoomsRepository } from '@/rooms/domain/rooms.repository';
+import { DomainError } from '@/shared/domain/domain-error';
 import { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
 
 export type CanvasViewerScope = {
@@ -54,6 +55,8 @@ export type CanvasViewerScope = {
   organizationId: string;
   workspaceRole: WorkspaceRole;
 };
+
+type Defer = (work: Promise<void>) => void;
 
 /** The hash the editor sends with a snapshot: SHA-256 of its JSON, as hex. */
 export function contentHashOf(snapshotJson: Record<string, unknown>) {
@@ -169,11 +172,16 @@ export class CanvasesService {
     );
   }
 
-  async openYjs(viewer: CanvasViewerScope, canvasId: string) {
+  async openYjs(viewer: CanvasViewerScope, canvasId: string, defer?: Defer) {
     const { canvas } = this.authorizedCanvas(
       viewer,
       await this.canvases.findYjsCheckpoint(viewer, canvasId),
       'view'
+    );
+    defer?.(
+      this.canvases.sweepYjsPrunes().catch((error: unknown) => {
+        this.logger.warn(`Could not sweep folded Yjs updates: ${error}`);
+      })
     );
     return {
       yjsState:
@@ -182,7 +190,11 @@ export class CanvasesService {
     };
   }
 
-  async appendYjs(viewer: CanvasViewerScope, input: AppendCanvasYjsInput) {
+  async appendYjs(
+    viewer: CanvasViewerScope,
+    input: AppendCanvasYjsInput,
+    defer: Defer
+  ) {
     await this.load(viewer, input.canvasId, 'edit');
     const update = Buffer.from(input.update, 'base64');
     if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
@@ -193,19 +205,27 @@ export class CanvasesService {
     } catch {
       throw canvasError('INVALID_YJS_UPDATE');
     }
-    await this.canvases.appendYjs({
-      ...input,
-      clientId: BigInt(input.clientId),
-      update,
-    });
-    const compaction = this.canvases
-      .compactCanvasYjs(input.canvasId)
+    const refusal = await this.canvases
+      .appendYjs({ ...input, clientId: BigInt(input.clientId), update })
       .catch((error: unknown) => {
-        this.logger.warn(
-          `Could not compact Yjs updates for ${input.canvasId}: ${error}`
-        );
+        if (
+          error instanceof DomainError &&
+          error.code === 'CANVAS_YJS_SIZE_LIMIT'
+        ) {
+          return error;
+        }
+        throw error;
       });
-    return { compaction };
+    defer(
+      this.canvases
+        .compactCanvasYjs(input.canvasId, { atSizeLimit: Boolean(refusal) })
+        .catch((error: unknown) => {
+          this.logger.warn(
+            `Could not compact Yjs updates for ${input.canvasId}: ${error}`
+          );
+        })
+    );
+    if (refusal) throw refusal;
   }
 
   async setAwareness(

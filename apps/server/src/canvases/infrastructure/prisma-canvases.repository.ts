@@ -40,11 +40,11 @@ const toRole = (role: CanvasRoleRow): CanvasRole =>
 const fromRole = (role: CanvasRole): CanvasRoleRow =>
   role === 'editor' ? 'EDITOR' : 'VIEWER';
 
-const YJS_COMPACTION_THRESHOLD = 500;
 const YJS_COMPACTION_BATCH_ROWS = 500;
 const YJS_COMPACTION_BATCH_BYTES = 1024 * 1024;
 const YJS_COMPACTION_TIMEOUT_MS = 10_000;
 const YJS_RETENTION_MS = 5 * 60_000;
+const YJS_PRUNE_UNARMED = new Date(0);
 const YJS_CANVAS_MAX_BYTES = 2_900_000;
 const AWARENESS_RETENTION_MS = 60_000;
 
@@ -267,36 +267,36 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
     canvasId: string,
     checkpoint: YjsCompactionCandidate
   ) {
-    if (checkpoint.pruneDue) {
-      const deleted = await tx.$executeRaw`
-        DELETE FROM "CanvasYjsUpdate"
-        WHERE "canvasId" = ${canvasId} AND "id" IN (
-          SELECT "id" FROM "CanvasYjsUpdate"
-          WHERE "canvasId" = ${canvasId} AND "id" <= ${checkpoint.yjsPruneThrough}
-          ORDER BY "id" LIMIT ${YJS_COMPACTION_BATCH_ROWS}
-        )
-      `;
-      if (deleted === YJS_COMPACTION_BATCH_ROWS) return;
-    } else if (
-      checkpoint.yjsPruneAfter ||
-      checkpoint.yjsWatermark === checkpoint.yjsPruneThrough
-    ) {
-      return;
-    }
+    const deleted = await tx.$executeRaw`
+      DELETE FROM "CanvasYjsUpdate"
+      WHERE "canvasId" = ${canvasId} AND "id" IN (
+        SELECT "id" FROM "CanvasYjsUpdate"
+        WHERE "canvasId" = ${canvasId} AND "id" <= ${checkpoint.yjsPruneThrough}
+        ORDER BY "id" LIMIT ${YJS_COMPACTION_BATCH_ROWS}
+      )
+    `;
+    if (deleted === YJS_COMPACTION_BATCH_ROWS) return;
 
-    // This watermark was committed before we started its retention window.
     await tx.$executeRaw`
       UPDATE "Canvas"
-      SET "yjsPruneThrough" = ${checkpoint.yjsWatermark},
-          "yjsPruneAfter" = CASE
-            WHEN ${checkpoint.yjsWatermark} > ${checkpoint.yjsPruneThrough}
-            THEN (clock_timestamp() AT TIME ZONE 'UTC') + ${YJS_RETENTION_MS} * interval '1 millisecond'
+      SET "yjsPruneAfter" = CASE
+            WHEN "yjsWatermark" > "yjsPruneThrough" THEN ${YJS_PRUNE_UNARMED}
           END
       WHERE "id" = ${canvasId}
     `;
   }
 
-  async compactCanvasYjs(canvasId: string) {
+  async sweepYjsPrunes() {
+    const [canvas] = await this.db.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "Canvas"
+      WHERE "yjsPruneAfter" <= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+      ORDER BY "yjsPruneAfter"
+      LIMIT 1
+    `;
+    if (canvas) await this.compactCanvasYjs(canvas.id);
+  }
+
+  async compactCanvasYjs(canvasId: string, { atSizeLimit = false } = {}) {
     const olderThan = new Date(Date.now() - YJS_RETENTION_MS);
     const unfolded = Prisma.sql`
       FROM "CanvasYjsUpdate"
@@ -307,35 +307,32 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
       SELECT "yjsWatermark", "yjsUnfoldedBytes", "yjsPruneThrough", "yjsPruneAfter",
         COALESCE("yjsPruneAfter" <= (clock_timestamp() AT TIME ZONE 'UTC'), false) AS "pruneDue",
         COALESCE((SELECT "createdAt" ${unfolded} LIMIT 1) < ${olderThan}, false)
-          AND EXISTS (SELECT 1 ${unfolded} LIMIT 1 OFFSET ${YJS_COMPACTION_THRESHOLD})
+          AND (${atSizeLimit} OR "yjsUnfoldedBytes" >= ${YJS_COMPACTION_BATCH_BYTES}
+            OR EXISTS (SELECT 1 ${unfolded} LIMIT 1 OFFSET ${YJS_COMPACTION_BATCH_ROWS}))
           AS "shouldFold"
       FROM "Canvas" AS canvas WHERE "id" = ${canvasId}
     `;
     const [candidate] =
       await this.db.$queryRaw<YjsCompactionCandidate[]>(readiness);
-    if (
-      !candidate ||
-      !(
-        candidate.shouldFold ||
-        candidate.pruneDue ||
-        (!candidate.yjsPruneAfter &&
-          candidate.yjsWatermark > candidate.yjsPruneThrough)
-      )
-    )
-      return;
+    if (!candidate || !(candidate.shouldFold || candidate.pruneDue)) return;
 
-    await this.db.$transaction(
+    const armPrune = await this.db.$transaction(
       async (tx) => {
         const [lock] = await tx.$queryRaw<{ acquired: boolean }[]>`
           SELECT pg_try_advisory_xact_lock(hashtextextended(${`canvas-yjs:${canvasId}`}, 0)) AS acquired
         `;
-        if (!lock?.acquired) return;
+        if (!lock?.acquired) return false;
 
         const [checkpoint] =
           await tx.$queryRaw<YjsCompactionCandidate[]>(readiness);
-        if (!checkpoint) return;
-        await this.pruneCanvasYjs(tx, canvasId, checkpoint);
-        if (!checkpoint.shouldFold) return;
+        if (!checkpoint) return false;
+        if (
+          checkpoint.pruneDue &&
+          checkpoint.yjsPruneAfter?.getTime() !== YJS_PRUNE_UNARMED.getTime()
+        ) {
+          await this.pruneCanvasYjs(tx, canvasId, checkpoint);
+        }
+        if (!checkpoint.shouldFold) return checkpoint.pruneDue;
 
         const rows = await tx.$queryRaw<
           { id: bigint; update: Uint8Array<ArrayBuffer> }[]
@@ -357,7 +354,7 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
           ORDER BY updates."id"
         `;
         const last = rows.at(-1);
-        if (!last) return;
+        if (!last) return checkpoint.pruneDue;
 
         const { yjsState } = await tx.canvas.findUniqueOrThrow({
           where: { id: canvasId },
@@ -371,20 +368,33 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
         const updates = rows.map((row) => row.update);
         if (yjsState) updates.unshift(yjsState);
         const state = mergeUpdates(updates);
-        if (state.byteLength + unfoldedBytes > YJS_CANVAS_MAX_BYTES) return;
+        if (state.byteLength + unfoldedBytes > YJS_CANVAS_MAX_BYTES) {
+          return checkpoint.pruneDue;
+        }
 
         await tx.$executeRaw`
           UPDATE "Canvas"
           SET "yjsState" = ${state}, "yjsWatermark" = ${last.id},
+              "yjsPruneAfter" = COALESCE("yjsPruneAfter", ${YJS_PRUNE_UNARMED}),
               "yjsUnfoldedBytes" = ${unfoldedBytes}, "yjsCompactions" = "yjsCompactions" + 1
           WHERE "id" = ${canvasId}
         `;
+        return checkpoint.pruneDue || !checkpoint.yjsPruneAfter;
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
         timeout: YJS_COMPACTION_TIMEOUT_MS,
       }
     );
+
+    if (!armPrune) return;
+    // A fold must commit before its retention clock starts. The marker lets a sweep retry this write.
+    await this.db.$executeRaw`
+      UPDATE "Canvas"
+      SET "yjsPruneThrough" = "yjsWatermark",
+          "yjsPruneAfter" = (clock_timestamp() AT TIME ZONE 'UTC') + ${YJS_RETENTION_MS} * interval '1 millisecond'
+      WHERE "id" = ${canvasId} AND "yjsPruneAfter" = ${YJS_PRUNE_UNARMED}
+    `;
   }
 
   async setAwareness({

@@ -39,6 +39,9 @@ CREATE UNIQUE INDEX "CanvasYjsUpdate_canvasId_batchId_key" ON "CanvasYjsUpdate"(
 -- CreateIndex
 CREATE INDEX "CanvasAwareness_userId_idx" ON "CanvasAwareness"("userId");
 
+-- CreateIndex
+CREATE INDEX "Canvas_yjsPruneAfter_idx" ON "Canvas"("yjsPruneAfter");
+
 -- AddForeignKey
 ALTER TABLE "CanvasYjsUpdate" ADD CONSTRAINT "CanvasYjsUpdate_canvasId_fkey" FOREIGN KEY ("canvasId") REFERENCES "Canvas"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

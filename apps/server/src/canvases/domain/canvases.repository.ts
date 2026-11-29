@@ -94,7 +94,11 @@ export abstract class CanvasesRepository {
   ): Promise<StoredCanvasYjsCheckpoint | null>;
 
   abstract appendYjs(batch: CanvasYjsBatch): Promise<void>;
-  abstract compactCanvasYjs(canvasId: string): Promise<void>;
+  abstract compactCanvasYjs(
+    canvasId: string,
+    options?: { atSizeLimit: boolean }
+  ): Promise<void>;
+  abstract sweepYjsPrunes(): Promise<void>;
   abstract setAwareness(state: CanvasAwarenessState): Promise<void>;
   abstract clearAwareness(key: CanvasAwarenessKey): Promise<void>;
 

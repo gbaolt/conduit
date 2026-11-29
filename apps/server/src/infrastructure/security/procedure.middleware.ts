@@ -30,20 +30,31 @@ function characteristicsOf(
   const user = context.user ? { userId: context.user.id } : {};
   if (subject === 'canvas') {
     const canvas = CanvasIdInputSchema.safeParse(input);
-    if (canvas.success) return { ...user, canvasId: canvas.data.canvasId };
+    return { ...user, canvasId: canvas.data?.canvasId || '(missing canvasId)' };
   }
   return user;
 }
 
-// One protect() per request: bot detection and the tier's rate limit share a call so neither double-counts.
+// One protect() per request so bot detection and the tier's limits share a call.
 // An anonymous tier has no user, so it limits by IP. A workspace tier chains after `workspaceMember`.
-function security(maxPerMinute: number, subject: Subject = 'user') {
-  const rateLimit = slidingWindow({
+function rateLimit(maxPerMinute: number, subject: Subject) {
+  return slidingWindow({
     mode: 'LIVE',
     characteristics: [...CHARACTERISTICS[subject]],
     interval: '1m',
     max: maxPerMinute,
   });
+}
+
+function security(
+  maxPerMinute: number,
+  subject: Subject = 'user',
+  additionalUserLimit?: number
+) {
+  const limits = [
+    ...rateLimit(maxPerMinute, subject),
+    ...(additionalUserLimit ? rateLimit(additionalUserLimit, 'user') : []),
+  ];
 
   return os
     .$context<{
@@ -53,7 +64,7 @@ function security(maxPerMinute: number, subject: Subject = 'user') {
       organizationId?: string;
     }>()
     .middleware(async ({ context, next }, input) => {
-      const client = context.arcjet.withRule(bots).withRule(rateLimit);
+      const client = context.arcjet.withRule(bots).withRule(limits);
       const decision = await client.protect(
         context.request,
         // Arcjet's type combines the characteristics of every possible rule.
@@ -86,8 +97,8 @@ function security(maxPerMinute: number, subject: Subject = 'user') {
 export const arcjet = {
   read: security(300),
   write: security(40),
-  // A 50 ms outbox sends 1,200 appends/minute. Double it for awareness and retries.
-  collaboration: security(2_400, 'canvas'),
+  // Three tabs at 20 appends and 10 awareness updates per second use 5,400/minute.
+  collaboration: security(2_400, 'canvas', 7_200),
   heavyWrite: security(5),
   /** Chain after `workspaceMember`. For work that spends a shared provider quota, so it limits the workspace, not the member. */
   heavyWriteByWorkspace: security(10, 'workspace'),

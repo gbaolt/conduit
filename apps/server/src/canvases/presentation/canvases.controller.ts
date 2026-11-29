@@ -172,7 +172,11 @@ export class CanvasesController {
       .use(arcjet.read)
       .use(workspaceMember)
       .handler(({ context, input }) =>
-        this.canvasesService.openYjs(viewerOf(context), input.canvasId)
+        this.canvasesService.openYjs(
+          viewerOf(context),
+          input.canvasId,
+          waitUntil
+        )
       );
   }
 
@@ -182,13 +186,9 @@ export class CanvasesController {
       .use(authorized)
       .use(arcjet.collaboration)
       .use(workspaceMember)
-      .handler(async ({ context, input }) => {
-        const { compaction } = await this.canvasesService.appendYjs(
-          viewerOf(context),
-          input
-        );
-        waitUntil(compaction);
-      });
+      .handler(({ context, input }) =>
+        this.canvasesService.appendYjs(viewerOf(context), input, waitUntil)
+      );
   }
 
   @Implement(contract.canvases.setAwareness)

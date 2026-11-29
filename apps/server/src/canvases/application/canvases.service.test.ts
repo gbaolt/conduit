@@ -5,10 +5,11 @@ import {
   type Room,
 } from '@conduit/contract';
 import type { Prisma } from '@generated/prisma/client';
-import { createProcedureClient, implement } from '@orpc/server';
+import { createProcedureClient, implement, os } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { applyUpdate, Doc, encodeStateAsUpdate } from 'yjs';
+import { z } from 'zod';
 
 import type { CanvasCommentsRepository } from '@/canvases/domain/canvas-comments.repository';
 import { canvasError } from '@/canvases/domain/canvas-errors';
@@ -258,7 +259,10 @@ function setup(
       );
     },
     appendYjs: vi.fn<CanvasesRepository['appendYjs']>(async () => {}),
-    compactCanvasYjs: async () => {},
+    compactCanvasYjs: vi.fn<CanvasesRepository['compactCanvasYjs']>(
+      async () => {}
+    ),
+    sweepYjsPrunes: vi.fn<CanvasesRepository['sweepYjsPrunes']>(async () => {}),
     setAwareness: vi.fn<CanvasesRepository['setAwareness']>(async () => {}),
     clearAwareness: async () => {},
     findForLink: async (scope, id) => {
@@ -382,7 +386,7 @@ function setup(
 }
 
 describe('CanvasesService', () => {
-  it('shares a collaboration rate-limit bucket only within the same user and canvas', async () => {
+  it('limits collaboration both per canvas and across all canvases for a user', async () => {
     const protect = vi.fn(async () => ({
       isErrored: () => false,
       isDenied: () => false,
@@ -408,11 +412,91 @@ describe('CanvasesService', () => {
         characteristics: ['userId', 'canvasId'],
         max: 2_400,
       }),
+      expect.objectContaining({
+        characteristics: ['userId'],
+        max: 7_200,
+      }),
     ]);
     expect(protect.mock.calls).toEqual([
       [{}, { userId: alice.userId, canvasId: 'one' }],
       [{}, { userId: alice.userId, canvasId: 'two' }],
     ]);
+  });
+
+  it('supplies a fixed rate-limit bucket when the collaboration input lacks a canvas ID', async () => {
+    const protect = vi.fn(async () => ({
+      isErrored: () => false,
+      isDenied: () => false,
+    }));
+    const withRule = vi.fn();
+    withRule.mockReturnValue({ withRule, protect });
+    const client = createProcedureClient(
+      os
+        .input(z.unknown())
+        .use(arcjet.collaboration)
+        .handler(() => {}),
+      {
+        context: {
+          request: {},
+          user: { id: alice.userId },
+          arcjet: { withRule },
+        } as never,
+      }
+    );
+
+    await client({});
+    await client({ clientId: '1' });
+
+    expect(protect.mock.calls).toEqual([
+      [{}, { userId: alice.userId, canvasId: '(missing canvasId)' }],
+      [{}, { userId: alice.userId, canvasId: '(missing canvasId)' }],
+    ]);
+  });
+
+  it('schedules compaction when the canvas refuses an append at the size limit', async () => {
+    const { service, repository } = setup();
+    const canvas = await service.create(alice, {});
+    repository.appendYjs.mockRejectedValueOnce(
+      canvasError('CANVAS_YJS_SIZE_LIMIT')
+    );
+    const defer = vi.fn();
+
+    await expect(
+      service.appendYjs(
+        alice,
+        {
+          canvasId: canvas.id,
+          clientId: '1',
+          batchId: 'at-cap',
+          update: 'AAA=',
+        },
+        defer
+      )
+    ).rejects.toMatchObject({ code: 'CANVAS_YJS_SIZE_LIMIT' });
+
+    expect(defer).toHaveBeenCalledWith(expect.any(Promise));
+    expect(repository.compactCanvasYjs).toHaveBeenCalledWith(canvas.id, {
+      atSizeLimit: true,
+    });
+  });
+
+  it('sweeps folded rows only after an authorized canvas open', async () => {
+    const { service, repository } = setup();
+    const canvas = await service.create(alice, {});
+    const defer = vi.fn<(work: Promise<void>) => void>();
+
+    await expect(service.openYjs(bob, canvas.id, defer)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(repository.sweepYjsPrunes).not.toHaveBeenCalled();
+    expect(defer).not.toHaveBeenCalled();
+
+    await expect(service.openYjs(alice, canvas.id, defer)).resolves.toEqual({
+      yjsState: null,
+      yjsWatermark: '0',
+    });
+    expect(defer).toHaveBeenCalledWith(expect.any(Promise));
+    expect(repository.sweepYjsPrunes).toHaveBeenCalledOnce();
   });
 
   it('accepts at most 256 KiB of decoded Yjs update bytes', async () => {
@@ -431,7 +515,9 @@ describe('CanvasesService', () => {
       update: Buffer.alloc(limit + 1).toString('base64'),
     };
     expect(AppendCanvasYjsInputSchema.safeParse(oversized).success).toBe(false);
-    await expect(service.appendYjs(alice, oversized)).rejects.toMatchObject({
+    await expect(
+      service.appendYjs(alice, oversized, vi.fn())
+    ).rejects.toMatchObject({
       code: 'INVALID_YJS_UPDATE',
     });
     expect(repository.appendYjs).not.toHaveBeenCalled();
@@ -483,12 +569,16 @@ describe('CanvasesService', () => {
     const { service, repository } = setup();
     const canvas = await service.create(alice, {});
     await expect(
-      service.appendYjs(alice, {
-        canvasId: canvas.id,
-        clientId: '1',
-        batchId: 'malformed',
-        update: '/w==',
-      })
+      service.appendYjs(
+        alice,
+        {
+          canvasId: canvas.id,
+          clientId: '1',
+          batchId: 'malformed',
+          update: '/w==',
+        },
+        vi.fn()
+      )
     ).rejects.toMatchObject({ code: 'INVALID_YJS_UPDATE' });
     expect(repository.appendYjs).not.toHaveBeenCalled();
   });
@@ -1710,17 +1800,20 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
       batchId: 'batch',
       update: Buffer.from(update).toString('base64'),
     };
-    await expect(service.appendYjs(member, input)).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
+    const defer = vi.fn<(work: Promise<void>) => void>();
+    await expect(service.appendYjs(member, input, defer)).rejects.toMatchObject(
+      {
+        code: 'FORBIDDEN',
+      }
+    );
     const where = { canvasId: canvas.id };
     expect(await prisma.canvasYjsUpdate.count({ where })).toBe(0);
 
-    const appends = await Promise.all([
-      service.appendYjs(owner, input),
-      service.appendYjs(owner, input),
+    await Promise.all([
+      service.appendYjs(owner, input, defer),
+      service.appendYjs(owner, input, defer),
     ]);
-    await Promise.all(appends.map(({ compaction }) => compaction));
+    await Promise.all(defer.mock.calls.map(([work]) => work));
     expect(await prisma.canvasYjsUpdate.findMany({ where })).toMatchObject([
       { batchId: 'batch', clientId: BigInt(clientId) },
     ]);
@@ -1744,6 +1837,11 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     const opened = await service.openYjs(owner, canvas.id);
     expect(opened.yjsWatermark).toBe(ids[499]);
     if (!opened.yjsState) throw new Error('Missing compacted Yjs state.');
+    const { yjsPruneAfter } = await prisma.canvas.findUniqueOrThrow({
+      where: { id: canvas.id },
+      select: { yjsPruneAfter: true },
+    });
+    expect(yjsPruneAfter?.getTime()).toBeGreaterThan(Date.now());
     const delayed = await readYjsStream(canvas.id, opening.yjsWatermark);
     expect(delayed).toHaveLength(502);
     expect(delayed.map(({ id }) => id)).toEqual(expect.arrayContaining(ids));
@@ -1752,16 +1850,14 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     expect(openingDoc.getText().toString()).toBe(text);
     openingDoc.destroy();
 
-    await repository.compactCanvasYjs(canvas.id);
-    await repository.compactCanvasYjs(canvas.id);
-    expect(await readYjsStream(canvas.id, opening.yjsWatermark)).toHaveLength(
-      502
-    );
     await prisma.canvas.update({
       where: { id: canvas.id },
       data: { yjsPruneAfter: old() },
     });
-    await repository.compactCanvasYjs(canvas.id);
+    const anotherCanvas = await service.create(owner, {});
+    const defer = vi.fn<(work: Promise<void>) => void>();
+    await service.openYjs(owner, anotherCanvas.id, defer);
+    await Promise.all(defer.mock.calls.map(([work]) => work));
     const tail = await readYjsStream(canvas.id, opening.yjsWatermark);
     expect(tail.map(({ id }) => id)).toEqual(
       expect.arrayContaining(ids.slice(500))
@@ -1788,6 +1884,56 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     });
   });
 
+  it.each([1, 11])(
+    'recovers append capacity after a refusal with %i old updates',
+    async (rowCount) => {
+      const canvas = await service.create(owner, {});
+      const doc = new Doc();
+      doc.getText().insert(0, 'x'.repeat(240 * 1024));
+      const update = encodeStateAsUpdate(doc);
+      const input = {
+        canvasId: canvas.id,
+        clientId: doc.clientID.toString(),
+        batchId: 'retry-at-cap',
+        update: Buffer.from(update).toString('base64'),
+      };
+      if (rowCount === 1) {
+        doc.getText().insert(0, 'y'.repeat(2_250_000));
+        await prisma.canvas.update({
+          where: { id: canvas.id },
+          data: { yjsState: Uint8Array.from(encodeStateAsUpdate(doc)) },
+        });
+      }
+      doc.destroy();
+      await seedOldUpdates(
+        canvas.id,
+        Number(input.clientId),
+        Array<Uint8Array<ArrayBuffer>>(rowCount).fill(Uint8Array.from(update))
+      );
+      const defer = vi.fn<(work: Promise<void>) => void>();
+
+      await expect(
+        service.appendYjs(owner, input, defer)
+      ).rejects.toMatchObject({
+        code: 'CANVAS_YJS_SIZE_LIMIT',
+      });
+      await Promise.all(defer.mock.calls.map(([work]) => work));
+      const checkpoint = await service.openYjs(owner, canvas.id);
+      expect(BigInt(checkpoint.yjsWatermark)).toBeGreaterThan(0n);
+
+      defer.mockClear();
+      await expect(
+        service.appendYjs(owner, input, defer)
+      ).resolves.toBeUndefined();
+      await Promise.all(defer.mock.calls.map(([work]) => work));
+      expect(
+        await prisma.canvasYjsUpdate.count({
+          where: { canvasId: canvas.id, batchId: input.batchId },
+        })
+      ).toBe(1);
+    }
+  );
+
   it('folds no more than one MiB of update rows in one run', async () => {
     const canvas = await service.create(owner, {});
     const doc = new Doc();
@@ -1795,11 +1941,11 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     const large = Uint8Array.from(encodeStateAsUpdate(doc));
     const clientId = doc.clientID;
     doc.destroy();
-    const { updates } = textUpdates(495);
-    await seedOldUpdates(canvas.id, clientId, [
-      ...Array<Uint8Array<ArrayBuffer>>(6).fill(large),
-      ...updates,
-    ]);
+    await seedOldUpdates(
+      canvas.id,
+      clientId,
+      Array<Uint8Array<ArrayBuffer>>(6).fill(large)
+    );
     const rows = await prisma.canvasYjsUpdate.findMany({
       where: { canvasId: canvas.id },
       orderBy: { id: 'asc' },

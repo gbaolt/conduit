@@ -703,6 +703,7 @@ model Canvas {
 
   @@index([organizationId, roomId])
   @@index([organizationId, updatedAt(sort: Desc)])
+  @@index([yjsPruneAfter])
 }
 
 model CanvasYjsUpdate {
