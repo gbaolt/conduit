@@ -101,8 +101,8 @@ Each milestone ships its core features first, then the AI feature that depends o
 | [M0](#m0-workspace-admin)                  | Invitations, member management, settings | None                        | Shipped     |
 | [M1](#m1-messaging)                        | Messages, threads, DMs, realtime         | Summaries                   | Shipped     |
 | [M2](#m2-activity-and-notifications)       | Activity feed, notifications             | Smart Activity, Catch me up | Shipped     |
-| [M3](#m3-files-and-search)                 | Files, search, command menu              | Ask Conduit                 | In progress |
-| [M4](#m4-canvas)                           | Canvas                                   | Thread to canvas            | In progress |
+| [M3](#m3-files-and-search)                 | Files, search, command menu              | Ask Conduit                 | Shipped     |
+| [M4](#m4-canvas)                           | Canvas                                   | Thread to canvas            | Shipped     |
 | [M5](#m5-kanban)                           | Kanban boards                            | Actions and decisions       | Not started |
 | [M6](#m6-workflows)                        | Workflows                                | Plain-English workflows     | Not started |
 | [M7](#m7-admin-analytics-and-ai-teammates) | Admin analytics                          | AI teammates                | Not started |
@@ -196,19 +196,21 @@ Members need to know what needs them without reading every channel.
 
 Teams share files in chat and need to find old answers. Ask Conduit answers from the same index that search uses.
 
-| ID    | Sub-feature                                                                            | Status  | PR  |
-| ----- | -------------------------------------------------------------------------------------- | ------- | --- |
-| M3.1  | Upload by dragging, pasting, or picking a file. The browser uploads straight to S3.    | Shipped |     |
-| M3.2  | Attach files to messages                                                               | Shipped |     |
-| M3.3  | Preview images, video, and PDFs inside the message                                     | Shipped |     |
-| M3.4  | A **Files** page with every file you can access, filtered by channel, person, and type | Shipped |     |
-| M3.5  | Cap each file at 50 MB                                                                 | Shipped |     |
-| M3.6  | Cap each workspace at 10 GB, and stop uploads at the cap with a message that says why  | Shipped |     |
-| M3.7  | Search messages, files, channels, and people                                           | Shipped |     |
-| M3.8  | Search filters: `in:`, `from:`, `has:file`, `before:`, and `after:`                    | Shipped |     |
-| M3.9  | A `Ctrl+K` command menu to jump to any channel or DM                                   | Shipped |     |
-| M3.10 | Show only results the member can access                                                | Shipped |     |
-| M3.11 | AI: Ask Conduit answers questions and cites each source                                | Shipped |     |
+| ID    | Sub-feature                                                                            | Status  | PR                                               |
+| ----- | -------------------------------------------------------------------------------------- | ------- | ------------------------------------------------ |
+| M3.1  | Upload by dragging, pasting, or picking a file. The browser uploads straight to S3.    | Shipped | [#96](https://github.com/gbaolt/conduit/pull/96) |
+| M3.2  | Attach files to messages                                                               | Shipped | [#96](https://github.com/gbaolt/conduit/pull/96) |
+| M3.3  | Preview images, video, and PDFs inside the message                                     | Shipped | [#96](https://github.com/gbaolt/conduit/pull/96) |
+| M3.4  | A **Files** page with every file you can access, filtered by channel, person, and type | Shipped | [#96](https://github.com/gbaolt/conduit/pull/96) |
+| M3.5  | Cap each file at 50 MB                                                                 | Shipped | [#96](https://github.com/gbaolt/conduit/pull/96) |
+| M3.6  | Cap each workspace at 10 GB, and stop uploads at the cap with a message that says why  | Shipped | [#96](https://github.com/gbaolt/conduit/pull/96) |
+| M3.7  | Search messages, files, channels, and people                                           | Shipped | [#97](https://github.com/gbaolt/conduit/pull/97) |
+| M3.8  | Search filters: `in:`, `from:`, `has:file`, `before:`, and `after:`                    | Shipped | [#97](https://github.com/gbaolt/conduit/pull/97) |
+| M3.9  | A `Ctrl+K` command menu to jump to any channel or DM                                   | Shipped | [#96](https://github.com/gbaolt/conduit/pull/96) |
+| M3.10 | Show only results the member can access                                                | Shipped | [#97](https://github.com/gbaolt/conduit/pull/97) |
+| M3.11 | AI: Ask Conduit answers questions and cites each source                                | Shipped | [#98](https://github.com/gbaolt/conduit/pull/98) |
+
+M3 shipped to `main` in [#103](https://github.com/gbaolt/conduit/pull/103).
 
 **Exit check.** A member uploads a PDF to a private channel. A member outside that channel can't find it in search or on the **Files** page, and Ask Conduit doesn't use it in their answers.
 
@@ -224,9 +226,11 @@ Some talk needs to become a document that people keep editing. A canvas is attac
 | M4.4 | Mentions and checklists                                                       | Shipped | [#104](https://github.com/gbaolt/conduit/pull/104) |
 | M4.5 | Embed a message in a canvas                                                   | Shipped | [#106](https://github.com/gbaolt/conduit/pull/106) |
 | M4.6 | Version history                                                               | Shipped | [#107](https://github.com/gbaolt/conduit/pull/107) |
-| M4.7 | AI: turn a thread into a canvas draft                                         | Shipped |                                                    |
+| M4.7 | AI: turn a thread into a canvas draft                                         | Shipped | [#108](https://github.com/gbaolt/conduit/pull/108) |
 
-Later: canvas templates, and export to PDF or Markdown.
+M4 shipped to `main` in [#124](https://github.com/gbaolt/conduit/pull/124).
+
+Canvas templates and Markdown export shipped in [#111](https://github.com/gbaolt/conduit/pull/111) and [#119](https://github.com/gbaolt/conduit/pull/119), respectively. PDF export remains planned.
 
 **Exit check.** Two members edit the same canvas at once without losing each other's changes. A thread turned into a canvas keeps a link to every message it drew from.
 

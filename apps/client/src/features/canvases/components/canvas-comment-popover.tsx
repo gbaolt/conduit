@@ -74,7 +74,7 @@ function CanvasCommentPopoverForm({ draft }: { draft: CanvasCommentDraft }) {
           }}
           className="min-h-20 resize-none"
         />
-        <div className="flex justify-end gap-2">
+        <div className="bg-muted/50 -mx-2 -mb-2 flex flex-col-reverse gap-2 rounded-b-lg border-t p-2 sm:flex-row sm:justify-end">
           <Button variant="ghost" size="sm" onClick={close}>
             Cancel
           </Button>

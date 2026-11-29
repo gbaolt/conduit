@@ -466,7 +466,7 @@ function CanvasCommentsPanelContent() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 border-b">
-        <div className="flex h-12 items-center justify-between gap-2 px-4">
+        <div className="flex h-12 items-center justify-between gap-2 pr-2 pl-4">
           <h2 className="text-base font-semibold">Comments</h2>
           <Button
             variant="ghost"
