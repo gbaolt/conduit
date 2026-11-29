@@ -9,27 +9,36 @@ import {
   SessionOutputSchema,
 } from '@conduit/contract';
 import { createRealtimeClient } from '@neon/realtime/client';
+import { neon } from '@neondatabase/serverless';
 import { Doc, encodeStateAsUpdate, encodeStateVector } from 'yjs';
 
 const INTERVAL_MS = 50;
-const DURATION_MS = 120_000;
+const DEFAULT_DURATION_MS = 120_000;
+const COMPACTION_WINDOW_MS = 5 * 60_000;
 const P95_LIMIT_MS = 150;
 const ARRIVAL_GRACE_MS = 10_000;
 const RENEWAL_MARGIN_MS = 10_000;
 
 type UpdateRow = { id: string; clientId: string; update: Uint8Array };
 
-function required(name: string) {
-  const value = process.env[name];
+function setting(name: string, fallback?: string) {
+  const value = process.env[name] ?? fallback;
   if (!value) throw new Error(`Set ${name}.`);
   return value;
 }
 
-const apiUrl = required('API_URL').replace(/\/$/, '');
+const apiUrl = setting('API_URL').replace(/\/$/, '');
+const durationMs = Number(
+  setting('DURATION_MS', DEFAULT_DURATION_MS.toString())
+);
+if (!Number.isSafeInteger(durationMs) || durationMs <= 0) {
+  throw new Error('DURATION_MS must be a positive integer.');
+}
+const sql = neon(setting('DATABASE_URL'));
 
 async function request(
   cookie: string,
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'DELETE',
   path: string,
   body?: unknown
 ) {
@@ -48,9 +57,19 @@ function percentile(sorted: number[], percent: number) {
   return sorted[Math.ceil((percent / 100) * sorted.length) - 1] ?? Infinity;
 }
 
+async function compactionsOf(canvasId: string) {
+  const [canvas] =
+    await sql`SELECT "yjsCompactions" FROM "Canvas" WHERE "id" = ${canvasId}`;
+  const count: unknown = canvas?.yjsCompactions;
+  if (typeof count !== 'number') {
+    throw new Error('Set DATABASE_URL to the database used by API_URL.');
+  }
+  return count;
+}
+
 async function main() {
-  const owner = required('COOKIE');
-  const cookies = [owner, required('COOKIE_2'), required('COOKIE_3')];
+  const owner = setting('COOKIE');
+  const cookies = [owner, setting('COOKIE_2'), setting('COOKIE_3')] as const;
   const sessions = await Promise.all(
     cookies.map(async (cookie) =>
       SessionOutputSchema.parse(
@@ -84,6 +103,27 @@ async function main() {
   );
   const canvasPath = `/canvases/${encodeURIComponent(canvas.id)}`;
   console.log(`Scratch canvas ${canvas.id}`);
+  try {
+    await measure({ canvasId: canvas.id, canvasPath, cookies, userIds, run });
+  } finally {
+    await request(owner, 'DELETE', canvasPath);
+  }
+}
+
+async function measure({
+  canvasId,
+  canvasPath,
+  cookies: [owner, ...otherCookies],
+  userIds,
+  run,
+}: {
+  canvasId: string;
+  canvasPath: string;
+  cookies: readonly [string, ...string[]];
+  userIds: string[];
+  run: string;
+}) {
+  const initialCompactions = await compactionsOf(canvasId);
   await request(owner, 'POST', canvasPath + '/members', {
     userIds: userIds.slice(1),
     role: 'editor',
@@ -93,7 +133,7 @@ async function main() {
   );
   const stream = {
     kind: 'canvasYjs',
-    canvasId: canvas.id,
+    canvasId,
     after: yjsWatermark,
   } satisfies LiveStream;
   const seal = async () =>
@@ -105,7 +145,10 @@ async function main() {
   const subscription = client.subscribe<UpdateRow>(sealed, {
     materialize: false,
   });
-  const writers = cookies.map((cookie) => ({ cookie, doc: new Doc() }));
+  const writers = [owner, ...otherCookies].map((cookie) => ({
+    cookie,
+    doc: new Doc(),
+  }));
   const sentAt = new Map<string, number>();
   const latencies: number[] = [];
   const pending = new Set<Promise<void>>();
@@ -145,13 +188,13 @@ async function main() {
       }),
     ]);
     let nextRenewal = Math.min(
-      Date.now() + DURATION_MS / 2,
+      Date.now() + durationMs / 2,
       sealed.expiresAt - RENEWAL_MARGIN_MS
     );
     let renewal: Promise<void> | undefined;
     const startedAt = performance.now();
 
-    for (let elapsed = 0; elapsed < DURATION_MS; elapsed += INTERVAL_MS) {
+    for (let elapsed = 0; elapsed < durationMs; elapsed += INTERVAL_MS) {
       await sleep(Math.max(0, startedAt + elapsed - performance.now()));
       if (renewalError) throw renewalError;
       if (!renewal && Date.now() >= nextRenewal) {
@@ -197,8 +240,8 @@ async function main() {
     if (renewalError) throw renewalError;
     const deadline = performance.now() + ARRIVAL_GRACE_MS;
     while (sentAt.size && performance.now() < deadline) await sleep(50);
-    await Promise.all(pending);
   } finally {
+    await Promise.all(pending);
     subscription.unsubscribe();
     client.close();
     for (const { doc } of writers) doc.destroy();
@@ -209,11 +252,20 @@ async function main() {
   const p50 = percentile(sorted, 50);
   const p95 = percentile(sorted, 95);
   const p99 = percentile(sorted, 99);
+  const compactions = (await compactionsOf(canvasId)) - initialCompactions;
   console.log(
     `p50=${p50.toFixed(1)}ms p95=${p95.toFixed(1)}ms p99=${p99.toFixed(1)}ms missing=${missing}`
   );
-  console.log(`sent=${sent} requestFailures=${failures} renewals=${renewals}`);
-  if (p95 >= P95_LIMIT_MS || missing || failures || !renewals)
+  console.log(
+    `sent=${sent} requestFailures=${failures} renewals=${renewals} compactions=${compactions}`
+  );
+  if (
+    p95 >= P95_LIMIT_MS ||
+    missing ||
+    failures ||
+    !renewals ||
+    (durationMs >= COMPACTION_WINDOW_MS + ARRIVAL_GRACE_MS && !compactions)
+  )
     process.exitCode = 1;
 }
 
