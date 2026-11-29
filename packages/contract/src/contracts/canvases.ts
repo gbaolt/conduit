@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { aiErrors } from '@/contracts/ai-settings';
 import {
+  OpenCanvasYjsResultSchema,
   AppendCanvasYjsInputSchema,
   CanvasBootstrapSchema,
   CanvasCommentInputSchema,
@@ -24,7 +25,6 @@ import {
   CanvasVersionRestoredSchema,
   CanvasVersionSchema,
   CanvasVersionSummarySchema,
-  CanvasYjsCheckpointSchema,
   ClearCanvasAwarenessInputSchema,
   CreateCanvasCommentThreadInputSchema,
   CreateCanvasInputSchema,
@@ -66,6 +66,7 @@ export const canvasErrors = {
   COMMENT_NOT_FOUND: { status: 404, message: 'Comment not found.' },
   VERSION_NOT_FOUND: { status: 404, message: 'Version not found.' },
   INVALID_YJS_UPDATE: { status: 400, message: 'Invalid Yjs update.' },
+  already_seeded: { status: 409, message: 'This canvas already has a seed.' },
   CANVAS_YJS_SIZE_LIMIT: {
     status: 413,
     message: 'This canvas is too large to edit.',
@@ -90,6 +91,7 @@ const {
   VERSION_NOT_FOUND,
   NOTHING_TO_DRAFT,
   INVALID_YJS_UPDATE,
+  already_seeded,
   CANVAS_YJS_SIZE_LIMIT,
   INVALID_CANVAS_AWARENESS,
 } = canvasErrors;
@@ -173,9 +175,9 @@ export const canvasLiveblocksAuthContract = oc
 
 export const openCanvasYjsContract = oc
   .meta(openapi({ method: 'GET', path: '/canvases/{canvasId}/yjs' }))
-  .errors({ NOT_FOUND })
+  .errors({ NOT_FOUND, CANVAS_YJS_SIZE_LIMIT })
   .input(CanvasIdInputSchema)
-  .output(CanvasYjsCheckpointSchema);
+  .output(OpenCanvasYjsResultSchema);
 
 export const appendCanvasYjsContract = oc
   .meta(openapi({ method: 'POST', path: '/canvases/{canvasId}/yjs' }))
@@ -184,6 +186,7 @@ export const appendCanvasYjsContract = oc
     FORBIDDEN,
     CHANNEL_ARCHIVED,
     INVALID_YJS_UPDATE,
+    already_seeded,
     CANVAS_YJS_SIZE_LIMIT,
   })
   .input(AppendCanvasYjsInputSchema)

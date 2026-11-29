@@ -26,6 +26,8 @@ import type {
   CanvasSeed,
   CanvasSnapshot,
   CanvasYjsBatch,
+  CanvasYjsImportClaim,
+  CanvasYjsImportResult,
   StoredCanvas,
   StoredCanvasDocument,
 } from '@/canvases/domain/canvases.repository';
@@ -207,9 +209,9 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
         organizationId: scope.organizationId,
         deletedAt: null,
       },
-      select: metaSelect(scope),
+      select: { ...metaSelect(scope), yjsImportedAt: true },
     });
-    return row && toMeta(row);
+    return row && { ...toMeta(row), yjsImportedAt: row.yjsImportedAt };
   }
 
   async findDocument(scope: CanvasScopeOf, canvasId: string) {
@@ -231,18 +233,105 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
         organizationId: scope.organizationId,
         deletedAt: null,
       },
-      select: { ...metaSelect(scope), yjsState: true, yjsWatermark: true },
+      select: {
+        ...metaSelect(scope),
+        yjsState: true,
+        yjsWatermark: true,
+        yjsImportedAt: true,
+        yjsImportStartedAt: true,
+      },
     });
     return (
       row && {
         ...toMeta(row),
         yjsState: row.yjsState,
         yjsWatermark: row.yjsWatermark,
+        yjsImportedAt: row.yjsImportedAt,
+        yjsImportStartedAt: row.yjsImportStartedAt,
       }
     );
   }
 
-  async appendYjs({ canvasId, clientId, batchId, update }: CanvasYjsBatch) {
+  async claimYjsImport(canvasId: string): Promise<CanvasYjsImportClaim | null> {
+    const [claim] = await this.db.$queryRaw<
+      { startedAt: Date; yjsImportedAt: Date | null }[]
+    >`
+      UPDATE "Canvas"
+      SET "yjsImportStartedAt" = (statement_timestamp() AT TIME ZONE 'UTC')
+      WHERE "id" = ${canvasId} AND "deletedAt" IS NULL
+        AND ("yjsImportedAt" IS NULL OR "yjsImportStartedAt" IS NOT NULL)
+        AND ("yjsImportStartedAt" IS NULL
+          OR "yjsImportStartedAt" < (statement_timestamp() AT TIME ZONE 'UTC') - interval '30 seconds')
+      RETURNING "yjsImportStartedAt" AS "startedAt", "yjsImportedAt"
+    `;
+    if (!claim) return null;
+    return {
+      startedAt: claim.startedAt,
+      phase: claim.yjsImportedAt === null ? 'export' : 'fence',
+    };
+  }
+
+  async storeYjsImport(
+    canvasId: string,
+    startedAt: Date,
+    update: Uint8Array<ArrayBuffer> | null
+  ): Promise<CanvasYjsImportResult> {
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`canvas-yjs:${canvasId}`}, 0))`;
+      const [canvas] = await tx.$queryRaw<
+        {
+          yjsState: Uint8Array<ArrayBuffer> | null;
+          yjsUnfoldedBytes: number;
+          seededAt: Date | null;
+        }[]
+      >`
+        SELECT "yjsState", "yjsUnfoldedBytes", "seededAt" FROM "Canvas"
+        WHERE "id" = ${canvasId} AND "deletedAt" IS NULL
+          AND "yjsImportStartedAt" = ${startedAt} AND "yjsImportedAt" IS NULL
+        FOR NO KEY UPDATE
+      `;
+      if (!canvas) return 'importing';
+      const state =
+        update && canvas.yjsState
+          ? mergeUpdates([canvas.yjsState, update])
+          : (update ?? canvas.yjsState);
+      if (
+        update &&
+        (state?.byteLength ?? 0) + canvas.yjsUnfoldedBytes >
+          YJS_CANVAS_MAX_BYTES
+      ) {
+        throw canvasError('CANVAS_YJS_SIZE_LIMIT');
+      }
+      await tx.$executeRaw`
+        UPDATE "Canvas"
+        SET "yjsState" = ${state},
+            "yjsImportedAt" = (statement_timestamp() AT TIME ZONE 'UTC'),
+            "yjsImportStartedAt" = CASE WHEN ${update !== null} THEN "yjsImportStartedAt" END,
+            "seededAt" = CASE WHEN ${update !== null}
+              THEN COALESCE("seededAt", statement_timestamp() AT TIME ZONE 'UTC') END
+        WHERE "id" = ${canvasId}
+      `;
+      if (update) return 'imported';
+      return canvas.seededAt ? 'reseeded' : 'empty';
+    });
+  }
+
+  async finishYjsImport(canvasId: string, startedAt: Date) {
+    const finished = await this.db.$executeRaw`
+      UPDATE "Canvas" SET "yjsImportStartedAt" = NULL
+      WHERE "id" = ${canvasId} AND "yjsImportStartedAt" = ${startedAt}
+        AND "yjsImportedAt" IS NOT NULL
+    `;
+    return finished > 0;
+  }
+
+  async appendYjs({
+    canvasId,
+    clientId,
+    batchId,
+    update,
+    seed,
+  }: CanvasYjsBatch) {
     await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`canvas-yjs:${canvasId}`}, 0))`;
       const inserted = await tx.$executeRaw`
@@ -251,6 +340,13 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
         ON CONFLICT ("canvasId", "batchId") DO NOTHING
       `;
       if (!inserted) return;
+      if (seed) {
+        const seeded = await tx.$executeRaw`
+          UPDATE "Canvas" SET "seededAt" = (statement_timestamp() AT TIME ZONE 'UTC')
+          WHERE "id" = ${canvasId} AND "seededAt" IS NULL
+        `;
+        if (!seeded) throw canvasError('already_seeded');
+      }
       const reserved = await tx.$executeRaw`
         UPDATE "Canvas"
         SET "yjsUnfoldedBytes" = "yjsUnfoldedBytes" + ${update.byteLength}
@@ -569,13 +665,11 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
   }
 
   async claimBootstrap(canvasId: string) {
-    // One conditional UPDATE, so Postgres lets exactly one of any concurrent callers through.
     const rows = await this.db.$queryRaw<
       { snapshotJson: unknown; initialMarkdown: string | null }[]
     >`
-      UPDATE "Canvas" SET "seededAt" = now()
-      WHERE id = ${canvasId} AND "seededAt" IS NULL AND "deletedAt" IS NULL
-      RETURNING "snapshotJson", "initialMarkdown"`;
+      SELECT "snapshotJson", "initialMarkdown" FROM "Canvas"
+      WHERE id = ${canvasId} AND "seededAt" IS NULL AND "deletedAt" IS NULL`;
     const row = rows[0];
     if (!row) return null;
     return {

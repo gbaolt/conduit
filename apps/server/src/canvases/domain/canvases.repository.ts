@@ -24,6 +24,19 @@ export type StoredCanvasDocument = CanvasMeta &
 export type StoredCanvasYjsCheckpoint = CanvasMeta & {
   yjsState: Uint8Array | null;
   yjsWatermark: bigint;
+  yjsImportedAt: Date | null;
+  yjsImportStartedAt: Date | null;
+};
+
+export type CanvasYjsImportResult =
+  | 'imported'
+  | 'empty'
+  | 'reseeded'
+  | 'importing';
+
+export type CanvasYjsImportClaim = {
+  startedAt: Date;
+  phase: 'export' | 'fence';
 };
 
 export type CanvasYjsBatch = {
@@ -31,6 +44,7 @@ export type CanvasYjsBatch = {
   clientId: bigint;
   batchId: string;
   update: Uint8Array;
+  seed?: true;
 };
 
 export type CanvasAwarenessKey = {
@@ -81,7 +95,7 @@ export abstract class CanvasesRepository {
   abstract findMeta(
     scope: CanvasScopeOf,
     canvasId: string
-  ): Promise<CanvasMeta | null>;
+  ): Promise<(CanvasMeta & { yjsImportedAt: Date | null }) | null>;
 
   abstract findDocument(
     scope: CanvasScopeOf,
@@ -92,6 +106,16 @@ export abstract class CanvasesRepository {
     scope: CanvasScopeOf,
     canvasId: string
   ): Promise<StoredCanvasYjsCheckpoint | null>;
+
+  abstract claimYjsImport(
+    canvasId: string
+  ): Promise<CanvasYjsImportClaim | null>;
+  abstract storeYjsImport(
+    canvasId: string,
+    startedAt: Date,
+    update: Uint8Array<ArrayBuffer> | null
+  ): Promise<CanvasYjsImportResult>;
+  abstract finishYjsImport(canvasId: string, startedAt: Date): Promise<boolean>;
 
   abstract appendYjs(batch: CanvasYjsBatch): Promise<void>;
   abstract compactCanvasYjs(
@@ -141,10 +165,6 @@ export abstract class CanvasesRepository {
     patch: CanvasPatch
   ): Promise<StoredCanvasDocument | null>;
 
-  /**
-   * Marks the canvas seeded and returns what to seed it from, or null when someone already claimed it.
-   * Atomic, so of any number of callers at once exactly one gets the content.
-   */
   abstract claimBootstrap(
     canvasId: string
   ): Promise<Omit<CanvasBootstrap, 'claimed'> | null>;

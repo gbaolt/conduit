@@ -674,6 +674,8 @@ model Canvas {
   /// The Lexical editor state as JSON.
   snapshotJson     Json?
   yjsState         Bytes?
+  yjsImportedAt    DateTime?
+  yjsImportStartedAt DateTime?
   yjsWatermark     BigInt                @default(0)
   yjsUnfoldedBytes Int                   @default(0)
   yjsPruneThrough  BigInt                @default(0)

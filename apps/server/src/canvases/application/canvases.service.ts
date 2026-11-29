@@ -13,7 +13,9 @@ import {
   checkCanvas,
   type ClearCanvasAwarenessInput,
   type CreateCanvasInput,
+  cursorColorOf,
   type EmbeddedMessage,
+  type OpenCanvasYjsResult,
   type PolicyCanvas,
   type PolicyChannel,
   type SaveCanvasSnapshotInput,
@@ -41,7 +43,6 @@ import {
   type StoredCanvasDocument,
 } from '@/canvases/domain/canvases.repository';
 import {
-  cursorColorOf,
   type LiveblocksPermission,
   LiveblocksPort,
   liveblocksRoomId,
@@ -49,6 +50,8 @@ import {
 import { RoomsRepository } from '@/rooms/domain/rooms.repository';
 import { DomainError } from '@/shared/domain/domain-error';
 import { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
+
+import { importLiveblocksRoom } from './import-liveblocks-room';
 
 export type CanvasViewerScope = {
   userId: string;
@@ -172,12 +175,29 @@ export class CanvasesService {
     );
   }
 
-  async openYjs(viewer: CanvasViewerScope, canvasId: string, defer?: Defer) {
-    const { canvas } = this.authorizedCanvas(
+  async openYjs(
+    viewer: CanvasViewerScope,
+    canvasId: string,
+    defer?: Defer
+  ): Promise<OpenCanvasYjsResult> {
+    let { canvas } = this.authorizedCanvas(
       viewer,
       await this.canvases.findYjsCheckpoint(viewer, canvasId),
       'view'
     );
+    if (!canvas.yjsImportedAt || canvas.yjsImportStartedAt) {
+      const result = await importLiveblocksRoom(
+        this.canvases,
+        this.liveblocks,
+        canvas
+      );
+      if (result === 'importing') return { importing: true };
+      ({ canvas } = this.authorizedCanvas(
+        viewer,
+        await this.canvases.findYjsCheckpoint(viewer, canvasId),
+        'view'
+      ));
+    }
     defer?.(
       this.canvases.sweepYjsPrunes().catch((error: unknown) => {
         this.logger.warn(`Could not sweep folded Yjs updates: ${error}`);
@@ -426,7 +446,9 @@ export class CanvasesService {
     user: { name: string; image?: string | null }
   ) {
     const { canvas, room } = await this.load(viewer, canvasId, 'view');
-    if (!this.liveblocks.enabled) return { enabled: false as const };
+    if (!this.liveblocks.enabled || canvas.yjsImportedAt) {
+      return { enabled: false as const };
+    }
     const canEdit = canCanvas('edit', viewer, this.policyCanvas(canvas, room));
     const roomId = liveblocksRoomId(viewer.organizationId, canvasId);
     const color = cursorColorOf(viewer.userId);
@@ -439,7 +461,6 @@ export class CanvasesService {
     return { enabled: true as const, token, roomId, color };
   }
 
-  /** Lets one editor seed the canvas's empty live document. Anyone else, and every viewer, gets `claimed: false`. */
   async claimBootstrap(viewer: CanvasViewerScope, canvasId: string) {
     const { canvas, room } = await this.load(viewer, canvasId, 'view');
     const unclaimed = {
