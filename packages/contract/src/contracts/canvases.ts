@@ -79,6 +79,10 @@ export const canvasErrors = {
     status: 429,
     message: 'You have too many live tabs on this canvas.',
   },
+  CANVAS_IMPORT_UNAVAILABLE: {
+    status: 503,
+    message: 'Liveblocks is not configured for this canvas import.',
+  },
   NOTHING_TO_DRAFT: {
     status: 409,
     message: 'This thread has no messages to draft from.',
@@ -99,6 +103,7 @@ const {
   CANVAS_YJS_SIZE_LIMIT,
   INVALID_CANVAS_AWARENESS,
   CANVAS_AWARENESS_LIMIT,
+  CANVAS_IMPORT_UNAVAILABLE,
 } = canvasErrors;
 const { AI_DISABLED, AI_UNAVAILABLE } = aiErrors;
 
@@ -180,7 +185,7 @@ export const canvasLiveblocksAuthContract = oc
 
 export const openCanvasYjsContract = oc
   .meta(openapi({ method: 'GET', path: '/canvases/{canvasId}/yjs' }))
-  .errors({ NOT_FOUND, CANVAS_YJS_SIZE_LIMIT })
+  .errors({ NOT_FOUND, CANVAS_YJS_SIZE_LIMIT, CANVAS_IMPORT_UNAVAILABLE })
   .input(CanvasIdInputSchema)
   .output(OpenCanvasYjsResultSchema);
 

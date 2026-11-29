@@ -15,6 +15,8 @@ export class FakeLiveblocksGateway implements LiveblocksPort {
   readonly deletedRooms: string[] = [];
   readonly disconnectedRooms: string[] = [];
   readonly rooms = new Map<string, Uint8Array<ArrayBuffer>>();
+  readonly connectedRooms = new Set<string>();
+  readonly storageDocuments = new Set<string>();
 
   constructor(readonly enabled = true) {}
 
@@ -39,6 +41,8 @@ export class FakeLiveblocksGateway implements LiveblocksPort {
   deleteRoom(roomId: string) {
     this.deletedRooms.push(roomId);
     this.rooms.delete(roomId);
+    this.connectedRooms.delete(roomId);
+    this.storageDocuments.delete(roomId);
     return Promise.resolve();
   }
 
@@ -48,6 +52,8 @@ export class FakeLiveblocksGateway implements LiveblocksPort {
 
   disconnectRoom(roomId: string) {
     this.disconnectedRooms.push(roomId);
+    this.connectedRooms.delete(roomId);
+    this.storageDocuments.delete(roomId);
     return Promise.resolve();
   }
 }

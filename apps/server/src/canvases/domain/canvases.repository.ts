@@ -26,11 +26,14 @@ export type CanvasPolicyFields = Pick<
 export type StoredCanvasDocument = CanvasMeta &
   Pick<CanvasDocument, 'snapshotJson' | 'markdown'>;
 
-export type StoredCanvasYjsCheckpoint = CanvasMeta & {
-  yjsState: Uint8Array | null;
-  yjsWatermark: bigint;
+export type StoredCanvasImportMeta = CanvasMeta & {
   yjsImportedAt: Date | null;
   yjsImportStartedAt: Date | null;
+};
+
+export type StoredCanvasYjsCheckpoint = StoredCanvasImportMeta & {
+  yjsState: Uint8Array | null;
+  yjsWatermark: bigint;
 };
 
 export type CanvasYjsImportResult =
@@ -100,7 +103,7 @@ export abstract class CanvasesRepository {
   abstract findMeta(
     scope: CanvasScopeOf,
     canvasId: string
-  ): Promise<(CanvasMeta & { yjsImportedAt: Date | null }) | null>;
+  ): Promise<StoredCanvasImportMeta | null>;
 
   abstract findDocument(
     scope: CanvasScopeOf,

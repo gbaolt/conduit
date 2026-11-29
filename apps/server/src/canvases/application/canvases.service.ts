@@ -467,7 +467,11 @@ export class CanvasesService {
     user: { name: string; image?: string | null }
   ) {
     const { canvas, room } = await this.load(viewer, canvasId, 'view');
-    if (!this.liveblocks.enabled || canvas.yjsImportedAt) {
+    if (
+      !this.liveblocks.enabled ||
+      canvas.yjsImportStartedAt ||
+      canvas.yjsImportedAt
+    ) {
       return { enabled: false as const };
     }
     const canEdit = canCanvas('edit', viewer, this.policyCanvas(canvas, room));
@@ -479,6 +483,10 @@ export class CanvasesService {
       roomId,
       canEdit ? WRITE : READ
     );
+    const { canvas: current } = await this.load(viewer, canvasId, 'view');
+    if (current.yjsImportStartedAt || current.yjsImportedAt) {
+      return { enabled: false as const };
+    }
     return { enabled: true as const, token, roomId, color };
   }
 

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { decodeUpdate } from 'yjs';
 
+import { canvasError } from '@/canvases/domain/canvas-errors';
 import type {
   CanvasesRepository,
   CanvasYjsImportResult,
@@ -17,11 +18,13 @@ export async function importLiveblocksRoom(
   liveblocks: LiveblocksPort,
   { id, organizationId }: { id: string; organizationId: string }
 ): Promise<CanvasYjsImportResult> {
+  if (!liveblocks.enabled) throw canvasError('CANVAS_IMPORT_UNAVAILABLE');
   const claim = await canvases.claimYjsImport(id);
   if (!claim) return 'importing';
 
   const roomId = liveblocksRoomId(organizationId, id);
   if (claim.phase === 'export') {
+    await liveblocks.disconnectRoom(roomId);
     const update = await liveblocks.exportYjs(roomId);
     if (update) decodeUpdate(update);
     const result = await canvases.storeYjsImport(id, claim.startedAt, update);
@@ -30,7 +33,6 @@ export async function importLiveblocksRoom(
     if (result !== 'imported') return result;
   }
 
-  await liveblocks.disconnectRoom(roomId);
   await liveblocks.deleteRoom(roomId);
   return (await canvases.finishYjsImport(id, claim.startedAt))
     ? 'imported'

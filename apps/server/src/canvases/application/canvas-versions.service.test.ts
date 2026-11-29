@@ -102,6 +102,7 @@ function setup(room: Room | null = null) {
             : (roles[scope.userId as keyof typeof roles] ?? null),
           roomPolicy: room,
           yjsImportedAt: null,
+          yjsImportStartedAt: null,
         }
       : null;
   const findDocument: CanvasesRepository['findDocument'] = async (

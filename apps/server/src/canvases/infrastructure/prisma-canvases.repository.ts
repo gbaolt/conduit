@@ -206,6 +206,7 @@ type Tx = Prisma.TransactionClient;
 const seedData = (seed: CanvasSeed) => ({
   ...seed,
   snapshotJson: seed.snapshotJson as Prisma.InputJsonValue | undefined,
+  yjsImportedAt: new Date(),
 });
 
 /** Canvas and canvas-member rows. Returns contract types, so no Prisma row leaves this file. */
@@ -220,9 +221,19 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
         organizationId: scope.organizationId,
         deletedAt: null,
       },
-      select: { ...metaSelect(scope), yjsImportedAt: true },
+      select: {
+        ...metaSelect(scope),
+        yjsImportedAt: true,
+        yjsImportStartedAt: true,
+      },
     });
-    return row && { ...toMeta(row), yjsImportedAt: row.yjsImportedAt };
+    return (
+      row && {
+        ...toMeta(row),
+        yjsImportedAt: row.yjsImportedAt,
+        yjsImportStartedAt: row.yjsImportStartedAt,
+      }
+    );
   }
 
   async findDocument(scope: CanvasScopeOf, canvasId: string) {
@@ -287,44 +298,56 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
     startedAt: Date,
     update: Uint8Array<ArrayBuffer> | null
   ): Promise<CanvasYjsImportResult> {
-    return this.db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`canvas-yjs:${canvasId}`}, 0))`;
-      const [canvas] = await tx.$queryRaw<
+    const claim = Prisma.sql`
+      "id" = ${canvasId} AND "deletedAt" IS NULL
+      AND "yjsImportStartedAt" = ${startedAt} AND "yjsImportedAt" IS NULL
+    `;
+    const hasUpdate = update !== null;
+    for (;;) {
+      const [canvas] = await this.db.$queryRaw<
         {
           yjsState: Uint8Array<ArrayBuffer> | null;
+          yjsWatermark: bigint;
           yjsUnfoldedBytes: number;
-          seededAt: Date | null;
+          wasSeeded: boolean;
         }[]
       >`
-        SELECT "yjsState", "yjsUnfoldedBytes", "seededAt" FROM "Canvas"
-        WHERE "id" = ${canvasId} AND "deletedAt" IS NULL
-          AND "yjsImportStartedAt" = ${startedAt} AND "yjsImportedAt" IS NULL
-        FOR NO KEY UPDATE
+        SELECT CASE WHEN ${hasUpdate} THEN "yjsState" END AS "yjsState",
+          "yjsWatermark", "yjsUnfoldedBytes", "seededAt" IS NOT NULL AS "wasSeeded"
+        FROM "Canvas" WHERE ${claim}
       `;
       if (!canvas) return 'importing';
       const state =
         update && canvas.yjsState
           ? mergeUpdates([canvas.yjsState, update])
-          : (update ?? canvas.yjsState);
+          : update;
+      const stateBytes = state?.byteLength ?? 0;
       if (
-        update &&
-        (state?.byteLength ?? 0) + canvas.yjsUnfoldedBytes >
-          YJS_CANVAS_MAX_BYTES
+        hasUpdate &&
+        stateBytes + canvas.yjsUnfoldedBytes > YJS_CANVAS_MAX_BYTES
       ) {
         throw canvasError('CANVAS_YJS_SIZE_LIMIT');
       }
-      await tx.$executeRaw`
+
+      const written = await this.db.$executeRaw`
+        WITH locked AS MATERIALIZED (
+          SELECT pg_advisory_xact_lock(hashtextextended(${`canvas-yjs:${canvasId}`}, 0))
+        )
         UPDATE "Canvas"
-        SET "yjsState" = ${state},
+        SET "yjsState" = CASE WHEN ${hasUpdate} THEN ${state} ELSE "yjsState" END,
             "yjsImportedAt" = (statement_timestamp() AT TIME ZONE 'UTC'),
-            "yjsImportStartedAt" = CASE WHEN ${update !== null} THEN "yjsImportStartedAt" END,
-            "seededAt" = CASE WHEN ${update !== null}
+            "yjsImportStartedAt" = CASE WHEN ${hasUpdate} THEN "yjsImportStartedAt" END,
+            "seededAt" = CASE WHEN ${hasUpdate}
               THEN COALESCE("seededAt", statement_timestamp() AT TIME ZONE 'UTC') END
-        WHERE "id" = ${canvasId}
+        FROM locked
+        WHERE ${claim} AND "yjsWatermark" = ${canvas.yjsWatermark}
+          AND (${hasUpdate} OR ("seededAt" IS NOT NULL) = ${canvas.wasSeeded})
+          AND (NOT ${hasUpdate} OR ${stateBytes} + "yjsUnfoldedBytes" <= ${YJS_CANVAS_MAX_BYTES})
       `;
-      if (update) return 'imported';
-      return canvas.seededAt ? 'reseeded' : 'empty';
-    });
+      if (!written) continue;
+      if (hasUpdate) return 'imported';
+      return canvas.wasSeeded ? 'reseeded' : 'empty';
+    }
   }
 
   async finishYjsImport(canvasId: string, startedAt: Date) {
@@ -441,7 +464,7 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
     await tx.$executeRaw`
       UPDATE "Canvas"
       SET "yjsPruneAfter" = CASE
-            WHEN "yjsWatermark" > "yjsPruneThrough" THEN ${YJS_PRUNE_UNARMED}
+            WHEN "yjsWatermark" > "yjsPruneThrough" THEN ${YJS_PRUNE_UNARMED}::timestamp
           END
       WHERE "id" = ${canvasId}
     `;

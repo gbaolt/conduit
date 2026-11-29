@@ -48,6 +48,7 @@ it('uses the same document projection and room policy for reads and writes', asy
   const row = {
     ...stored,
     yjsImportedAt: new Date(2),
+    yjsImportStartedAt: new Date(1),
     snapshotJson,
     markdown,
     room,
@@ -93,10 +94,16 @@ it('uses the same document projection and room policy for reads and writes', asy
   expect(meta).not.toHaveProperty('snapshotJson');
   expect(meta).not.toHaveProperty('markdown');
   if (!meta) throw new Error('Missing canvas metadata.');
-  const { yjsImportedAt: importedAt, ...canvas } = meta;
+  const {
+    yjsImportedAt: importedAt,
+    yjsImportStartedAt: startedAt,
+    ...canvas
+  } = meta;
   expect(importedAt).toEqual(row.yjsImportedAt);
-  const { yjsImportedAt, ...metadata } = metaQuery.select;
+  expect(startedAt).toEqual(row.yjsImportStartedAt);
+  const { yjsImportedAt, yjsImportStartedAt, ...metadata } = metaQuery.select;
   expect(yjsImportedAt).toBe(true);
+  expect(yjsImportStartedAt).toBe(true);
   expect(document).toEqual({ ...canvas, snapshotJson, markdown });
   expect(metaQuery.where).toEqual({
     id: 'canvas',
