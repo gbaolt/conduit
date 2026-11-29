@@ -24,15 +24,15 @@ import { messagePath } from '@/features/messages/lib/message-link';
 import { useCopy } from '@/hooks/use-copy';
 import {
   canvasEmbeddedMessageQuery,
-  canvasLiveblocksAuthQuery,
   canvasQuery,
+  canvasYjsOpeningQuery,
 } from '@/services/canvases/queries';
 
 import { useCanvasFullWidth } from '../hooks/use-canvas-full-width';
 import { useOpenedOnce } from '../hooks/use-opened-once';
 import { downloadMarkdownFile } from '../lib/canvas-markdown-export';
 import { CanvasActionMenu } from './canvas-action-menu';
-import type { CanvasLiveblocksAuthState } from './canvas-collab-provider';
+import type { CanvasYjsOpening } from './canvas-collab-provider';
 import type { CanvasSaveStatus } from './canvas-editor';
 import { CanvasCover, CanvasHeading } from './canvas-heading';
 import {
@@ -59,12 +59,12 @@ const CanvasShareDialog = dynamic(
 /** A canvas with its action menu, its cover and heading, its document, and its share dialog. */
 export function CanvasView({
   canvas,
-  auth,
+  opening,
   active = true,
   onDeleted,
 }: {
   canvas: CanvasDocument;
-  auth: CanvasLiveblocksAuthState;
+  opening: CanvasYjsOpening;
   active?: boolean;
   onDeleted: () => void;
 }) {
@@ -157,6 +157,7 @@ export function CanvasView({
           className="group/cover relative col-span-full w-full"
         >
           <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+            <div ref={setPresenceSlot} className="flex empty:hidden" />
             <div
               ref={setCompactTocSlot}
               className="empty:hidden @min-[60rem]:hidden"
@@ -164,7 +165,6 @@ export function CanvasView({
             <CanvasActionMenu
               canvas={canvas}
               status={status}
-              presenceRef={setPresenceSlot}
               fullWidth={fullWidth}
               onFullWidthChange={setFullWidth}
               commentsOpen={panel === 'comments'}
@@ -189,7 +189,7 @@ export function CanvasView({
           <CanvasEditor
             key={canvas.id}
             canvas={canvas}
-            auth={auth}
+            opening={opening}
             active={active}
             fallback={<CanvasViewEditorSkeleton />}
             presenceSlot={presenceSlot}
@@ -295,10 +295,10 @@ export function CanvasViewById({
   const [activationId, setActivationId] = useState(() => crypto.randomUUID());
   const openingId = `${canvasId}:${activationId}`;
   const canvas = useQuery(canvasQuery(canvasId));
-  const auth = useQuery(canvasLiveblocksAuthQuery(canvasId, openingId));
+  const opening = useQuery(canvasYjsOpeningQuery(canvasId, openingId));
 
   useEffect(() => {
-    // Warm the editor chunk alongside the canvas and auth fetches so it does not wait on them.
+    // Warm the editor chunk alongside the canvas and live document fetches so it does not wait on them.
     void import('./canvas-editor').catch(() => {});
   }, [canvasId]);
 
@@ -310,7 +310,7 @@ export function CanvasViewById({
   }, []);
 
   useEffect(() => {
-    const { queryKey } = canvasLiveblocksAuthQuery(canvasId, openingId);
+    const { queryKey } = canvasYjsOpeningQuery(canvasId, openingId);
     return () => {
       queryClient.removeQueries({ queryKey, exact: true });
     };
@@ -348,7 +348,7 @@ export function CanvasViewById({
   return (
     <CanvasView
       canvas={canvas.data}
-      auth={auth}
+      opening={opening}
       active={active}
       onDeleted={
         onDeleted ??

@@ -1,41 +1,39 @@
-import type { CanvasLiveblocksAuth } from '@conduit/contract';
+import type { OpenCanvasYjsResult } from '@conduit/contract';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { liveblocksAuthMock } = vi.hoisted(() => ({
-  liveblocksAuthMock: vi.fn<() => Promise<CanvasLiveblocksAuth>>(),
+const { openYjsMock } = vi.hoisted(() => ({
+  openYjsMock: vi.fn<() => Promise<OpenCanvasYjsResult>>(),
 }));
 
 vi.mock('@/lib/orpc', () => ({
   client: {
     canvases: {
-      liveblocksAuth: liveblocksAuthMock,
+      openYjs: openYjsMock,
     },
   },
   orpc: {
     canvases: {
-      liveblocksAuth: {
+      openYjs: {
         key: ({ input }: { input: { canvasId: string } }) =>
-          ['canvases', 'liveblocksAuth', input] as const,
+          ['canvases', 'openYjs', input] as const,
       },
     },
   },
 }));
 
-import { canvasLiveblocksAuthQuery } from '@/services/canvases/queries';
+import { canvasYjsOpeningQuery } from '@/services/canvases/queries';
 
 import {
   CanvasCollabProvider,
-  type CanvasLiveblocksAuthState,
+  type CanvasYjsOpening,
 } from '../canvas-collab-provider';
 
-const liveAuth = (token: string): CanvasLiveblocksAuth => ({
-  enabled: true,
-  token,
-  roomId: 'canvas:c1',
-  color: '#3b82f6',
+const checkpoint = (yjsWatermark: string): OpenCanvasYjsResult => ({
+  yjsState: null,
+  yjsWatermark,
 });
 
 function findElement(
@@ -78,18 +76,18 @@ async function waitForObserver<TResult>(
   });
 }
 
-describe('canvasLiveblocksAuthQuery + CanvasCollabProvider', () => {
+describe('canvasYjsOpeningQuery + CanvasCollabProvider', () => {
   beforeEach(() => {
-    liveblocksAuthMock.mockReset();
+    openYjsMock.mockReset();
   });
 
-  it('issues a fresh auth request on immediate reopen with a new openingId instead of reusing a previous token', async () => {
+  it('reads the document again on immediate reopen with a new openingId instead of reusing the last state', async () => {
     const queryClient = new QueryClient();
-    liveblocksAuthMock
-      .mockResolvedValueOnce(liveAuth('revoked-token'))
-      .mockResolvedValueOnce(liveAuth('fresh-token'));
+    openYjsMock
+      .mockResolvedValueOnce(checkpoint('1'))
+      .mockResolvedValueOnce(checkpoint('2'));
 
-    const firstOptions = canvasLiveblocksAuthQuery('c1', 'opening-1');
+    const firstOptions = canvasYjsOpeningQuery('c1', 'opening-1');
     expect(firstOptions.staleTime).toBe(0);
     expect(firstOptions.gcTime).toBe(0);
     expect(firstOptions.retry).toBe(false);
@@ -103,14 +101,14 @@ describe('canvasLiveblocksAuthQuery + CanvasCollabProvider', () => {
       firstObserver,
       (r) => !r.isPending
     );
-    expect(firstResult.data).toEqual(liveAuth('revoked-token'));
-    expect(liveblocksAuthMock).toHaveBeenCalledTimes(1);
+    expect(firstResult.data).toEqual(checkpoint('1'));
+    expect(openYjsMock).toHaveBeenCalledTimes(1);
 
     // Unmount and immediately reopen the same canvas with a new openingId before any GC timer fires.
     firstUnsub();
     firstObserver.destroy();
 
-    const secondOptions = canvasLiveblocksAuthQuery('c1', 'opening-2');
+    const secondOptions = canvasYjsOpeningQuery('c1', 'opening-2');
     expect(secondOptions.queryKey).not.toEqual(firstOptions.queryKey);
 
     const secondObserver = new QueryObserver(queryClient, secondOptions);
@@ -120,48 +118,43 @@ describe('canvasLiveblocksAuthQuery + CanvasCollabProvider', () => {
       (r) => !r.isPending
     );
 
-    expect(liveblocksAuthMock).toHaveBeenCalledTimes(2);
-    expect(secondResult.data).toEqual(liveAuth('fresh-token'));
+    expect(openYjsMock).toHaveBeenCalledTimes(2);
+    expect(secondResult.data).toEqual(checkpoint('2'));
 
     secondUnsub();
     secondObserver.destroy();
     queryClient.clear();
   });
 
-  it('keeps an initial auth error visible without duplicate fetching and retries only when Retry is clicked', async () => {
+  it('keeps an initial open error visible without duplicate fetching and retries only when Retry is clicked', async () => {
     const queryClient = new QueryClient();
-    liveblocksAuthMock
+    openYjsMock
       .mockRejectedValueOnce(new Error('network down'))
-      .mockResolvedValueOnce(liveAuth('recovered-token'));
+      .mockResolvedValueOnce(checkpoint('3'));
 
     const observer = new QueryObserver(
       queryClient,
-      canvasLiveblocksAuthQuery('c1', 'opening-error')
+      canvasYjsOpeningQuery('c1', 'opening-error')
     );
     const unsubscribe = observer.subscribe(() => {});
     const failed = await waitForObserver(observer, (r) => r.isError);
 
-    expect(liveblocksAuthMock).toHaveBeenCalledTimes(1);
+    expect(openYjsMock).toHaveBeenCalledTimes(1);
 
     // Rendering CanvasCollabProvider with the opening-scoped error state must not start a duplicate fetch.
-    const authState: CanvasLiveblocksAuthState = failed;
+    const opening: CanvasYjsOpening = failed;
     const html = renderToStaticMarkup(
-      <CanvasCollabProvider
-        canvasId="c1"
-        auth={authState}
-        fallback={<div>loading</div>}
-      >
+      <CanvasCollabProvider opening={opening} fallback={<div>loading</div>}>
         <div>editor</div>
       </CanvasCollabProvider>
     );
     expect(html).toContain('Couldn&#x27;t open live editing');
     expect(html).toContain('Retry');
-    expect(liveblocksAuthMock).toHaveBeenCalledTimes(1);
+    expect(openYjsMock).toHaveBeenCalledTimes(1);
 
     // Clicking Retry triggers a single refetch that recovers the opening.
     const tree = CanvasCollabProvider({
-      canvasId: 'c1',
-      auth: authState,
+      opening,
       fallback: <div>loading</div>,
       children: <div>editor</div>,
     });
@@ -178,29 +171,29 @@ describe('canvasLiveblocksAuthQuery + CanvasCollabProvider', () => {
       (r) => !r.isError && r.data !== undefined
     );
 
-    expect(liveblocksAuthMock).toHaveBeenCalledTimes(2);
-    expect(recovered.data).toEqual(liveAuth('recovered-token'));
+    expect(openYjsMock).toHaveBeenCalledTimes(2);
+    expect(recovered.data).toEqual(checkpoint('3'));
 
     unsubscribe();
     observer.destroy();
     queryClient.clear();
   });
 
-  it('evicts the cached token on deactivation cleanup so an immediate state-preserving reopen cannot reuse it', async () => {
+  it('evicts the cached state on deactivation cleanup so an immediate state-preserving reopen cannot reuse it', async () => {
     const queryClient = new QueryClient();
-    liveblocksAuthMock
-      .mockResolvedValueOnce(liveAuth('revoked-token'))
-      .mockResolvedValueOnce(liveAuth('fresh-token'));
+    openYjsMock
+      .mockResolvedValueOnce(checkpoint('1'))
+      .mockResolvedValueOnce(checkpoint('2'));
 
-    const options = canvasLiveblocksAuthQuery('c1', 'preserved-opening');
+    const options = canvasYjsOpeningQuery('c1', 'preserved-opening');
     const firstObserver = new QueryObserver(queryClient, options);
     const firstUnsub = firstObserver.subscribe(() => {});
     const firstResult = await waitForObserver(
       firstObserver,
       (r) => !r.isPending
     );
-    expect(firstResult.data).toEqual(liveAuth('revoked-token'));
-    expect(liveblocksAuthMock).toHaveBeenCalledTimes(1);
+    expect(firstResult.data).toEqual(checkpoint('1'));
+    expect(openYjsMock).toHaveBeenCalledTimes(1);
 
     // Simulate Next.js Cache Components (<Activity>) hiding the route: effect cleanup purges the query synchronously.
     firstUnsub();
@@ -216,11 +209,44 @@ describe('canvasLiveblocksAuthQuery + CanvasCollabProvider', () => {
       (r) => !r.isPending
     );
 
-    expect(liveblocksAuthMock).toHaveBeenCalledTimes(2);
-    expect(secondResult.data).toEqual(liveAuth('fresh-token'));
+    expect(openYjsMock).toHaveBeenCalledTimes(2);
+    expect(secondResult.data).toEqual(checkpoint('2'));
 
     secondUnsub();
     secondObserver.destroy();
+    queryClient.clear();
+  });
+
+  it('shows the fallback while the room imports and asks again a second later', async () => {
+    const queryClient = new QueryClient();
+    openYjsMock.mockResolvedValueOnce({ importing: true });
+    const options = canvasYjsOpeningQuery('c1', 'opening-import');
+
+    const observer = new QueryObserver(queryClient, options);
+    const unsubscribe = observer.subscribe(() => {});
+    const importing = await waitForObserver(observer, (r) => !r.isPending);
+    const render = (opening: CanvasYjsOpening) =>
+      renderToStaticMarkup(
+        <CanvasCollabProvider opening={opening} fallback={<div>loading</div>}>
+          <div>editor</div>
+        </CanvasCollabProvider>
+      );
+    expect(render(importing)).toBe('<div>loading</div>');
+
+    // React Query never runs intervals without a window, so the interval it would use is read directly.
+    const interval = options.refetchInterval;
+    if (typeof interval !== 'function') throw new Error('expected a function');
+    type IntervalQuery = Parameters<typeof interval>[0];
+    const queryHolding = (data: OpenCanvasYjsResult) =>
+      ({ state: { data } }) as unknown as IntervalQuery;
+    expect(interval(queryHolding({ importing: true }))).toBe(1000);
+    expect(interval(queryHolding(checkpoint('4')))).toBe(false);
+    expect(render({ ...importing, data: checkpoint('4') })).toBe(
+      '<div>editor</div>'
+    );
+
+    unsubscribe();
+    observer.destroy();
     queryClient.clear();
   });
 });
