@@ -3,10 +3,15 @@ import { type Doc, mergeUpdates } from 'yjs';
 
 export type YjsBatch = { batchId: string; update: Uint8Array; seed?: true };
 
-/** `seedRejected` means another client's seed landed first. Any other failure throws and is retried. */
-export type YjsBatchResult = 'sent' | 'seedRejected';
+/**
+ * `seedRejected` means another client's seed landed first. `refused` means the server will never take
+ * this batch. Any other failure throws and is retried.
+ */
+export type YjsBatchResult = 'sent' | 'seedRejected' | { refused: string };
 
 export type YjsOutboxStatus = 'connected' | 'disconnected';
+
+type PendingUpdate = { update: Uint8Array; seed: boolean };
 
 const FLUSH_MS = 50;
 /** One failed attempt can be a blip, so only a second one in a row pauses the editor. */
@@ -15,6 +20,8 @@ const FAILURES_BEFORE_DISCONNECTED = 2;
 const KEEPALIVE_MAX_BYTES = 45_000;
 /** A closed outbox gives up after this many failures in a row, so a canvas left offline does not retry forever. */
 const CLOSED_ATTEMPTS = 10;
+const TOO_LARGE_REASON =
+  'An edit is too large to save. Reload to keep editing.';
 
 const retryDelay = (failures: number) =>
   Math.min(5000, 250 * 2 ** (failures - 1));
@@ -23,6 +30,9 @@ const retryDelay = (failures: number) =>
  * Sends the doc's local edits to the server. Updates whose origin is not `remoteOrigin` are merged into
  * one batch every 50 ms, with one batch in flight. A failed batch is retried with the same `batchId`, so
  * the server stores it once.
+ *
+ * A Yjs update cannot be cut into smaller valid updates, so one larger than the server takes stops the
+ * outbox. Every later edit builds on it, and peers could not apply them without it.
  */
 export function createYjsOutbox({
   doc,
@@ -30,6 +40,7 @@ export function createYjsOutbox({
   send,
   onStatus,
   onSeedRejected,
+  onRefused,
 }: {
   doc: Doc;
   remoteOrigin: unknown;
@@ -39,11 +50,12 @@ export function createYjsOutbox({
   ) => Promise<YjsBatchResult>;
   onStatus: (status: YjsOutboxStatus) => void;
   onSeedRejected: () => void;
+  onRefused: (reason: string) => void;
 }) {
-  let pending: Uint8Array[] = [];
+  let pending: PendingUpdate[] = [];
   const queue: YjsBatch[] = [];
   let sending = false;
-  let seedNext = false;
+  let seeding = false;
   let failures = 0;
   let closed = false;
   let stopped = false;
@@ -57,27 +69,36 @@ export function createYjsOutbox({
     onStatus(next);
   };
 
+  const refuse = (reason: string) => {
+    stop();
+    onRefused(reason);
+  };
+
+  /** Moves pending updates into batches, never merging the seed with another edit. False once refused. */
   const formBatches = () => {
     while (pending.length > 0) {
+      const { seed } = pending[0]!;
       let size = 0;
       let count = 0;
-      while (count < pending.length) {
-        size += pending[count]!.byteLength;
+      while (count < pending.length && pending[count]!.seed === seed) {
+        size += pending[count]!.update.byteLength;
         if (count > 0 && size > CANVAS_YJS_UPDATE_MAX_BYTES) break;
         count++;
       }
-      const updates = pending.slice(0, count);
+      const updates = pending.slice(0, count).map((entry) => entry.update);
       pending = pending.slice(count);
-      const batch: YjsBatch = {
-        batchId: crypto.randomUUID(),
-        update: updates.length === 1 ? updates[0]! : mergeUpdates(updates),
-      };
-      if (seedNext) {
-        batch.seed = true;
-        seedNext = false;
+      const update = updates.length === 1 ? updates[0]! : mergeUpdates(updates);
+      if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
+        refuse(TOO_LARGE_REASON);
+        return false;
       }
-      queue.push(batch);
+      queue.push({
+        batchId: crypto.randomUUID(),
+        update,
+        ...(seed && { seed: true }),
+      });
     }
+    return true;
   };
 
   const sendHead = () => {
@@ -93,6 +114,10 @@ export function createYjsOutbox({
         if (result === 'seedRejected') {
           stop();
           onSeedRejected();
+          return;
+        }
+        if (result !== 'sent') {
+          refuse(result.refused);
           return;
         }
         queue.shift();
@@ -120,8 +145,7 @@ export function createYjsOutbox({
     clearTimeout(flushTimer);
     flushTimer = undefined;
     if (sending || queue.length > 0) return;
-    formBatches();
-    sendHead();
+    if (formBatches()) sendHead();
   };
 
   function schedule() {
@@ -131,19 +155,22 @@ export function createYjsOutbox({
 
   const onUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === remoteOrigin) return;
-    pending.push(update);
+    pending.push({ update, seed: seeding });
     if (!sending && queue.length === 0) schedule();
   };
 
   /**
-   * Sends every unconfirmed batch again with `keepalive`, so it can land after the page unloads. The queue
-   * keeps them, since a page restored from the back-forward cache never unloaded.
+   * Sends the unconfirmed batches again with `keepalive`, so they can land after the page unloads. The
+   * queue keeps them, since a page restored from the back-forward cache never unloaded. Nothing past an
+   * unconfirmed seed goes, because a rejected seed means the later edits build on a doc that lost.
    */
   const flushOnPageHide = () => {
     clearTimeout(flushTimer);
     flushTimer = undefined;
-    formBatches();
-    for (const batch of queue) {
+    if (!formBatches()) return;
+    const seedAt = queue.findIndex((batch) => batch.seed);
+    const sendable = seedAt === -1 ? queue : queue.slice(0, seedAt + 1);
+    for (const batch of sendable) {
       void send(batch, {
         keepalive: batch.update.byteLength < KEEPALIVE_MAX_BYTES,
       }).catch(() => undefined);
@@ -163,8 +190,14 @@ export function createYjsOutbox({
   window.addEventListener('pagehide', flushOnPageHide);
 
   return {
-    markSeed() {
-      seedNext = true;
+    /** Marks only the updates `write` makes while it runs, so a seed that writes nothing arms nothing. */
+    seed(write: () => void) {
+      seeding = true;
+      try {
+        write();
+      } finally {
+        seeding = false;
+      }
     },
     getStatus: () => status,
     close() {
@@ -172,7 +205,7 @@ export function createYjsOutbox({
       closed = true;
       doc.off('update', onUpdate);
       window.removeEventListener('pagehide', flushOnPageHide);
-      formBatches();
+      if (!formBatches()) return;
       if (queue.length === 0) stop();
       else sendHead();
     },

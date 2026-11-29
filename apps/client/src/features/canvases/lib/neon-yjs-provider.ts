@@ -1,9 +1,11 @@
-import type {
-  AppendCanvasYjsInput,
-  ClearCanvasAwarenessInput,
-  LiveStream,
-  OpenCanvasYjsResult,
-  SetCanvasAwarenessInput,
+import {
+  type AppendCanvasYjsInput,
+  canvasErrors,
+  type ClearCanvasAwarenessInput,
+  type LiveStream,
+  type OpenCanvasYjsResult,
+  realtimeErrors,
+  type SetCanvasAwarenessInput,
 } from '@conduit/contract';
 import type { CollaborationPlugin } from '@lexical/react/LexicalCollaborationPlugin';
 import { ORPCError } from '@orpc/client';
@@ -16,7 +18,11 @@ import {
 } from 'y-protocols/awareness';
 import { applyUpdate, type Doc } from 'yjs';
 
-import type { LiveStatus, RawLiveUpdate } from '@/services/messages/live';
+import type {
+  LiveStatus,
+  LiveStreamRefusal,
+  RawLiveUpdate,
+} from '@/services/messages/live';
 
 import { createYjsOutbox, type YjsOutbox } from './yjs-outbox';
 
@@ -29,6 +35,12 @@ export type CanvasYjsCheckpoint = Exclude<
   OpenCanvasYjsResult,
   { importing: true }
 >;
+
+/** A checkpoint and the `Date.now()` time its request started. */
+export type ReadCanvasYjsCheckpoint = {
+  state: CanvasYjsCheckpoint;
+  readAt: number;
+};
 
 export type NeonYjsApi = {
   openYjs: (canvasId: string) => Promise<OpenCanvasYjsResult>;
@@ -47,6 +59,7 @@ export type OpenRawStream = (options: {
   stream: LiveStream;
   onStatus: (status: LiveStatus) => void;
   onUpdate: (update: RawLiveUpdate) => void;
+  onRefused: (refusal: LiveStreamRefusal) => void;
 }) => () => void;
 
 /** Someone else on the canvas. `userId` and `canWrite` are set by the server, never by the peer. */
@@ -63,6 +76,27 @@ type ProviderEvent = 'sync' | 'status' | 'update' | 'reload';
 const IMPORT_RETRY_MS = 1000;
 const AWARENESS_THROTTLE_MS = 100;
 const AWARENESS_HEARTBEAT_MS = 10_000;
+/** The server prunes folded rows this long after they land, so an older checkpoint may lack them. */
+const YJS_RETENTION_MS = 5 * 60_000;
+
+/** Why a canvas call failed in a way no retry can fix. Every other failure is retried. */
+const REFUSALS = {
+  NOT_FOUND: 'You can no longer open this canvas.',
+  FORBIDDEN: 'You can no longer edit this canvas.',
+  CHANNEL_ARCHIVED: canvasErrors.CHANNEL_ARCHIVED.message,
+  CANVAS_YJS_SIZE_LIMIT: canvasErrors.CANVAS_YJS_SIZE_LIMIT.message,
+  INVALID_YJS_UPDATE: 'An edit couldn’t be saved. Reload to keep editing.',
+} satisfies Partial<Record<keyof typeof canvasErrors, string>>;
+
+const STREAM_REFUSALS = {
+  NOT_FOUND: REFUSALS.NOT_FOUND,
+  REALTIME_UNAVAILABLE: realtimeErrors.REALTIME_UNAVAILABLE.message,
+} satisfies Record<LiveStreamRefusal, string>;
+
+const refusalOf = (error: unknown) =>
+  error instanceof ORPCError && Object.hasOwn(REFUSALS, error.code)
+    ? REFUSALS[error.code as keyof typeof REFUSALS]
+    : null;
 
 const openRetryDelay = (attempt: number) =>
   Math.min(10_000, 1000 * 2 ** attempt);
@@ -81,21 +115,71 @@ const fromBase64 = (text: string) =>
 const bytesOf = (row: Record<string, unknown>) =>
   row.update instanceof Uint8Array ? row.update : null;
 
-function deniedReasonOf(error: unknown) {
-  if (!(error instanceof ORPCError)) return null;
-  if (error.code === 'NOT_FOUND') return 'You can no longer open this canvas.';
-  if (error.code === 'CANVAS_YJS_SIZE_LIMIT') {
-    return 'This canvas is too large to edit.';
+function decodeAwarenessStates(update: Uint8Array) {
+  let pos = 0;
+  const readVarUint = () => {
+    let value = 0;
+    let scale = 1;
+    let byte: number | undefined;
+    do {
+      byte = update[pos++];
+      if (byte === undefined) throw new RangeError('Truncated update');
+      value += (byte & 0x7f) * scale;
+      scale *= 128;
+    } while (byte & 0x80);
+    return value;
+  };
+  try {
+    const entries: [number, unknown][] = [];
+    for (let count = readVarUint(); count > 0; count--) {
+      const id = readVarUint();
+      readVarUint();
+      const length = readVarUint();
+      if (pos + length > update.length) return null;
+      const json = new TextDecoder().decode(update.subarray(pos, pos + length));
+      pos += length;
+      entries.push([id, JSON.parse(json)]);
+    }
+    return entries;
+  } catch {
+    return null;
   }
-  return null;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const isYjsId = (value: unknown) =>
+  value === null ||
+  (isRecord(value) &&
+    Number.isSafeInteger(value.client) &&
+    Number.isSafeInteger(value.clock));
+
+const isRelativePosition = (value: unknown) =>
+  value === null ||
+  (isRecord(value) &&
+    isYjsId(value.item) &&
+    isYjsId(value.type) &&
+    (value.tname === null || typeof value.tname === 'string') &&
+    (value.item !== null || value.type !== null || value.tname !== null) &&
+    typeof value.assoc === 'number');
+
+/** Whether `@lexical/yjs` can draw this cursor. It throws while syncing cursors on any other shape. */
+const isCursorState = (state: unknown) =>
+  state === null ||
+  (isRecord(state) &&
+    typeof state.name === 'string' &&
+    typeof state.color === 'string' &&
+    typeof state.focusing === 'boolean' &&
+    isRelativePosition(state.anchorPos) &&
+    isRelativePosition(state.focusPos));
 
 /**
  * The `Provider` that `@lexical/yjs` takes, syncing one canvas through Postgres and Neon Realtime.
  * `connect` reads the compacted state, then streams every update row after its watermark. Local edits go
  * out through the outbox, and cursors through `y-protocols` awareness rows.
  *
- * `checkpoint` is the state the opening already read, so the first `connect` skips one request.
+ * `checkpoint` is the state the opening already read, so connecting skips one request.
  */
 export function createNeonYjsProvider({
   canvasId,
@@ -110,7 +194,7 @@ export function createNeonYjsProvider({
   canvasId: string;
   doc: Doc;
   canWrite: boolean;
-  checkpoint?: CanvasYjsCheckpoint;
+  checkpoint?: ReadCanvasYjsCheckpoint;
   api: NeonYjsApi;
   openStream: OpenRawStream;
   onSeedRejected: () => void;
@@ -127,11 +211,12 @@ export function createNeonYjsProvider({
   let awarenessRowIds = new Map<string, number>();
   let peers: CanvasPeer[] = [];
 
-  let initial = checkpoint;
   let session: { stop: () => void } | null = null;
   let status: NeonYjsStatus = 'connecting';
   let streamStatus: LiveStatus = 'connecting';
   let streamWasLive = false;
+  let openFailing = false;
+  let catchingUp = false;
   let outbox: YjsOutbox | null = null;
 
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -146,13 +231,15 @@ export function createNeonYjsProvider({
 
   const updateStatus = () => {
     let next: NeonYjsStatus = 'connecting';
-    if (streamStatus === 'live') {
-      next =
-        outbox?.getStatus() === 'disconnected' ? 'disconnected' : 'connected';
-    } else if (streamWasLive || streamStatus === 'offline') {
+    if (
+      outbox?.getStatus() === 'disconnected' ||
+      openFailing ||
+      streamStatus === 'offline' ||
+      (streamWasLive && streamStatus !== 'live')
+    ) {
       next = 'disconnected';
-    } else if (outbox?.getStatus() === 'disconnected') {
-      next = 'disconnected';
+    } else if (streamStatus === 'live' && !catchingUp) {
+      next = 'connected';
     }
     if (next === status) return;
     status = next;
@@ -189,6 +276,11 @@ export function createNeonYjsProvider({
     if (!update || id === doc.clientID || typeof row.userId !== 'string') {
       return;
     }
+    const states = decodeAwarenessStates(update);
+    const drawable = states?.every(
+      ([stateId, state]) => stateId === id && isCursorState(state)
+    );
+    if (!drawable) return;
     awarenessRowIds.set(rowId, id);
     peerRows.set(id, { userId: row.userId, canWrite: row.canWrite === true });
     try {
@@ -221,63 +313,98 @@ export function createNeonYjsProvider({
     notifyPeers();
   };
 
+  const clearOwnAwareness = () => {
+    void api
+      .clearAwareness({ canvasId, clientId }, { keepalive: true })
+      .catch(() => undefined);
+  };
+
   const startSession = () => {
     let stopped = false;
     let synced = false;
+    let catchUp: Promise<void> | null = null;
+    let catchUpAgain = false;
     let stopYjs: (() => void) | undefined;
     let stopAwareness: (() => void) | undefined;
     let openTimer: ReturnType<typeof setTimeout> | undefined;
     let awarenessTimer: ReturnType<typeof setTimeout> | undefined;
     let lastAwarenessAt = 0;
 
+    const wait = (ms: number) =>
+      new Promise((resolve) => {
+        openTimer = setTimeout(resolve, ms);
+      });
+
     const open = async (
-      attempt: number
-    ): Promise<CanvasYjsCheckpoint | null> => {
+      attempt = 0
+    ): Promise<ReadCanvasYjsCheckpoint | null> => {
+      const readAt = Date.now();
       try {
         const result = await api.openYjs(canvasId);
-        if (!('importing' in result)) return result;
-        await new Promise((resolve) => {
-          openTimer = setTimeout(resolve, IMPORT_RETRY_MS);
-        });
+        if (stopped) return null;
+        openFailing = false;
+        updateStatus();
+        if (!('importing' in result)) return { state: result, readAt };
+        await wait(IMPORT_RETRY_MS);
         return stopped ? null : open(attempt);
       } catch (error) {
         if (stopped) return null;
-        const reason = deniedReasonOf(error);
+        const reason = refusalOf(error);
         if (reason) {
           onDenied(reason);
           return null;
         }
-        streamStatus = 'offline';
+        openFailing = true;
         updateStatus();
-        await new Promise((resolve) => {
-          openTimer = setTimeout(resolve, openRetryDelay(attempt));
-        });
+        await wait(openRetryDelay(attempt));
         return stopped ? null : open(attempt + 1);
       }
     };
 
-    const applyCheckpoint = (state: CanvasYjsCheckpoint) => {
+    const applyCheckpoint = ({ state }: ReadCanvasYjsCheckpoint) => {
       if (state.yjsState) applyRemote(fromBase64(state.yjsState));
     };
 
-    const onYjsUpdate = (update: RawLiveUpdate) => {
+    const announceSync = () => {
+      if (synced) return;
+      synced = true;
+      emit('sync', true);
+    };
+
+    // Compaction may have folded rows this doc never saw into the state, then pruned them from the log.
+    const catchUpWithCheckpoint = () => {
+      if (catchUp) {
+        catchUpAgain = true;
+        return;
+      }
+      catchingUp = true;
+      updateStatus();
+      catchUp = open().then((next) => {
+        catchUp = null;
+        if (!next) return;
+        applyCheckpoint(next);
+        if (catchUpAgain) {
+          catchUpAgain = false;
+          catchUpWithCheckpoint();
+          return;
+        }
+        catchingUp = false;
+        updateStatus();
+        announceSync();
+      });
+    };
+
+    const onYjsUpdate = (update: RawLiveUpdate, readAt: number) => {
       if (update.type === 'rows') {
         for (const { row } of update.rows) {
           const bytes = bytesOf(row);
           if (bytes) applyRemote(bytes);
         }
-        if (!synced) {
-          synced = true;
-          emit('sync', true);
-          return;
+        if (synced || Date.now() - readAt >= YJS_RETENTION_MS) {
+          catchUpWithCheckpoint();
+        } else {
+          announceSync();
         }
-        // Compaction may have folded rows this doc missed while it was away into the state.
-        void api
-          .openYjs(canvasId)
-          .then((result) => {
-            if (!stopped && !('importing' in result)) applyCheckpoint(result);
-          })
-          .catch(() => undefined);
         return;
       }
       for (const change of update.changes) {
@@ -308,9 +435,9 @@ export function createNeonYjsProvider({
       if (origin === provider) return;
       const ids = [...changes.added, ...changes.updated, ...changes.removed];
       if (!ids.includes(doc.clientID) || awarenessTimer) return;
-      const wait = lastAwarenessAt + AWARENESS_THROTTLE_MS - Date.now();
-      if (wait <= 0) sendAwareness();
-      else awarenessTimer = setTimeout(sendAwareness, wait);
+      const delay = lastAwarenessAt + AWARENESS_THROTTLE_MS - Date.now();
+      if (delay <= 0) sendAwareness();
+      else awarenessTimer = setTimeout(sendAwareness, delay);
     };
 
     // Renewing the local state bumps its clock, so peers keep it past their 30-second timeout.
@@ -318,12 +445,6 @@ export function createNeonYjsProvider({
       const state = awareness.getLocalState();
       if (state !== null) awareness.setLocalState(state);
     }, AWARENESS_HEARTBEAT_MS);
-
-    const clearOwnAwareness = () => {
-      void api
-        .clearAwareness({ canvasId, clientId }, { keepalive: true })
-        .catch(() => undefined);
-    };
 
     awareness.on('update', onLocalAwareness);
     awareness.on('change', notifyPeers);
@@ -354,32 +475,44 @@ export function createNeonYjsProvider({
                 ) {
                   return 'seedRejected' as const;
                 }
+                const reason = refusalOf(error);
+                if (reason) return { refused: reason };
                 throw error;
               }
             ),
         onStatus: updateStatus,
         onSeedRejected,
+        onRefused: onDenied,
       });
     }
 
-    const first = initial;
-    initial = undefined;
-    void (first ? Promise.resolve(first) : open(0)).then((state) => {
-      if (!state || stopped) return;
-      applyCheckpoint(state);
+    const onStreamRefused = (refusal: LiveStreamRefusal) => {
+      if (!stopped) onDenied(STREAM_REFUSALS[refusal]);
+    };
+
+    // A checkpoint already read serves every connect, so Strict Mode's second connect costs no request.
+    void (checkpoint ? Promise.resolve(checkpoint) : open()).then((opened) => {
+      if (!opened || stopped) return;
+      applyCheckpoint(opened);
       stopYjs = openStream({
-        stream: { kind: 'canvasYjs', canvasId, after: state.yjsWatermark },
+        stream: {
+          kind: 'canvasYjs',
+          canvasId,
+          after: opened.state.yjsWatermark,
+        },
         onStatus: (next) => {
           streamStatus = next;
           if (next === 'live') streamWasLive = true;
           updateStatus();
         },
-        onUpdate: onYjsUpdate,
+        onUpdate: (update) => onYjsUpdate(update, opened.readAt),
+        onRefused: onStreamRefused,
       });
       stopAwareness = openStream({
         stream: { kind: 'canvasAwareness', canvasId },
         onStatus: () => undefined,
         onUpdate: onAwarenessUpdate,
+        onRefused: onStreamRefused,
       });
       sendAwareness();
     });
@@ -397,7 +530,6 @@ export function createNeonYjsProvider({
         stopAwareness?.();
         outbox?.close();
         outbox = null;
-        clearOwnAwareness();
       },
     };
   };
@@ -410,15 +542,19 @@ export function createNeonYjsProvider({
       clearTimeout(releaseTimer);
       streamStatus = 'connecting';
       streamWasLive = false;
+      openFailing = false;
+      catchingUp = false;
       session = startSession();
     },
     disconnect() {
       session?.stop();
       session = null;
-      // Strict Mode reconnects at once. A provider still disconnected after that is gone for good.
+      // Strict Mode reconnects at once, so the cursor is cleared only once that chance has passed.
       clearTimeout(releaseTimer);
       releaseTimer = setTimeout(() => {
-        if (!session) awareness.destroy();
+        if (session) return;
+        clearOwnAwareness();
+        awareness.destroy();
       });
     },
     on(type: ProviderEvent, listener: (arg: never) => void) {
@@ -436,8 +572,9 @@ export function createNeonYjsProvider({
         peerListeners.delete(listener);
       };
     },
-    markSeed() {
-      outbox?.markSeed();
+    seed(write: () => void) {
+      if (outbox) outbox.seed(write);
+      else write();
     },
   };
 

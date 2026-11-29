@@ -4,6 +4,7 @@ import {
   type LiveStream,
   type Message,
   MessageSchema,
+  realtimeErrors,
 } from '@conduit/contract';
 import {
   createRealtimeClient,
@@ -15,6 +16,7 @@ import {
   type RealtimeClient,
   type SealedLiveQuery,
 } from '@neon/realtime/client';
+import { ORPCError } from '@orpc/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { ZodType } from 'zod';
@@ -79,6 +81,14 @@ const retryDelay = (attempt: number) => Math.min(30_000, 1000 * 2 ** attempt);
 
 type SealedStream = SealedLiveQuery<LiveRow> & { url: string };
 
+/** A seal refused for one of these codes fails the same way on every retry. */
+export type LiveStreamRefusal = keyof typeof realtimeErrors;
+
+const refusalOf = (error: unknown): LiveStreamRefusal | null =>
+  error instanceof ORPCError && Object.hasOwn(realtimeErrors, error.code)
+    ? (error.code as LiveStreamRefusal)
+    : null;
+
 /**
  * The one place realtime enters the client. Seals the stream, subscribes, renews the capability
  * before it expires, and reconnects with backoff. Returns the function that stops it.
@@ -92,12 +102,15 @@ function openSealedStream<
   subscribe,
   listen,
   onSubscription,
+  onRefused,
 }: {
   stream: LiveStream;
   onStatus: (status: LiveStatus) => void;
   subscribe: (realtime: RealtimeClient, sealed: SealedStream) => Subscription;
   listen: (subscription: Subscription, retry: () => void) => () => void;
   onSubscription?: (subscription: Subscription | null) => void;
+  /** Without it, a refused seal is retried like any other failure. */
+  onRefused?: (refusal: LiveStreamRefusal) => void;
 }) {
   let stopped = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -120,8 +133,15 @@ function openSealedStream<
     let sealed: SealedStream;
     try {
       sealed = await seal();
-    } catch {
-      if (!stopped) retry();
+    } catch (error) {
+      if (stopped) return;
+      const refusal = onRefused && refusalOf(error);
+      if (refusal) {
+        onStatus('offline');
+        onRefused(refusal);
+        return;
+      }
+      retry();
       return;
     }
     if (stopped) return;
@@ -190,20 +210,24 @@ export type RawLiveUpdate = RawLiveQueryUpdate<LiveRow>;
 
 /**
  * A stream whose caller owns the rows: a complete `rows` result on every (re)subscription, then
- * incremental `changes`. Seal, renewal and retry match `useLiveRows`. Returns the function that stops it.
+ * incremental `changes`. Seal, renewal and retry match `useLiveRows`, except that a refused seal
+ * stops the stream and reaches `onRefused`. Returns the function that stops it.
  */
 export function openRawLiveStream({
   stream,
   onStatus,
   onUpdate,
+  onRefused,
 }: {
   stream: LiveStream;
   onStatus: (status: LiveStatus) => void;
   onUpdate: (update: RawLiveUpdate) => void;
+  onRefused: (refusal: LiveStreamRefusal) => void;
 }) {
   return openSealedStream({
     stream,
     onStatus,
+    onRefused,
     subscribe: (realtime, sealed) =>
       realtime.subscribe<LiveRow>(sealed, { materialize: false }),
     listen: (subscription, retry) => {

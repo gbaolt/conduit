@@ -16,6 +16,7 @@ import type { CanvasYjsCheckpoint } from '../lib/neon-yjs-provider';
 
 export type CanvasYjsOpening = {
   data: OpenCanvasYjsResult | undefined;
+  dataUpdatedAt: number;
   isError: boolean;
   error: Error | null;
   refetch: () => unknown;
@@ -23,7 +24,7 @@ export type CanvasYjsOpening = {
 
 export type CanvasCollab =
   | { live: false }
-  | { live: true; checkpoint: CanvasYjsCheckpoint };
+  | { live: true; checkpoint: CanvasYjsCheckpoint; checkpointReadAt: number };
 
 const CanvasCollabContext = createContext<CanvasCollab>({ live: false });
 
@@ -45,30 +46,47 @@ export function CanvasCollabProvider({
       opening.error instanceof ORPCError &&
       opening.error.code === 'CANVAS_YJS_SIZE_LIMIT';
     return (
-      <Alert role="alert">
-        <IconAlertTriangle />
-        <AlertTitle>Couldn&apos;t open live editing</AlertTitle>
-        <AlertDescription>
-          {tooLarge
+      <CanvasLiveOpenError
+        reason={
+          tooLarge
             ? 'This canvas is too large to edit.'
-            : 'Check your connection, then try again.'}
-        </AlertDescription>
-        <AlertAction>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void opening.refetch()}
-          >
-            Retry
-          </Button>
-        </AlertAction>
-      </Alert>
+            : 'Check your connection, then try again.'
+        }
+        onRetry={() => void opening.refetch()}
+      />
     );
   }
   if (!opening.data || 'importing' in opening.data) return fallback;
   return (
-    <CanvasCollabContext value={{ live: true, checkpoint: opening.data }}>
+    <CanvasCollabContext
+      value={{
+        live: true,
+        checkpoint: opening.data,
+        checkpointReadAt: opening.dataUpdatedAt,
+      }}
+    >
       {children}
     </CanvasCollabContext>
+  );
+}
+
+export function CanvasLiveOpenError({
+  reason,
+  onRetry,
+}: {
+  reason: string;
+  onRetry: () => void;
+}) {
+  return (
+    <Alert role="alert">
+      <IconAlertTriangle />
+      <AlertTitle>Couldn&apos;t open live editing</AlertTitle>
+      <AlertDescription>{reason}</AlertDescription>
+      <AlertAction>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      </AlertAction>
+    </Alert>
   );
 }

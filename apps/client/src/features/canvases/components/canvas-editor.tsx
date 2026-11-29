@@ -86,13 +86,14 @@ import {
 import { tryBuildCanvasPreviewEditor } from '../lib/canvas-snapshot-preview';
 import { parseMessageUrl } from '../lib/message-url';
 import {
-  type CanvasYjsCheckpoint,
   createNeonYjsProvider,
   type NeonYjsProvider,
   type NeonYjsStatus,
+  type ReadCanvasYjsCheckpoint,
 } from '../lib/neon-yjs-provider';
 import {
   CanvasCollabProvider,
+  CanvasLiveOpenError,
   type CanvasYjsOpening,
   useCanvasCollab,
 } from './canvas-collab-provider';
@@ -164,8 +165,11 @@ const SNAPSHOT_DELAY_MS = 30_000;
 /** Browsers drop a `keepalive` request whose body passes 64 KB. */
 const KEEPALIVE_MAX = 60_000;
 
-/** `loading` until the live document first syncs, then `offline` whenever the room connection drops. */
-type CanvasLiveState = 'loading' | 'ready' | 'offline';
+/**
+ * `loading` until the live document first syncs, then `offline` whenever the connection drops.
+ * `failed` when the server refuses the live document before it loads.
+ */
+type CanvasLiveState = 'loading' | 'ready' | 'offline' | 'failed';
 
 type ProviderFactory = ComponentProps<
   typeof CollaborationPlugin
@@ -374,16 +378,16 @@ function CanvasEditorLive({
   names,
   cursorsRef,
   presenceSlot,
-  onSeedRejected,
+  onReopen,
   onStateChange,
   onStatusChange,
 }: {
   canvas: CanvasDocument;
-  checkpoint: CanvasYjsCheckpoint;
+  checkpoint: ReadCanvasYjsCheckpoint | undefined;
   names: ReadonlyMap<string, string>;
   cursorsRef: RefObject<HTMLDivElement | null>;
   presenceSlot: HTMLElement | null;
-  onSeedRejected: () => void;
+  onReopen: () => void;
   onStateChange: (state: CanvasLiveState) => void;
   onStatusChange: (status: CanvasSaveStatus) => void;
 }) {
@@ -409,7 +413,7 @@ function CanvasEditorLive({
         checkpoint,
         api: canvasYjsApi,
         openStream: openRawLiveStream,
-        onSeedRejected,
+        onSeedRejected: onReopen,
         onDenied: setDeniedReason,
       });
       // Registered before Lexical connects, so the first sync is never missed.
@@ -420,7 +424,7 @@ function CanvasEditorLive({
       setProvider(next);
       return next;
     },
-    [canvas.id, canEdit, checkpoint, onSeedRejected]
+    [canvas.id, canEdit, checkpoint, onReopen]
   );
 
   // Whoever finds the live document empty asks to seed it; Postgres keeps the first seed that lands.
@@ -435,9 +439,9 @@ function CanvasEditorLive({
     claim
       .mutateAsync({ canvasId: canvas.id })
       .then((result) => {
-        if (!result.claimed) return;
-        provider.markSeed();
-        seedCanvas(editor, result, names);
+        // Another client's seed can arrive over the stream while the claim is in flight.
+        if (!result.claimed || root.length > 0) return;
+        provider.seed(() => seedCanvas(editor, result, names));
       })
       .catch((error: Error) => toast.error(error.message))
       .finally(() => setSeeded(true));
@@ -451,6 +455,7 @@ function CanvasEditorLive({
   const offline = deniedReason !== null || status === 'disconnected';
   let state: CanvasLiveState = 'loading';
   if (loaded) state = offline ? 'offline' : 'ready';
+  else if (deniedReason !== null) state = 'failed';
   useEffect(() => onStateChange(state), [state, onStateChange]);
 
   return (
@@ -469,24 +474,26 @@ function CanvasEditorLive({
           onStatusChange={onStatusChange}
         />
       )}
-      {deniedReason ? (
+      {deniedReason !== null && !loaded && (
+        <CanvasLiveOpenError reason={deniedReason} onRetry={onReopen} />
+      )}
+      {deniedReason !== null && loaded && (
         <Alert role="alert" className="animate-canvas-pop-in mb-4">
           <IconPlugConnectedX />
           <AlertTitle>Live editing paused</AlertTitle>
           <AlertDescription>{deniedReason}</AlertDescription>
         </Alert>
-      ) : (
-        offline && (
-          <Alert role="status" className="animate-canvas-pop-in mb-4">
-            <IconPlugConnectedX />
-            <AlertTitle>Reconnecting to live collaboration…</AlertTitle>
-            <AlertDescription>
-              {canEdit
-                ? 'Editing pauses until you’re back, so nothing you type is lost.'
-                : 'New edits will show up once you’re back.'}
-            </AlertDescription>
-          </Alert>
-        )
+      )}
+      {deniedReason === null && offline && (
+        <Alert role="status" className="animate-canvas-pop-in mb-4">
+          <IconPlugConnectedX />
+          <AlertTitle>Reconnecting to live collaboration…</AlertTitle>
+          <AlertDescription>
+            {canEdit
+              ? 'Editing pauses until you’re back, so nothing you type is lost.'
+              : 'New edits will show up once you’re back.'}
+          </AlertDescription>
+        </Alert>
       )}
       {presenceSlot &&
         provider &&
@@ -988,6 +995,7 @@ function CanvasEditorDocument({
     [onLiveLoadingChange]
   );
   const loading = collab.live && liveState === 'loading';
+  const liveFailed = collab.live && liveState === 'failed';
   const editable =
     canvas.access.edit && (!collab.live || liveState === 'ready');
   const commentsOpened = useOpenedOnce(commentsOpen);
@@ -1006,8 +1014,21 @@ function CanvasEditorDocument({
 
   if (!historyOpen && previewId) setPreviewId(null);
 
+  // The opening's checkpoint serves only the first binding. A reopen reads the state it reopens for.
+  const [reopened, setReopened] = useState(false);
+  const openingState = collab.live ? collab.checkpoint : undefined;
+  const openingReadAt = collab.live ? collab.checkpointReadAt : 0;
+  const checkpoint = useMemo(
+    () =>
+      openingState && !reopened
+        ? { state: openingState, readAt: openingReadAt }
+        : undefined,
+    [openingState, openingReadAt, reopened]
+  );
+
   // A new editor remounts the live binding, which opens a fresh doc from the server.
   const reopen = useCallback(() => {
+    setReopened(true);
     setLiveState('loading');
     onLiveLoadingChange(true);
     setEditor(buildCanvasEditor(initial, namesAtMount, true));
@@ -1077,9 +1098,9 @@ function CanvasEditorDocument({
           {collab.live ? (
             <CanvasEditorLive
               canvas={canvas}
-              checkpoint={collab.checkpoint}
+              checkpoint={checkpoint}
               names={namesAtMount}
-              onSeedRejected={reopen}
+              onReopen={reopen}
               cursorsRef={cursorsRef}
               presenceSlot={presenceSlot}
               onStateChange={handleLiveStateChange}
@@ -1125,7 +1146,7 @@ function CanvasEditorDocument({
               cursorsRef.current = element;
               setAnchor(element);
             }}
-            hidden={loading || previewId !== null}
+            hidden={loading || liveFailed || previewId !== null}
             className="relative"
           >
             <ContentEditable

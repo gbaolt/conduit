@@ -39,10 +39,10 @@ const checkpoint = (yjsWatermark: string): OpenCanvasYjsResult => ({
 function findElement(
   node: ReactNode,
   predicate: (
-    el: ReactElement<{ children?: ReactNode; onClick?: () => void }>
+    el: ReactElement<{ children?: ReactNode; onRetry?: () => void }>
   ) => boolean
-): ReactElement<{ children?: ReactNode; onClick?: () => void }> | null {
-  if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(node)) {
+): ReactElement<{ children?: ReactNode; onRetry?: () => void }> | null {
+  if (!isValidElement<{ children?: ReactNode; onRetry?: () => void }>(node)) {
     return null;
   }
   if (predicate(node)) return node;
@@ -160,12 +160,11 @@ describe('canvasYjsOpeningQuery + CanvasCollabProvider', () => {
     });
     const retryButton = findElement(
       tree,
-      (el) =>
-        el.props.children === 'Retry' && typeof el.props.onClick === 'function'
+      (el) => typeof el.props.onRetry === 'function'
     );
     expect(retryButton).not.toBeNull();
 
-    retryButton?.props.onClick?.();
+    retryButton?.props.onRetry?.();
     const recovered = await waitForObserver(
       observer,
       (r) => !r.isError && r.data !== undefined

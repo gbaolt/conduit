@@ -1,10 +1,18 @@
-import type { AppendCanvasYjsInput, LiveStream } from '@conduit/contract';
+import {
+  type AppendCanvasYjsInput,
+  CANVAS_YJS_UPDATE_MAX_BYTES,
+  type LiveStream,
+} from '@conduit/contract';
 import { ORPCError } from '@orpc/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { applyUpdate, Doc, encodeStateAsUpdate } from 'yjs';
 
-import type { LiveStatus, RawLiveUpdate } from '@/services/messages/live';
+import type {
+  LiveStatus,
+  LiveStreamRefusal,
+  RawLiveUpdate,
+} from '@/services/messages/live';
 
 import {
   type CanvasYjsCheckpoint,
@@ -16,7 +24,10 @@ type Stream = {
   stream: LiveStream;
   onStatus: (status: LiveStatus) => void;
   onUpdate: (update: RawLiveUpdate) => void;
+  onRefused: (refusal: LiveStreamRefusal) => void;
 };
+
+const RETENTION_MS = 5 * 60_000;
 
 const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 const fromBase64 = (text: string) =>
@@ -34,18 +45,28 @@ function edit(history: Uint8Array[], text: string) {
   return captured!;
 }
 
+const stateOf = (...updates: Uint8Array[]) => {
+  const merged = new Doc();
+  for (const update of updates) applyUpdate(merged, update);
+  return toBase64(encodeStateAsUpdate(merged));
+};
+
 const row = (rowId: string, update: Uint8Array) => ({
   rowId,
   row: { id: rowId, clientId: '1', update } as Record<string, unknown>,
 });
 
+const never = () => new Promise<never>(() => undefined);
+
 function setup({
   canWrite = true,
   checkpoint = { yjsState: null, yjsWatermark: '0' },
+  checkpointAge = 0,
   doc = new Doc(),
 }: {
   canWrite?: boolean;
   checkpoint?: CanvasYjsCheckpoint;
+  checkpointAge?: number;
   doc?: Doc;
 } = {}) {
   const streams: Stream[] = [];
@@ -56,36 +77,53 @@ function setup({
     clearAwareness: vi.fn<NeonYjsApi['clearAwareness']>(async () => undefined),
   };
   const onSeedRejected = vi.fn();
+  const onDenied = vi.fn();
   const provider = createNeonYjsProvider({
     canvasId: 'c1',
     doc,
     canWrite,
-    checkpoint,
+    checkpoint: { state: checkpoint, readAt: Date.now() - checkpointAge },
     api,
     openStream: (options) => {
       streams.push(options);
       return () => undefined;
     },
     onSeedRejected,
-    onDenied: vi.fn(),
+    onDenied,
   });
   const onSync = vi.fn();
   provider.on('sync', onSync);
-  const yjsStream = () => {
-    const found = streams.find((entry) => entry.stream.kind === 'canvasYjs');
-    if (!found) throw new Error('canvasYjs stream not open');
+  const statuses: string[] = [];
+  provider.on('status', (event: { status: string }) => {
+    statuses.push(event.status);
+  });
+  const stream = (kind: LiveStream['kind']) => {
+    const found = streams.find((entry) => entry.stream.kind === kind);
+    if (!found) throw new Error(`${kind} stream not open`);
     return found;
   };
+  const yjsStream = () => stream('canvasYjs');
   const appended = () =>
     api.appendYjs.mock.calls.map(([input]) => input as AppendCanvasYjsInput);
+  const open = async () => {
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    yjsStream().onStatus('live');
+    yjsStream().onUpdate({ type: 'rows', rows: [] });
+    await vi.advanceTimersByTimeAsync(0);
+  };
   return {
     doc,
     provider,
     api,
     streams,
+    stream,
     yjsStream,
+    open,
     onSync,
     onSeedRejected,
+    onDenied,
+    statuses,
     appended,
   };
 }
@@ -158,11 +196,8 @@ describe('createNeonYjsProvider', () => {
     yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
     expect(api.openYjs).not.toHaveBeenCalled();
 
-    const merged = new Doc();
-    applyUpdate(merged, first);
-    applyUpdate(merged, folded);
     api.openYjs.mockResolvedValueOnce({
-      yjsState: toBase64(encodeStateAsUpdate(merged)),
+      yjsState: stateOf(first, folded),
       yjsWatermark: '9',
     });
     yjsStream().onUpdate({ type: 'rows', rows: [] });
@@ -173,11 +208,82 @@ describe('createNeonYjsProvider', () => {
     expect(onSync).toHaveBeenCalledTimes(1);
   });
 
-  it('retries a failed batch with the same batchId', async () => {
-    const { doc, provider, api, yjsStream, appended } = setup();
+  it('retries a failed state refetch and reports connected only once it applies', async () => {
+    const first = edit([], 'a');
+    const folded = edit([first], 'b');
+    const { doc, provider, api, yjsStream, open } = setup();
+    await open();
+    expect(provider.getStatus()).toBe('connected');
+
+    api.openYjs
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({
+        yjsState: stateOf(first, folded),
+        yjsWatermark: '9',
+      });
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('a');
+    expect(provider.getStatus()).not.toBe('connected');
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.openYjs).toHaveBeenCalledTimes(2);
+    expect(text(doc)).toBe('ab');
+    expect(provider.getStatus()).toBe('connected');
+  });
+
+  it('stops refetching and reports why when the server refuses the state', async () => {
+    const { provider, api, yjsStream, open, onDenied } = setup();
+    await open();
+
+    api.openYjs.mockRejectedValue(new ORPCError('NOT_FOUND'));
+    yjsStream().onUpdate({ type: 'rows', rows: [] });
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(api.openYjs).toHaveBeenCalledTimes(1);
+    expect(onDenied).toHaveBeenCalledWith(
+      'You can no longer open this canvas.'
+    );
+    expect(provider.getStatus()).not.toBe('connected');
+  });
+
+  it('refetches a checkpoint older than the retention window before announcing sync', async () => {
+    const first = edit([], 'a');
+    const pruned = edit([first], 'b');
+    const { doc, provider, api, yjsStream, onSync } = setup({
+      checkpoint: { yjsState: toBase64(first), yjsWatermark: '1' },
+      checkpointAge: RETENTION_MS + 1,
+    });
+    api.openYjs.mockResolvedValueOnce({
+      yjsState: stateOf(first, pruned),
+      yjsWatermark: '5',
+    });
     provider.connect();
     await vi.advanceTimersByTimeAsync(0);
+
     yjsStream().onUpdate({ type: 'rows', rows: [] });
+    expect(onSync).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(api.openYjs).toHaveBeenCalledTimes(1);
+    expect(text(doc)).toBe('ab');
+    expect(onSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports why when the stream is refused', async () => {
+    const { provider, stream, onDenied } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    stream('canvasYjs').onRefused('REALTIME_UNAVAILABLE');
+    expect(onDenied).toHaveBeenCalledWith(
+      'Live updates are not available right now.'
+    );
+  });
+
+  it('retries a failed batch with the same batchId', async () => {
+    const { doc, api, appended, open } = setup();
+    await open();
 
     api.appendYjs.mockRejectedValueOnce(new Error('offline'));
     doc.getText('t').insert(0, 'typed');
@@ -195,6 +301,45 @@ describe('createNeonYjsProvider', () => {
     expect(text(replay)).toBe('typed');
   });
 
+  it.each([
+    ['FORBIDDEN', 'You can no longer edit this canvas.'],
+    ['NOT_FOUND', 'You can no longer open this canvas.'],
+    [
+      'CHANNEL_ARCHIVED',
+      'This channel is archived, so its canvas is read-only.',
+    ],
+    ['CANVAS_YJS_SIZE_LIMIT', 'This canvas is too large to edit.'],
+    [
+      'INVALID_YJS_UPDATE',
+      'An edit couldn’t be saved. Reload to keep editing.',
+    ],
+  ])('stops sending once an append fails with %s', async (code, reason) => {
+    const { doc, api, appended, open, onDenied } = setup();
+    await open();
+
+    api.appendYjs.mockRejectedValue(new ORPCError(code));
+    doc.getText('t').insert(0, 'typed');
+    await vi.advanceTimersByTimeAsync(50);
+    doc.getText('t').insert(0, 'more');
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(appended()).toHaveLength(1);
+    expect(onDenied).toHaveBeenCalledWith(reason);
+  });
+
+  it('refuses an edit larger than the server takes instead of sending it', async () => {
+    const { doc, appended, open, onDenied } = setup();
+    await open();
+
+    doc.getText('t').insert(0, 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES + 1));
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(appended()).toHaveLength(0);
+    expect(onDenied).toHaveBeenCalledWith(
+      'An edit is too large to save. Reload to keep editing.'
+    );
+  });
+
   it('sends nothing for a viewer', async () => {
     const { doc, provider, appended } = setup({ canWrite: false });
     provider.connect();
@@ -205,14 +350,11 @@ describe('createNeonYjsProvider', () => {
   });
 
   it('marks the seed batch, and hands control back when another seed landed first', async () => {
-    const { doc, provider, api, yjsStream, appended, onSeedRejected } = setup();
-    provider.connect();
-    await vi.advanceTimersByTimeAsync(0);
-    yjsStream().onUpdate({ type: 'rows', rows: [] });
+    const { doc, provider, api, appended, open, onSeedRejected } = setup();
+    await open();
 
     api.appendYjs.mockRejectedValueOnce(new ORPCError('already_seeded'));
-    provider.markSeed();
-    doc.getText('t').insert(0, 'seed');
+    provider.seed(() => doc.getText('t').insert(0, 'seed'));
     await vi.advanceTimersByTimeAsync(50);
 
     expect(appended()[0]!.seed).toBe(true);
@@ -221,18 +363,70 @@ describe('createNeonYjsProvider', () => {
     expect(appended()).toHaveLength(1);
   });
 
-  it('lists peers by the server-set user on their awareness row, and drops a removed row', async () => {
-    const { provider, streams } = setup();
+  it('marks only the seed’s own edit, so a seed that writes nothing leaves the next edit unmarked', async () => {
+    const { doc, provider, appended, open } = setup();
+    await open();
+
+    provider.seed(() => undefined);
+    doc.getText('t').insert(0, 'typed');
+    await vi.advanceTimersByTimeAsync(50);
+
+    provider.seed(() => doc.getText('t').insert(0, 'seed'));
+    doc.getText('t').insert(0, 'after');
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(appended().map((input) => input.seed)).toEqual([
+      undefined,
+      true,
+      undefined,
+    ]);
+  });
+
+  it('sends nothing past an unconfirmed seed when the page hides', async () => {
+    const { doc, provider, api, appended, open } = setup();
+    await open();
+
+    api.appendYjs.mockImplementation(never);
+    provider.seed(() => doc.getText('t').insert(0, 'seed'));
+    await vi.advanceTimersByTimeAsync(50);
+    doc.getText('t').insert(4, ' typed');
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(appended().length).toBeGreaterThan(0);
+    expect(appended().every((input) => input.seed)).toBe(true);
+  });
+
+  it('keeps the cursor and the checkpoint across a Strict Mode remount, and clears the cursor once gone', async () => {
+    const { provider, api } = setup();
+    provider.connect();
+    provider.disconnect();
     provider.connect();
     await vi.advanceTimersByTimeAsync(0);
-    const awarenessStream = streams.find(
-      (entry) => entry.stream.kind === 'canvasAwareness'
-    )!;
+
+    expect(api.clearAwareness).not.toHaveBeenCalled();
+    expect(api.openYjs).not.toHaveBeenCalled();
+
+    provider.disconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.clearAwareness).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists peers by the server-set user on their awareness row, and drops a removed row', async () => {
+    const { provider, stream } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
 
     const peerDoc = new Doc();
     const peerAwareness = new Awareness(peerDoc);
-    peerAwareness.setLocalState({ name: 'Forged name' });
-    awarenessStream.onUpdate({
+    peerAwareness.setLocalState({
+      name: 'Forged name',
+      color: '#123456',
+      focusing: false,
+      anchorPos: null,
+      focusPos: null,
+      awarenessData: {},
+    });
+    stream('canvasAwareness').onUpdate({
       type: 'rows',
       rows: [
         {
@@ -250,7 +444,7 @@ describe('createNeonYjsProvider', () => {
       { clientId: peerDoc.clientID, userId: 'user-b', canWrite: false },
     ]);
 
-    awarenessStream.onUpdate({
+    stream('canvasAwareness').onUpdate({
       type: 'changes',
       changes: [{ type: 'remove', rowId: 'a1' }],
       batch: { txids: ['1'] },
@@ -259,14 +453,50 @@ describe('createNeonYjsProvider', () => {
     peerAwareness.destroy();
   });
 
+  it.each([
+    ['a state missing its cursor fields', { name: 'Peer' }],
+    [
+      'a position Yjs cannot resolve',
+      {
+        name: 'Peer',
+        color: '#123456',
+        focusing: true,
+        anchorPos: { item: { client: 'x' }, type: null, tname: null, assoc: 0 },
+        focusPos: null,
+      },
+    ],
+  ])('drops %s', async (_label, state) => {
+    const { provider, stream } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const peerDoc = new Doc();
+    const peerAwareness = new Awareness(peerDoc);
+    peerAwareness.setLocalState(state);
+    stream('canvasAwareness').onUpdate({
+      type: 'rows',
+      rows: [
+        {
+          rowId: 'a1',
+          row: {
+            clientId: String(peerDoc.clientID),
+            userId: 'user-b',
+            canWrite: true,
+            update: encodeAwarenessUpdate(peerAwareness, [peerDoc.clientID]),
+          },
+        },
+      ],
+    });
+
+    expect(provider.getPeers()).toEqual([]);
+    expect(provider.awareness.getStates().has(peerDoc.clientID)).toBe(false);
+    peerAwareness.destroy();
+  });
+
   it('converges two docs after out-of-order and duplicated delivery', async () => {
     const a = setup();
     const b = setup();
-    for (const side of [a, b]) {
-      side.provider.connect();
-      await vi.advanceTimersByTimeAsync(0);
-      side.yjsStream().onUpdate({ type: 'rows', rows: [] });
-    }
+    for (const side of [a, b]) await side.open();
 
     a.doc.getText('t').insert(0, 'AAA');
     b.doc.getText('t').insert(0, 'BBB');
