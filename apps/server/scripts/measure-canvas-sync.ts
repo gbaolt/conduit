@@ -10,10 +10,11 @@ import {
 } from '@conduit/contract';
 import { createRealtimeClient } from '@neon/realtime/client';
 import { neon } from '@neondatabase/serverless';
-import { Doc, encodeStateAsUpdate, encodeStateVector } from 'yjs';
+
+import { createCanvasSyncWriters } from '../src/realtime/testing/canvas-sync-writers';
 
 const INTERVAL_MS = 50;
-const DEFAULT_DURATION_MS = 120_000;
+const DEFAULT_DURATION_MS = 6 * 60_000;
 const COMPACTION_WINDOW_MS = 5 * 60_000;
 const P95_LIMIT_MS = 150;
 const ARRIVAL_GRACE_MS = 10_000;
@@ -38,7 +39,7 @@ const sql = neon(setting('DATABASE_URL'));
 
 async function request(
   cookie: string,
-  method: 'GET' | 'POST' | 'DELETE',
+  method: 'GET' | 'POST',
   path: string,
   body?: unknown
 ) {
@@ -68,6 +69,7 @@ async function compactionsOf(canvasId: string) {
 }
 
 async function main() {
+  console.log(`API host: ${new URL(apiUrl).host}`);
   const owner = setting('COOKIE');
   const cookies = [owner, setting('COOKIE_2'), setting('COOKIE_3')] as const;
   const sessions = await Promise.all(
@@ -77,12 +79,14 @@ async function main() {
       )
     )
   );
-  const workspaceId = sessions[0]?.session.activeOrganizationId;
+  const ownerSession = sessions[0];
+  const workspaceId = ownerSession?.session.activeOrganizationId;
   const userIds = sessions.flatMap((session) =>
     session ? [session.user.id] : []
   );
   if (
     !workspaceId ||
+    !ownerSession ||
     sessions.some(
       (session) => session?.session.activeOrganizationId !== workspaceId
     ) ||
@@ -94,19 +98,21 @@ async function main() {
   }
 
   const run = randomUUID();
-  const canvas = CanvasDocumentSchema.parse(
-    await (
-      await request(owner, 'POST', '/canvases', {
-        title: `Canvas sync probe ${run}`,
-      })
-    ).json()
-  );
-  const canvasPath = `/canvases/${encodeURIComponent(canvas.id)}`;
-  console.log(`Scratch canvas ${canvas.id}`);
+  const title = `Canvas sync probe ${run}`;
   try {
+    const canvas = CanvasDocumentSchema.parse(
+      await (await request(owner, 'POST', '/canvases', { title })).json()
+    );
+    const canvasPath = `/canvases/${encodeURIComponent(canvas.id)}`;
+    console.log(`Scratch canvas ${canvas.id}`);
     await measure({ canvasId: canvas.id, canvasPath, cookies, userIds, run });
   } finally {
-    await request(owner, 'DELETE', canvasPath);
+    await sql`
+      DELETE FROM "Canvas"
+      WHERE "organizationId" = ${workspaceId}
+        AND "createdById" = ${ownerSession.user.id}
+        AND "title" = ${title}
+    `;
   }
 }
 
@@ -145,25 +151,44 @@ async function measure({
   const subscription = client.subscribe<UpdateRow>(sealed, {
     materialize: false,
   });
-  const writers = [owner, ...otherCookies].map((cookie) => ({
-    cookie,
-    doc: new Doc(),
-  }));
-  const sentAt = new Map<string, number>();
+  const pendingArrivals = new Map<string, number[]>();
   const latencies: number[] = [];
-  const pending = new Set<Promise<void>>();
-  let sent = 0;
+  let sentBatches = 0;
+  let sentEdits = 0;
   let failures = 0;
   let renewals = 0;
+  let renewal: Promise<void> | undefined;
   let renewalError: unknown;
+
+  const writers = createCanvasSyncWriters(
+    [owner, ...otherCookies].map(
+      (cookie) =>
+        async ({ clientId, update, editTimes }) => {
+          const encoded = Buffer.from(update).toString('base64');
+          const batchId = `${run}-${sentBatches++}`;
+          sentEdits += editTimes.length;
+          pendingArrivals.set(`${clientId}:${encoded}`, editTimes);
+          try {
+            await request(cookie, 'POST', canvasPath + '/yjs', {
+              clientId,
+              batchId,
+              update: encoded,
+            });
+          } catch (error) {
+            if (++failures === 1) console.error(error);
+          }
+        }
+    ),
+    INTERVAL_MS
+  );
 
   function record(row: UpdateRow, arrivedAt: number) {
     // The stream carries update bytes rather than the batch ID.
     const key = `${row.clientId}:${Buffer.from(row.update).toString('base64')}`;
-    const start = sentAt.get(key);
-    if (start === undefined) return;
-    sentAt.delete(key);
-    latencies.push(arrivedAt - start);
+    const editTimes = pendingArrivals.get(key);
+    if (!editTimes) return;
+    pendingArrivals.delete(key);
+    for (const madeAt of editTimes) latencies.push(arrivedAt - madeAt);
   }
 
   const initialRows = new Promise<void>((resolve) => {
@@ -191,7 +216,6 @@ async function measure({
       Date.now() + durationMs / 2,
       sealed.expiresAt - RENEWAL_MARGIN_MS
     );
-    let renewal: Promise<void> | undefined;
     const startedAt = performance.now();
 
     for (let elapsed = 0; elapsed < durationMs; elapsed += INTERVAL_MS) {
@@ -212,42 +236,29 @@ async function measure({
           });
       }
 
-      for (const { cookie, doc } of writers) {
-        const before = encodeStateVector(doc);
-        const text = doc.getText('probe');
-        text.insert(text.length, 'x');
-        const update = Buffer.from(encodeStateAsUpdate(doc, before)).toString(
-          'base64'
-        );
-        const clientId = doc.clientID.toString();
-        const batchId = `${run}-${sent++}`;
-        sentAt.set(`${clientId}:${update}`, performance.now());
-        const writing = request(cookie, 'POST', canvasPath + '/yjs', {
-          clientId,
-          batchId,
-          update,
-        })
-          .then(() => {})
-          .catch((error: unknown) => {
-            if (++failures === 1) console.error(error);
-          })
-          .finally(() => pending.delete(writing));
-        pending.add(writing);
+      for (const writer of writers) {
+        writer.edit('x', performance.now());
+        writer.flush(performance.now());
       }
     }
 
+    while (writers.some((writer) => writer.hasWork())) {
+      await sleep(INTERVAL_MS);
+      for (const writer of writers) writer.flush(performance.now());
+    }
     await renewal;
     if (renewalError) throw renewalError;
     const deadline = performance.now() + ARRIVAL_GRACE_MS;
-    while (sentAt.size && performance.now() < deadline) await sleep(50);
+    while (pendingArrivals.size && performance.now() < deadline) {
+      await sleep(INTERVAL_MS);
+    }
   } finally {
-    await Promise.all(pending);
+    await Promise.all([renewal, ...writers.map((writer) => writer.close())]);
     subscription.unsubscribe();
     client.close();
-    for (const { doc } of writers) doc.destroy();
   }
 
-  const missing = sent - latencies.length;
+  const missing = sentEdits - latencies.length;
   const sorted = latencies.sort((a, b) => a - b);
   const p50 = percentile(sorted, 50);
   const p95 = percentile(sorted, 95);
@@ -257,7 +268,7 @@ async function measure({
     `p50=${p50.toFixed(1)}ms p95=${p95.toFixed(1)}ms p99=${p99.toFixed(1)}ms missing=${missing}`
   );
   console.log(
-    `sent=${sent} requestFailures=${failures} renewals=${renewals} compactions=${compactions}`
+    `sentEdits=${sentEdits} sentBatches=${sentBatches} requestFailures=${failures} renewals=${renewals} compactions=${compactions}`
   );
   if (
     p95 >= P95_LIMIT_MS ||
