@@ -255,7 +255,7 @@ export const UpdateCanvasMemberRoleInputSchema = CanvasMemberInputSchema.extend(
   { role: CanvasRoleSchema }
 );
 
-/** A Liveblocks token for the canvas's room alone, or `enabled: false` when the server has no Liveblocks key. */
+/** A token for the legacy room. Disabled after import or when Liveblocks is unconfigured. */
 export const CanvasLiveblocksAuthSchema = z.discriminatedUnion('enabled', [
   z.object({
     enabled: z.literal(true),
@@ -268,7 +268,7 @@ export const CanvasLiveblocksAuthSchema = z.discriminatedUnion('enabled', [
 ]);
 export type CanvasLiveblocksAuth = z.infer<typeof CanvasLiveblocksAuthSchema>;
 
-/** `claimed` is true for the one caller who seeds the empty live document, with what to seed it from. */
+/** Editors can read the seed until a seed append persists it. */
 export const CanvasBootstrapSchema = z.object({
   claimed: z.boolean(),
   /** The saved editor state, serialized. Wins over `initialMarkdown`. */

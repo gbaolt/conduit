@@ -1,4 +1,5 @@
 import {
+  type AppendCanvasYjsInput,
   AppendCanvasYjsInputSchema,
   type CanvasRole,
   contract,
@@ -38,6 +39,7 @@ import { PrismaWorkspaceMembersRepository } from '@/workspaces/infrastructure/pr
 
 import { CanvasCommentsService } from './canvas-comments.service';
 import { CanvasesService, type CanvasViewerScope } from './canvases.service';
+import { importLiveblocksRoom } from './import-liveblocks-room';
 
 vi.hoisted(() => {
   // The prisma singleton reads DATABASE_URL on import; never let tests reach the shared database.
@@ -1944,6 +1946,9 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
         where: { id: canvas.id },
         data: { seededAt: seeded ? old() : null, snapshotJson },
       });
+      await expect(
+        importLiveblocksRoom(repository, liveblocks, canvas)
+      ).resolves.toBe(seeded ? 'reseeded' : 'empty');
       await expect(service.openYjs(owner, canvas.id)).resolves.toEqual({
         yjsState: null,
         yjsWatermark: '0',
@@ -2547,15 +2552,16 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     );
     const batches = [owner, member].map((viewer) => {
       const { clientId, updates } = textUpdates(1);
+      const input: AppendCanvasYjsInput = {
+        canvasId: canvas.id,
+        batchId: viewer.userId,
+        clientId: clientId.toString(),
+        seed: true,
+        update: Buffer.from(updates[0]!).toString('base64'),
+      };
       return {
         viewer,
-        input: {
-          canvasId: canvas.id,
-          batchId: viewer.userId,
-          clientId: clientId.toString(),
-          seed: true as const,
-          update: Buffer.from(updates[0]!).toString('base64'),
-        },
+        input,
       };
     });
     const defer = vi.fn<(work: Promise<void>) => void>();

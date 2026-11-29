@@ -92,11 +92,12 @@ it('uses the same document projection and room policy for reads and writes', asy
   });
   expect(meta).not.toHaveProperty('snapshotJson');
   expect(meta).not.toHaveProperty('markdown');
-  expect(meta?.yjsImportedAt).toEqual(row.yjsImportedAt);
+  if (!meta) throw new Error('Missing canvas metadata.');
+  const { yjsImportedAt: importedAt, ...canvas } = meta;
+  expect(importedAt).toEqual(row.yjsImportedAt);
   const { yjsImportedAt, ...metadata } = metaQuery.select;
   expect(yjsImportedAt).toBe(true);
-  expect(document).toMatchObject({ snapshotJson, markdown });
-  expect(document).not.toHaveProperty('yjsImportedAt');
+  expect(document).toEqual({ ...canvas, snapshotJson, markdown });
   expect(metaQuery.where).toEqual({
     id: 'canvas',
     organizationId: 'org',

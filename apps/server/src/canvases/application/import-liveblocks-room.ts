@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { decodeUpdate } from 'yjs';
 
 import type {
   CanvasesRepository,
@@ -22,6 +23,7 @@ export async function importLiveblocksRoom(
   const roomId = liveblocksRoomId(organizationId, id);
   if (claim.phase === 'export') {
     const update = await liveblocks.exportYjs(roomId);
+    if (update) decodeUpdate(update);
     const result = await canvases.storeYjsImport(id, claim.startedAt, update);
     if (result === 'reseeded')
       logger.warn(`Reseeding canvas ${id} from its snapshot.`);
