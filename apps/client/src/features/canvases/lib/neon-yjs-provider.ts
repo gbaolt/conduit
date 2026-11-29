@@ -31,10 +31,7 @@ type Provider = ReturnType<
   ComponentProps<typeof CollaborationPlugin>['providerFactory']
 >;
 
-export type CanvasYjsCheckpoint = Exclude<
-  OpenCanvasYjsResult,
-  { importing: true }
->;
+export type CanvasYjsCheckpoint = OpenCanvasYjsResult;
 
 /** A checkpoint and the `Date.now()` time it was read, no earlier than its request started. */
 export type ReadCanvasYjsCheckpoint = {
@@ -73,7 +70,6 @@ export type NeonYjsStatus = 'connecting' | 'connected' | 'disconnected';
 
 type ProviderEvent = 'sync' | 'status' | 'update' | 'reload';
 
-const IMPORT_RETRY_MS = 1000;
 const AWARENESS_THROTTLE_MS = 100;
 const AWARENESS_HEARTBEAT_MS = 10_000;
 /**
@@ -353,9 +349,7 @@ export function createNeonYjsProvider({
         if (stopped) return null;
         openFailing = false;
         updateStatus();
-        if (!('importing' in result)) return { state: result, readAt };
-        await wait(IMPORT_RETRY_MS);
-        return stopped ? null : open(attempt);
+        return { state: result, readAt };
       } catch (error) {
         if (stopped) return null;
         const reason = refusalOf(error);

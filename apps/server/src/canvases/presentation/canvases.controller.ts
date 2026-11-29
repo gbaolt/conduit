@@ -150,21 +150,6 @@ export class CanvasesController {
       );
   }
 
-  @Implement(contract.canvases.liveblocksAuth)
-  liveblocksAuth() {
-    return implement(contract.canvases.liveblocksAuth)
-      .use(authorized)
-      .use(arcjet.read)
-      .use(workspaceMember)
-      .handler(({ context, input }) =>
-        this.canvasesService.liveblocksAuth(
-          viewerOf(context),
-          input.canvasId,
-          context.user
-        )
-      );
-  }
-
   @Implement(contract.canvases.openYjs)
   openYjs() {
     return implement(contract.canvases.openYjs)

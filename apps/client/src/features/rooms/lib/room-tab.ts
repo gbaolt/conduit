@@ -40,7 +40,7 @@ const DEFAULT_MAX_MOUNTED_CANVASES = 5;
 
 /**
  * Keeps recently visited canvas tabs mounted (LRU) so switching between Messages and canvases
- * does not tear down the editor or reconnect Liveblocks, while pruning deleted canvases.
+ * does not tear down the editor or reopen its live document, while pruning deleted canvases.
  */
 export function updateMountedCanvasTabs(
   current: readonly string[],
