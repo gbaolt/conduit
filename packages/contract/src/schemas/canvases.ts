@@ -81,6 +81,59 @@ export type CanvasDocument = z.infer<typeof CanvasDocumentSchema>;
 
 export const CanvasIdInputSchema = z.object({ canvasId: z.string() });
 
+const CanvasYjsClientIdInputSchema = CanvasIdInputSchema.extend({
+  clientId: z
+    .string()
+    .regex(/^(0|[1-9]\d{0,9})$/)
+    .refine(
+      (value) => Number(value) <= 0xffff_ffff,
+      'Expected an unsigned 32-bit client ID.'
+    ),
+});
+
+export const CanvasYjsWatermarkSchema = z
+  .string()
+  .regex(/^(0|[1-9]\d{0,18})$/)
+  .refine(
+    (value) => value.length < 19 || value <= '9223372036854775807',
+    'Expected a non-negative PostgreSQL bigint.'
+  );
+
+export const CanvasYjsCheckpointSchema = z.object({
+  yjsState: z.base64().nullable(),
+  yjsWatermark: CanvasYjsWatermarkSchema,
+});
+
+export const CANVAS_YJS_UPDATE_MAX_BYTES = 256 * 1024;
+
+export const AppendCanvasYjsInputSchema = CanvasYjsClientIdInputSchema.extend({
+  batchId: z.string().min(1).max(128),
+  update: z
+    .base64()
+    .min(1)
+    .max(4 * Math.ceil(CANVAS_YJS_UPDATE_MAX_BYTES / 3))
+    .refine((value) => {
+      const unpaddedLength = value.replace(/=+$/, '').length;
+      return (
+        Math.floor((unpaddedLength * 3) / 4) <= CANVAS_YJS_UPDATE_MAX_BYTES
+      );
+    }, 'This Yjs update is too large.'),
+});
+export type AppendCanvasYjsInput = z.infer<typeof AppendCanvasYjsInputSchema>;
+
+export const SetCanvasAwarenessInputSchema =
+  CanvasYjsClientIdInputSchema.extend({
+    update: z.base64().min(1).max(16_384),
+  });
+export type SetCanvasAwarenessInput = z.infer<
+  typeof SetCanvasAwarenessInputSchema
+>;
+
+export const ClearCanvasAwarenessInputSchema = CanvasYjsClientIdInputSchema;
+export type ClearCanvasAwarenessInput = z.infer<
+  typeof ClearCanvasAwarenessInputSchema
+>;
+
 export const CanvasLinkCardSchema = CanvasSchema.pick({
   id: true,
   title: true,

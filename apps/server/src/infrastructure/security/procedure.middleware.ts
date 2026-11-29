@@ -1,4 +1,5 @@
 import { type ArcjetNest, detectBot, slidingWindow } from '@arcjet/nest';
+import { CanvasIdInputSchema } from '@conduit/contract';
 import { ORPCError, os } from '@orpc/server';
 import type { Request } from 'express';
 
@@ -9,33 +10,51 @@ const bots = detectBot({
   allow: ['CATEGORY:SEARCH_ENGINE', 'CATEGORY:PREVIEW', 'CATEGORY:MONITOR'],
 });
 
-type Subject = 'user' | 'ip' | 'workspace';
+type Subject = 'user' | 'ip' | 'workspace' | 'canvas';
 
 const CHARACTERISTICS = {
-  user: 'userId',
-  ip: 'ip.src',
-  workspace: 'workspaceId',
-} as const satisfies Record<Subject, string>;
+  user: ['userId'],
+  ip: ['ip.src'],
+  workspace: ['workspaceId'],
+  canvas: ['userId', 'canvasId'],
+} as const satisfies Record<Subject, readonly string[]>;
 
 function characteristicsOf(
   subject: Subject,
-  context: { user?: User; organizationId?: string }
+  context: { user?: User; organizationId?: string },
+  input: unknown
 ) {
   if (subject === 'workspace') {
     return { workspaceId: context.organizationId ?? '' };
   }
-  return context.user ? { userId: context.user.id } : {};
+  const user = context.user ? { userId: context.user.id } : {};
+  if (subject === 'canvas') {
+    const canvas = CanvasIdInputSchema.safeParse(input);
+    return { ...user, canvasId: canvas.data?.canvasId || '(missing canvasId)' };
+  }
+  return user;
 }
 
-// One protect() per request: bot detection and the tier's rate limit share a call so neither double-counts.
+// One protect() per request so bot detection and the tier's limits share a call.
 // An anonymous tier has no user, so it limits by IP. A workspace tier chains after `workspaceMember`.
-function security(maxPerMinute: number, subject: Subject = 'user') {
-  const rateLimit = slidingWindow({
+function rateLimit(maxPerMinute: number, subject: Subject) {
+  return slidingWindow({
     mode: 'LIVE',
-    characteristics: [CHARACTERISTICS[subject]],
+    characteristics: [...CHARACTERISTICS[subject]],
     interval: '1m',
     max: maxPerMinute,
   });
+}
+
+function security(
+  maxPerMinute: number,
+  subject: Subject = 'user',
+  additionalUserLimit?: number
+) {
+  const limits = [
+    ...rateLimit(maxPerMinute, subject),
+    ...(additionalUserLimit ? rateLimit(additionalUserLimit, 'user') : []),
+  ];
 
   return os
     .$context<{
@@ -44,18 +63,15 @@ function security(maxPerMinute: number, subject: Subject = 'user') {
       user?: User;
       organizationId?: string;
     }>()
-    .middleware(async ({ context, next }) => {
-      const decision = await context.arcjet
-        .withRule(bots)
-        .withRule(rateLimit)
-        .protect(
-          context.request,
-          // The characteristics type demands every field of every tier, so each tier sends its own through a cast.
-          characteristicsOf(subject, context) as unknown as {
-            userId: string;
-            workspaceId: string;
-          }
-        );
+    .middleware(async ({ context, next }, input) => {
+      const client = context.arcjet.withRule(bots).withRule(limits);
+      const decision = await client.protect(
+        context.request,
+        // Arcjet's type combines the characteristics of every possible rule.
+        characteristicsOf(subject, context, input) as Parameters<
+          typeof client.protect
+        >[1]
+      );
 
       if (decision.isErrored()) {
         console.warn('[arcjet] procedure decision errored', decision.reason);
@@ -81,6 +97,8 @@ function security(maxPerMinute: number, subject: Subject = 'user') {
 export const arcjet = {
   read: security(300),
   write: security(40),
+  // Three tabs at 20 appends and 10 awareness updates per second use 5,400/minute.
+  collaboration: security(2_400, 'canvas', 7_200),
   heavyWrite: security(5),
   /** Chain after `workspaceMember`. For work that spends a shared provider quota, so it limits the workspace, not the member. */
   heavyWriteByWorkspace: security(10, 'workspace'),

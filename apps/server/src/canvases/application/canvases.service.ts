@@ -1,24 +1,30 @@
 import { createHash } from 'node:crypto';
 
 import {
+  type AppendCanvasYjsInput,
   canCanvas,
   CANVAS_UNTITLED,
+  CANVAS_YJS_UPDATE_MAX_BYTES,
   type CanvasAccess,
   type CanvasAction,
   type CanvasLinkCardResult,
   type CanvasRole,
   type CanvasScope,
   checkCanvas,
+  type ClearCanvasAwarenessInput,
   type CreateCanvasInput,
   type EmbeddedMessage,
   type PolicyCanvas,
   type PolicyChannel,
   type SaveCanvasSnapshotInput,
+  type SetCanvasAwarenessInput,
   type ShareCanvasInput,
   type UpdateCanvasInput,
   type WorkspaceRole,
 } from '@conduit/contract';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { createDecoder, readVarString, readVarUint } from 'lib0/decoding';
+import { decodeUpdate } from 'yjs';
 
 import { canvasError } from '@/canvases/domain/canvas-errors';
 import { canvasExcerpt } from '@/canvases/domain/canvas-excerpt';
@@ -41,6 +47,7 @@ import {
   liveblocksRoomId,
 } from '@/canvases/domain/liveblocks.port';
 import { RoomsRepository } from '@/rooms/domain/rooms.repository';
+import { DomainError } from '@/shared/domain/domain-error';
 import { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
 
 export type CanvasViewerScope = {
@@ -48,6 +55,8 @@ export type CanvasViewerScope = {
   organizationId: string;
   workspaceRole: WorkspaceRole;
 };
+
+type Defer = (work: Promise<void>) => void;
 
 /** The hash the editor sends with a snapshot: SHA-256 of its JSON, as hex. */
 export function contentHashOf(snapshotJson: Record<string, unknown>) {
@@ -161,6 +170,106 @@ export class CanvasesService {
       viewer,
       await this.canvases.findDocument(viewer, canvasId)
     );
+  }
+
+  async openYjs(viewer: CanvasViewerScope, canvasId: string, defer?: Defer) {
+    const { canvas } = this.authorizedCanvas(
+      viewer,
+      await this.canvases.findYjsCheckpoint(viewer, canvasId),
+      'view'
+    );
+    defer?.(
+      this.canvases.sweepYjsPrunes().catch((error: unknown) => {
+        this.logger.warn(`Could not sweep folded Yjs updates: ${error}`);
+      })
+    );
+    return {
+      yjsState:
+        canvas.yjsState && Buffer.from(canvas.yjsState).toString('base64'),
+      yjsWatermark: canvas.yjsWatermark.toString(),
+    };
+  }
+
+  async appendYjs(
+    viewer: CanvasViewerScope,
+    input: AppendCanvasYjsInput,
+    defer: Defer
+  ) {
+    await this.load(viewer, input.canvasId, 'edit');
+    const update = Buffer.from(input.update, 'base64');
+    if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
+      throw canvasError('INVALID_YJS_UPDATE');
+    }
+    try {
+      decodeUpdate(update);
+    } catch {
+      throw canvasError('INVALID_YJS_UPDATE');
+    }
+    const refusal = await this.canvases
+      .appendYjs({ ...input, clientId: BigInt(input.clientId), update })
+      .catch((error: unknown) => {
+        if (
+          error instanceof DomainError &&
+          error.code === 'CANVAS_YJS_SIZE_LIMIT'
+        ) {
+          return error;
+        }
+        throw error;
+      });
+    defer(
+      this.canvases
+        .compactCanvasYjs(input.canvasId, { atSizeLimit: Boolean(refusal) })
+        .catch((error: unknown) => {
+          this.logger.warn(
+            `Could not compact Yjs updates for ${input.canvasId}: ${error}`
+          );
+        })
+    );
+    if (refusal) throw refusal;
+  }
+
+  async setAwareness(
+    viewer: CanvasViewerScope,
+    input: SetCanvasAwarenessInput
+  ) {
+    const { canvas, room } = await this.load(viewer, input.canvasId, 'view');
+    const update = Buffer.from(input.update, 'base64');
+    const clientId = Number(input.clientId);
+    let valid = false;
+    try {
+      const decoder = createDecoder(update);
+      if (readVarUint(decoder) === 1 && readVarUint(decoder) === clientId) {
+        const clock = readVarUint(decoder);
+        const state: unknown = JSON.parse(readVarString(decoder));
+        valid =
+          Number.isSafeInteger(clock) &&
+          decoder.pos === update.byteLength &&
+          typeof state === 'object' &&
+          !Array.isArray(state);
+      }
+    } catch {
+      throw canvasError('INVALID_CANVAS_AWARENESS');
+    }
+    if (!valid) throw canvasError('INVALID_CANVAS_AWARENESS');
+    await this.canvases.setAwareness({
+      ...input,
+      clientId: BigInt(clientId),
+      userId: viewer.userId,
+      canWrite: canCanvas('edit', viewer, this.policyCanvas(canvas, room)),
+      update,
+    });
+  }
+
+  async clearAwareness(
+    viewer: CanvasViewerScope,
+    input: ClearCanvasAwarenessInput
+  ) {
+    await this.load(viewer, input.canvasId, 'view');
+    await this.canvases.clearAwareness({
+      ...input,
+      clientId: BigInt(input.clientId),
+      userId: viewer.userId,
+    });
   }
 
   async list(viewer: CanvasViewerScope, scope: CanvasScope) {

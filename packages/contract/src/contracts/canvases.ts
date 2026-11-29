@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { aiErrors } from '@/contracts/ai-settings';
 import {
+  AppendCanvasYjsInputSchema,
   CanvasBootstrapSchema,
   CanvasCommentInputSchema,
   CanvasCommentSchema,
@@ -23,6 +24,8 @@ import {
   CanvasVersionRestoredSchema,
   CanvasVersionSchema,
   CanvasVersionSummarySchema,
+  CanvasYjsCheckpointSchema,
+  ClearCanvasAwarenessInputSchema,
   CreateCanvasCommentThreadInputSchema,
   CreateCanvasInputSchema,
   CreateCanvasVersionInputSchema,
@@ -35,6 +38,7 @@ import {
   ResolveCanvasCommentThreadInputSchema,
   RestoreCanvasVersionInputSchema,
   SaveCanvasSnapshotInputSchema,
+  SetCanvasAwarenessInputSchema,
   ShareCanvasInputSchema,
   UpdateCanvasInputSchema,
   UpdateCanvasMemberRoleInputSchema,
@@ -61,6 +65,15 @@ export const canvasErrors = {
   },
   COMMENT_NOT_FOUND: { status: 404, message: 'Comment not found.' },
   VERSION_NOT_FOUND: { status: 404, message: 'Version not found.' },
+  INVALID_YJS_UPDATE: { status: 400, message: 'Invalid Yjs update.' },
+  CANVAS_YJS_SIZE_LIMIT: {
+    status: 413,
+    message: 'This canvas is too large to edit.',
+  },
+  INVALID_CANVAS_AWARENESS: {
+    status: 400,
+    message: 'Invalid canvas awareness update.',
+  },
   NOTHING_TO_DRAFT: {
     status: 409,
     message: 'This thread has no messages to draft from.',
@@ -76,6 +89,9 @@ const {
   COMMENT_NOT_FOUND,
   VERSION_NOT_FOUND,
   NOTHING_TO_DRAFT,
+  INVALID_YJS_UPDATE,
+  CANVAS_YJS_SIZE_LIMIT,
+  INVALID_CANVAS_AWARENESS,
 } = canvasErrors;
 const { AI_DISABLED, AI_UNAVAILABLE } = aiErrors;
 
@@ -154,6 +170,41 @@ export const canvasLiveblocksAuthContract = oc
   .errors({ NOT_FOUND })
   .input(CanvasIdInputSchema)
   .output(CanvasLiveblocksAuthSchema);
+
+export const openCanvasYjsContract = oc
+  .meta(openapi({ method: 'GET', path: '/canvases/{canvasId}/yjs' }))
+  .errors({ NOT_FOUND })
+  .input(CanvasIdInputSchema)
+  .output(CanvasYjsCheckpointSchema);
+
+export const appendCanvasYjsContract = oc
+  .meta(openapi({ method: 'POST', path: '/canvases/{canvasId}/yjs' }))
+  .errors({
+    NOT_FOUND,
+    FORBIDDEN,
+    CHANNEL_ARCHIVED,
+    INVALID_YJS_UPDATE,
+    CANVAS_YJS_SIZE_LIMIT,
+  })
+  .input(AppendCanvasYjsInputSchema)
+  .output(z.void());
+
+export const setCanvasAwarenessContract = oc
+  .meta(openapi({ method: 'PUT', path: '/canvases/{canvasId}/awareness' }))
+  .errors({ NOT_FOUND, FORBIDDEN, INVALID_CANVAS_AWARENESS })
+  .input(SetCanvasAwarenessInputSchema)
+  .output(z.void());
+
+export const clearCanvasAwarenessContract = oc
+  .meta(
+    openapi({
+      method: 'DELETE',
+      path: '/canvases/{canvasId}/awareness/{clientId}',
+    })
+  )
+  .errors({ NOT_FOUND })
+  .input(ClearCanvasAwarenessInputSchema)
+  .output(z.void());
 
 /** Claims the one-time seeding of the canvas's empty live document. Viewers never claim it. */
 export const claimCanvasBootstrapContract = oc

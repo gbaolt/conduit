@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import {
+  CanvasIdInputSchema,
+  CanvasYjsWatermarkSchema,
+} from '@/schemas/canvases';
+
 /** The streams a client may ask to seal. The server owns the SQL for each. */
 export const LiveStreamSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -27,6 +32,11 @@ export const LiveStreamSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('presence') }),
   /** The caller's unread Activity items in rooms they are still in. */
   z.object({ kind: z.literal('feed') }),
+  CanvasIdInputSchema.extend({
+    kind: z.literal('canvasYjs'),
+    after: CanvasYjsWatermarkSchema,
+  }),
+  CanvasIdInputSchema.extend({ kind: z.literal('canvasAwareness') }),
 ]);
 export type LiveStream = z.infer<typeof LiveStreamSchema>;
 

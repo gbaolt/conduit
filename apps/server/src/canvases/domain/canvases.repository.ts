@@ -21,6 +21,29 @@ export type CanvasMeta = StoredCanvas & { roomPolicy: PolicyChannel | null };
 export type StoredCanvasDocument = CanvasMeta &
   Pick<CanvasDocument, 'snapshotJson' | 'markdown'>;
 
+export type StoredCanvasYjsCheckpoint = CanvasMeta & {
+  yjsState: Uint8Array | null;
+  yjsWatermark: bigint;
+};
+
+export type CanvasYjsBatch = {
+  canvasId: string;
+  clientId: bigint;
+  batchId: string;
+  update: Uint8Array;
+};
+
+export type CanvasAwarenessKey = {
+  canvasId: string;
+  clientId: bigint;
+  userId: string;
+};
+
+export type CanvasAwarenessState = CanvasAwarenessKey & {
+  canWrite: boolean;
+  update: Uint8Array;
+};
+
 export type StoredCanvasForLink = CanvasMeta &
   Pick<CanvasDocument, 'markdown'> & { deletedAt: Date | null };
 
@@ -64,6 +87,20 @@ export abstract class CanvasesRepository {
     scope: CanvasScopeOf,
     canvasId: string
   ): Promise<StoredCanvasDocument | null>;
+
+  abstract findYjsCheckpoint(
+    scope: CanvasScopeOf,
+    canvasId: string
+  ): Promise<StoredCanvasYjsCheckpoint | null>;
+
+  abstract appendYjs(batch: CanvasYjsBatch): Promise<void>;
+  abstract compactCanvasYjs(
+    canvasId: string,
+    options?: { atSizeLimit: boolean }
+  ): Promise<void>;
+  abstract sweepYjsPrunes(): Promise<void>;
+  abstract setAwareness(state: CanvasAwarenessState): Promise<void>;
+  abstract clearAwareness(key: CanvasAwarenessKey): Promise<void>;
 
   /** The workspace's canvas, including soft-deleted rows so a card can show their status after checking access. */
   abstract findForLink(
