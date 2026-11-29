@@ -93,7 +93,7 @@ await subscription.awaitRows(() => true, 15_000);
 for (let index = 0; index < count; index += 1) {
   const clientId = `${run}-${index}`;
   sentAt.set(clientId, Date.now());
-  void call('/channels/' + roomId + '/messages', {
+  void call('/rooms/' + roomId + '/messages', {
     roomId,
     clientId,
     body: `delivery probe ${index}`,
