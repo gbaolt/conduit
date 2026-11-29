@@ -398,7 +398,7 @@ importers:
         specifier: ^3.25.2
         version: 3.25.2(@types/json-schema@7.0.15)
       '@neon/realtime':
-        specifier: ^0.2.0
+        specifier: 0.2.0
         version: 0.2.0(ws@8.21.1)
       '@neondatabase/serverless':
         specifier: ^1.0.1
@@ -469,6 +469,9 @@ importers:
       ws:
         specifier: ^8.18.3
         version: 8.21.1
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
       zod:
         specifier: 'catalog:'
         version: 4.4.3

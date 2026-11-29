@@ -54,6 +54,7 @@ model User {
   canvasThreadsResolved CanvasCommentThread[]  @relation("CanvasThreadResolvedBy")
   canvasComments        CanvasComment[]
   canvasVersions        CanvasVersion[]
+  canvasAwareness       CanvasAwareness[]
 }
 
 model Session {
@@ -672,6 +673,8 @@ model Canvas {
   coverPreset      String?
   /// The Lexical editor state as JSON.
   snapshotJson     Json?
+  yjsState         Bytes?
+  yjsWatermark     BigInt                @default(0)
   /// The same content as Markdown, for search and AI.
   markdown         String                @default("")
   /// Markdown to seed the live Yjs document from on first open, such as an AI draft.
@@ -691,9 +694,38 @@ model Canvas {
   members          CanvasMember[]
   commentThreads   CanvasCommentThread[]
   versions         CanvasVersion[]
+  yjsUpdates       CanvasYjsUpdate[]
+  awareness        CanvasAwareness[]
 
   @@index([organizationId, roomId])
   @@index([organizationId, updatedAt(sort: Desc)])
+}
+
+model CanvasYjsUpdate {
+  id        BigInt   @id @default(autoincrement())
+  canvasId  String
+  canvas    Canvas   @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  clientId  BigInt
+  batchId   String
+  update    Bytes
+  createdAt DateTime @default(now())
+
+  @@unique([canvasId, batchId])
+  @@index([canvasId, id])
+}
+
+model CanvasAwareness {
+  canvasId String
+  canvas   Canvas   @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  clientId BigInt
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  canWrite Boolean
+  update   Bytes
+  seenAt   DateTime @default(now())
+
+  @@id([canvasId, clientId])
+  @@index([userId])
 }
 
 /// Who may open a standalone canvas, and whether they may edit it.

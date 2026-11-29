@@ -35,7 +35,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1162.0",
     "@conduit/contract": "workspace:*",
     "@liveblocks/node": "^3.25.2",
-    "@neon/realtime": "^0.2.0",
+    "@neon/realtime": "0.2.0",
     "@neondatabase/serverless": "^1.0.1",
     "@nestjs/common": "^11.1.6",
     "@nestjs/core": "^11.1.6",
@@ -59,6 +59,7 @@
     "unpdf": "^2.2.1",
     "web-push": "^4.0.0",
     "ws": "^8.18.3",
+    "yjs": "^13.6.33",
     "zod": "catalog:"
   },
   "devDependencies": {
