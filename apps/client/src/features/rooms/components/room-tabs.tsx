@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import { ScrollArea, ScrollBar } from '@conduit/ui/components/scroll-area';
 import {
   Tabs,
   TabsContent,
@@ -147,6 +148,7 @@ export function RoomTabs({
   const queryClient = useQueryClient();
   const activeRoomRef = useRef<string | null>(roomId);
   const prefetchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const tabList = useRef<HTMLDivElement>(null);
   const canvases = useQuery(roomCanvasesQuery(roomId));
   // A failed refresh keeps the tabs it already had.
   let ids: RoomCanvasIds = canvases.isError ? 'failed' : 'pending';
@@ -215,6 +217,19 @@ export function RoomTabs({
   }, [roomId, active, canvases.data]);
 
   useEffect(() => {
+    const list = tabList.current;
+    if (!list) return;
+    // Opening a side panel narrows the strip, which can push the active tab out of view.
+    const observer = new ResizeObserver(() =>
+      list
+        .querySelector('[data-active]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    );
+    observer.observe(list.parentElement ?? list);
+    return () => observer.disconnect();
+  }, [active, canvases.data]);
+
+  useEffect(() => {
     // Start canvases.get and warm the canvas chunks alongside roomCanvasesQuery on direct ?tab=<canvasId> links.
     if (!prefetchTarget) return;
     warmCanvasChunks();
@@ -228,26 +243,39 @@ export function RoomTabs({
       className="min-h-0 flex-1 gap-0"
     >
       <div className="flex shrink-0 items-center gap-1 border-b px-4">
-        <TabsList variant="line" aria-label="Conversation views">
-          <TabsTrigger value="messages" className="h-10 px-2 after:bottom-1!">
-            <IconMessageCircle />
-            Messages
-          </TabsTrigger>
-          {canvases.data?.map((canvas) => (
+        <ScrollArea className="min-w-0">
+          <TabsList
+            ref={tabList}
+            variant="line"
+            aria-label="Conversation views"
+          >
             <TabsTrigger
-              key={canvas.id}
-              value={canvas.id}
-              onPointerEnter={() => prefetchCanvas(canvas.id)}
-              onPointerLeave={cancelPrefetch}
-              onFocus={() => prefetchCanvas(canvas.id)}
-              onBlur={cancelPrefetch}
-              className="h-10 max-w-48 px-2 after:bottom-1!"
+              value="messages"
+              className="h-10 shrink-0 px-2 after:bottom-1!"
             >
-              <RoomTabCanvasIcon canvas={canvas} />
-              <span className="truncate">{canvas.title}</span>
+              <IconMessageCircle />
+              Messages
             </TabsTrigger>
-          ))}
-        </TabsList>
+            {canvases.data?.map((canvas) => (
+              <TabsTrigger
+                key={canvas.id}
+                value={canvas.id}
+                onPointerEnter={() => prefetchCanvas(canvas.id)}
+                onPointerLeave={cancelPrefetch}
+                onFocus={() => prefetchCanvas(canvas.id)}
+                onBlur={cancelPrefetch}
+                className="h-10 max-w-48 shrink-0 px-2 after:bottom-1!"
+              >
+                <RoomTabCanvasIcon canvas={canvas} />
+                <span className="truncate">{canvas.title}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <ScrollBar
+            orientation="horizontal"
+            className="opacity-0 transition-opacity data-hovering:opacity-100 data-scrolling:opacity-100"
+          />
+        </ScrollArea>
         <RoomTabsAddMenu
           roomId={roomId}
           onCreated={(canvasId) => void setTab(canvasId)}
