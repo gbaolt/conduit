@@ -1,5 +1,9 @@
 -- AlterTable
-ALTER TABLE "Canvas" ADD COLUMN     "yjsState" BYTEA,
+ALTER TABLE "Canvas" ADD COLUMN     "yjsCompactions" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "yjsPruneAfter" TIMESTAMP(3),
+ADD COLUMN     "yjsPruneThrough" BIGINT NOT NULL DEFAULT 0,
+ADD COLUMN     "yjsState" BYTEA,
+ADD COLUMN     "yjsUnfoldedBytes" INTEGER NOT NULL DEFAULT 0,
 ADD COLUMN     "yjsWatermark" BIGINT NOT NULL DEFAULT 0;
 
 -- CreateTable

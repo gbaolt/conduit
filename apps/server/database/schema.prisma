@@ -675,6 +675,10 @@ model Canvas {
   snapshotJson     Json?
   yjsState         Bytes?
   yjsWatermark     BigInt                @default(0)
+  yjsUnfoldedBytes Int                   @default(0)
+  yjsPruneThrough  BigInt                @default(0)
+  yjsPruneAfter    DateTime?
+  yjsCompactions   Int                   @default(0)
   /// The same content as Markdown, for search and AI.
   markdown         String                @default("")
   /// Markdown to seed the live Yjs document from on first open, such as an AI draft.

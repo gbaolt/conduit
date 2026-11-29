@@ -104,9 +104,20 @@ export const CanvasYjsCheckpointSchema = z.object({
   yjsWatermark: CanvasYjsWatermarkSchema,
 });
 
+export const CANVAS_YJS_UPDATE_MAX_BYTES = 256 * 1024;
+
 export const AppendCanvasYjsInputSchema = CanvasYjsClientIdInputSchema.extend({
   batchId: z.string().min(1).max(128),
-  update: z.base64().min(1).max(CANVAS_SNAPSHOT_MAX),
+  update: z
+    .base64()
+    .min(1)
+    .max(4 * Math.ceil(CANVAS_YJS_UPDATE_MAX_BYTES / 3))
+    .refine((value) => {
+      const unpaddedLength = value.replace(/=+$/, '').length;
+      return (
+        Math.floor((unpaddedLength * 3) / 4) <= CANVAS_YJS_UPDATE_MAX_BYTES
+      );
+    }, 'This Yjs update is too large.'),
 });
 export type AppendCanvasYjsInput = z.infer<typeof AppendCanvasYjsInputSchema>;
 

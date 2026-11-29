@@ -4,6 +4,7 @@ import {
   type AppendCanvasYjsInput,
   canCanvas,
   CANVAS_UNTITLED,
+  CANVAS_YJS_UPDATE_MAX_BYTES,
   type CanvasAccess,
   type CanvasAction,
   type CanvasLinkCardResult,
@@ -22,6 +23,7 @@ import {
   type WorkspaceRole,
 } from '@conduit/contract';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { createDecoder, readVarString, readVarUint } from 'lib0/decoding';
 import { decodeUpdate } from 'yjs';
 
 import { canvasError } from '@/canvases/domain/canvas-errors';
@@ -183,6 +185,9 @@ export class CanvasesService {
   async appendYjs(viewer: CanvasViewerScope, input: AppendCanvasYjsInput) {
     await this.load(viewer, input.canvasId, 'edit');
     const update = Buffer.from(input.update, 'base64');
+    if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
+      throw canvasError('INVALID_YJS_UPDATE');
+    }
     try {
       decodeUpdate(update);
     } catch {
@@ -208,12 +213,30 @@ export class CanvasesService {
     input: SetCanvasAwarenessInput
   ) {
     const { canvas, room } = await this.load(viewer, input.canvasId, 'view');
+    const update = Buffer.from(input.update, 'base64');
+    const clientId = Number(input.clientId);
+    let valid = false;
+    try {
+      const decoder = createDecoder(update);
+      if (readVarUint(decoder) === 1 && readVarUint(decoder) === clientId) {
+        const clock = readVarUint(decoder);
+        const state: unknown = JSON.parse(readVarString(decoder));
+        valid =
+          Number.isSafeInteger(clock) &&
+          decoder.pos === update.byteLength &&
+          typeof state === 'object' &&
+          !Array.isArray(state);
+      }
+    } catch {
+      throw canvasError('INVALID_CANVAS_AWARENESS');
+    }
+    if (!valid) throw canvasError('INVALID_CANVAS_AWARENESS');
     await this.canvases.setAwareness({
       ...input,
-      clientId: BigInt(input.clientId),
+      clientId: BigInt(clientId),
       userId: viewer.userId,
       canWrite: canCanvas('edit', viewer, this.policyCanvas(canvas, room)),
-      update: Buffer.from(input.update, 'base64'),
+      update,
     });
   }
 

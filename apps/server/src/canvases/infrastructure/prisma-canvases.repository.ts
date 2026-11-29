@@ -41,8 +41,21 @@ const fromRole = (role: CanvasRole): CanvasRoleRow =>
   role === 'editor' ? 'EDITOR' : 'VIEWER';
 
 const YJS_COMPACTION_THRESHOLD = 500;
+const YJS_COMPACTION_BATCH_ROWS = 500;
+const YJS_COMPACTION_BATCH_BYTES = 1024 * 1024;
+const YJS_COMPACTION_TIMEOUT_MS = 10_000;
 const YJS_RETENTION_MS = 5 * 60_000;
+const YJS_CANVAS_MAX_BYTES = 2_900_000;
 const AWARENESS_RETENTION_MS = 60_000;
+
+type YjsCompactionCandidate = {
+  yjsWatermark: bigint;
+  yjsUnfoldedBytes: number;
+  yjsPruneThrough: bigint;
+  yjsPruneAfter: Date | null;
+  pruneDue: boolean;
+  shouldFold: boolean;
+};
 
 function canvasSelect(scope: CanvasScopeOf) {
   return {
@@ -231,62 +244,146 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
 
   async appendYjs({ canvasId, clientId, batchId, update }: CanvasYjsBatch) {
     await this.db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${canvasId}))`;
-      await tx.$executeRaw`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`canvas-yjs:${canvasId}`}, 0))`;
+      const inserted = await tx.$executeRaw`
         INSERT INTO "CanvasYjsUpdate" ("canvasId", "clientId", "batchId", "update")
         VALUES (${canvasId}, ${clientId}, ${batchId}, ${update})
         ON CONFLICT ("canvasId", "batchId") DO NOTHING
       `;
+      if (!inserted) return;
+      const reserved = await tx.$executeRaw`
+        UPDATE "Canvas"
+        SET "yjsUnfoldedBytes" = "yjsUnfoldedBytes" + ${update.byteLength}
+        WHERE "id" = ${canvasId}
+          AND COALESCE(octet_length("yjsState"), 0) + "yjsUnfoldedBytes" + ${update.byteLength}
+            <= ${YJS_CANVAS_MAX_BYTES}
+      `;
+      if (!reserved) throw canvasError('CANVAS_YJS_SIZE_LIMIT');
     });
+  }
+
+  private async pruneCanvasYjs(
+    tx: Prisma.TransactionClient,
+    canvasId: string,
+    checkpoint: YjsCompactionCandidate
+  ) {
+    if (checkpoint.pruneDue) {
+      const deleted = await tx.$executeRaw`
+        DELETE FROM "CanvasYjsUpdate"
+        WHERE "canvasId" = ${canvasId} AND "id" IN (
+          SELECT "id" FROM "CanvasYjsUpdate"
+          WHERE "canvasId" = ${canvasId} AND "id" <= ${checkpoint.yjsPruneThrough}
+          ORDER BY "id" LIMIT ${YJS_COMPACTION_BATCH_ROWS}
+        )
+      `;
+      if (deleted === YJS_COMPACTION_BATCH_ROWS) return;
+    } else if (
+      checkpoint.yjsPruneAfter ||
+      checkpoint.yjsWatermark === checkpoint.yjsPruneThrough
+    ) {
+      return;
+    }
+
+    // This watermark was committed before we started its retention window.
+    await tx.$executeRaw`
+      UPDATE "Canvas"
+      SET "yjsPruneThrough" = ${checkpoint.yjsWatermark},
+          "yjsPruneAfter" = CASE
+            WHEN ${checkpoint.yjsWatermark} > ${checkpoint.yjsPruneThrough}
+            THEN (clock_timestamp() AT TIME ZONE 'UTC') + ${YJS_RETENTION_MS} * interval '1 millisecond'
+          END
+      WHERE "id" = ${canvasId}
+    `;
   }
 
   async compactCanvasYjs(canvasId: string) {
     const olderThan = new Date(Date.now() - YJS_RETENTION_MS);
-    const eligible = Prisma.sql`SELECT "id" FROM "CanvasYjsUpdate"
-      WHERE "canvasId" = ${canvasId} AND "createdAt" < ${olderThan}`;
-    const overflow = Prisma.sql`SELECT 1 FROM "CanvasYjsUpdate"
-      WHERE "canvasId" = ${canvasId} LIMIT 1 OFFSET ${YJS_COMPACTION_THRESHOLD}`;
-    const [candidate] = await this.db.$queryRaw<{ ready: boolean }[]>`
-      SELECT EXISTS (${overflow}) AND EXISTS (${eligible}) AS ready
+    const unfolded = Prisma.sql`
+      FROM "CanvasYjsUpdate"
+      WHERE "canvasId" = ${canvasId} AND "id" > canvas."yjsWatermark"
+      ORDER BY "id"
     `;
-    if (!candidate?.ready) return;
+    const readiness = Prisma.sql`
+      SELECT "yjsWatermark", "yjsUnfoldedBytes", "yjsPruneThrough", "yjsPruneAfter",
+        COALESCE("yjsPruneAfter" <= (clock_timestamp() AT TIME ZONE 'UTC'), false) AS "pruneDue",
+        COALESCE((SELECT "createdAt" ${unfolded} LIMIT 1) < ${olderThan}, false)
+          AND EXISTS (SELECT 1 ${unfolded} LIMIT 1 OFFSET ${YJS_COMPACTION_THRESHOLD})
+          AS "shouldFold"
+      FROM "Canvas" AS canvas WHERE "id" = ${canvasId}
+    `;
+    const [candidate] =
+      await this.db.$queryRaw<YjsCompactionCandidate[]>(readiness);
+    if (
+      !candidate ||
+      !(
+        candidate.shouldFold ||
+        candidate.pruneDue ||
+        (!candidate.yjsPruneAfter &&
+          candidate.yjsWatermark > candidate.yjsPruneThrough)
+      )
+    )
+      return;
 
     await this.db.$transaction(
       async (tx) => {
         const [lock] = await tx.$queryRaw<{ acquired: boolean }[]>`
-        SELECT pg_try_advisory_xact_lock(hashtext(${canvasId})) AS acquired
-      `;
+          SELECT pg_try_advisory_xact_lock(hashtextextended(${`canvas-yjs:${canvasId}`}, 0)) AS acquired
+        `;
         if (!lock?.acquired) return;
 
-        const [cutoff] = await tx.$queryRaw<{ id: bigint }[]>`
-        ${eligible} AND EXISTS (${overflow}) ORDER BY "id" DESC LIMIT 1
-      `;
-        if (!cutoff) return;
+        const [checkpoint] =
+          await tx.$queryRaw<YjsCompactionCandidate[]>(readiness);
+        if (!checkpoint) return;
+        await this.pruneCanvasYjs(tx, canvasId, checkpoint);
+        if (!checkpoint.shouldFold) return;
 
-        const checkpoint = await tx.canvas.findUniqueOrThrow({
+        const rows = await tx.$queryRaw<
+          { id: bigint; update: Uint8Array<ArrayBuffer> }[]
+        >`
+          WITH candidates AS (
+            SELECT "id", "createdAt", octet_length("update") AS "size"
+            FROM "CanvasYjsUpdate"
+            WHERE "canvasId" = ${canvasId} AND "id" > ${checkpoint.yjsWatermark}
+            ORDER BY "id" LIMIT ${YJS_COMPACTION_BATCH_ROWS}
+          ), prefix AS (
+            SELECT "id",
+              sum("size") OVER (ORDER BY "id") AS "bytes",
+              max("createdAt") OVER (ORDER BY "id") AS "newest"
+            FROM candidates
+          )
+          SELECT updates."id", updates."update"
+          FROM prefix JOIN "CanvasYjsUpdate" AS updates USING ("id")
+          WHERE prefix."bytes" <= ${YJS_COMPACTION_BATCH_BYTES} AND prefix."newest" < ${olderThan}
+          ORDER BY updates."id"
+        `;
+        const last = rows.at(-1);
+        if (!last) return;
+
+        const { yjsState } = await tx.canvas.findUniqueOrThrow({
           where: { id: canvasId },
-          select: { yjsState: true, yjsWatermark: true },
+          select: { yjsState: true },
         });
-        // The exclusive lock rules out an uncommitted append below the cutoff.
-        const where = {
-          canvasId,
-          id: { gt: checkpoint.yjsWatermark, lte: cutoff.id },
-        };
-        const rows = await tx.canvasYjsUpdate.findMany({
-          where,
-          select: { update: true },
-        });
+        const foldedBytes = rows.reduce(
+          (total, row) => total + row.update.byteLength,
+          0
+        );
+        const unfoldedBytes = checkpoint.yjsUnfoldedBytes - foldedBytes;
         const updates = rows.map((row) => row.update);
-        if (checkpoint.yjsState) updates.unshift(checkpoint.yjsState);
+        if (yjsState) updates.unshift(yjsState);
         const state = mergeUpdates(updates);
+        if (state.byteLength + unfoldedBytes > YJS_CANVAS_MAX_BYTES) return;
 
         await tx.$executeRaw`
-        UPDATE "Canvas" SET "yjsState" = ${state}, "yjsWatermark" = ${cutoff.id}
-        WHERE "id" = ${canvasId}
-      `;
-        await tx.canvasYjsUpdate.deleteMany({ where });
+          UPDATE "Canvas"
+          SET "yjsState" = ${state}, "yjsWatermark" = ${last.id},
+              "yjsUnfoldedBytes" = ${unfoldedBytes}, "yjsCompactions" = "yjsCompactions" + 1
+          WHERE "id" = ${canvasId}
+        `;
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+        timeout: YJS_COMPACTION_TIMEOUT_MS,
+      }
     );
   }
 
@@ -309,7 +406,7 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
         ON CONFLICT ("canvasId", "clientId") DO UPDATE
         SET "userId" = EXCLUDED."userId", "canWrite" = EXCLUDED."canWrite",
             "update" = EXCLUDED."update", "seenAt" = EXCLUDED."seenAt"
-        WHERE "CanvasAwareness"."userId" = EXCLUDED."userId" OR "CanvasAwareness"."seenAt" < ${stale}
+        WHERE "CanvasAwareness"."userId" = EXCLUDED."userId"
       `;
       if (!written) throw canvasError('FORBIDDEN');
     });
