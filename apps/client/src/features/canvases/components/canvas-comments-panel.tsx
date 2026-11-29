@@ -129,7 +129,7 @@ function CanvasCommentsPanelComment({
   thread: CanvasCommentThread;
   comment: CanvasComment;
 }) {
-  const { canvasId, canComment, notify, unmarkThread } = useCanvasComments();
+  const { canvasId, canComment, unmarkThread } = useCanvasComments();
   const { data: session } = useQuery(sessionQuery);
   const edit = useEditCanvasComment();
   const remove = useDeleteCanvasComment();
@@ -143,7 +143,6 @@ function CanvasCommentsPanelComment({
         onSuccess: () => {
           // The thread leaves the list with its last comment, so its passage stops being highlighted.
           if (thread.comments.length === 1) unmarkThread(thread.id);
-          notify();
         },
         onError: (error) => toast.error(error.message),
       }
@@ -211,10 +210,7 @@ function CanvasCommentsPanelComment({
                 edit.mutate(
                   { canvasId, commentId: comment.id, body },
                   {
-                    onSuccess: () => {
-                      setEditing(false);
-                      notify();
-                    },
+                    onSuccess: () => setEditing(false),
                     onError: (error) => toast.error(error.message),
                   }
                 )
@@ -243,7 +239,6 @@ function CanvasCommentsPanelThread({
     openThread,
     markedThreadIds,
     unmarkThread,
-    notify,
   } = useCanvasComments();
   const reply = useReplyCanvasComment();
   const resolve = useResolveCanvasCommentThread();
@@ -256,7 +251,6 @@ function CanvasCommentsPanelThread({
       {
         onSuccess: () => {
           if (next) unmarkThread(thread.id);
-          notify();
         },
         onError: (error) => toast.error(error.message),
       }
@@ -316,10 +310,7 @@ function CanvasCommentsPanelThread({
               reply.mutate(
                 { canvasId, threadId: thread.id, body },
                 {
-                  onSuccess: () => {
-                    reset();
-                    notify();
-                  },
+                  onSuccess: () => reset(),
                   onError: (error) => toast.error(error.message),
                 }
               )

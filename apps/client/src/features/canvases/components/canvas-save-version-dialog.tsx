@@ -30,12 +30,10 @@ export function CanvasSaveVersionDialog({
   canvasId,
   open,
   onOpenChange,
-  onSaved,
 }: {
   canvasId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: () => void;
 }) {
   const [editor] = useLexicalComposerContext();
   const create = useCreateCanvasVersion();
@@ -60,7 +58,6 @@ export function CanvasSaveVersionDialog({
           toast.success('Version saved.');
           setLabel('');
           onOpenChange(false);
-          onSaved();
         },
         onError: (error) => toast.error(error.message),
       }

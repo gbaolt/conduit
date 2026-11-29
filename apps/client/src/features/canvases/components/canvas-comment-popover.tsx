@@ -18,8 +18,7 @@ import {
 
 function CanvasCommentPopoverForm({ draft }: { draft: CanvasCommentDraft }) {
   const [editor] = useLexicalComposerContext();
-  const { canvasId, cancelDraft, markDraft, notify, openThread } =
-    useCanvasComments();
+  const { canvasId, cancelDraft, markDraft, openThread } = useCanvasComments();
   const create = useCreateCanvasCommentThread();
   const [body, setBody] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
@@ -36,7 +35,6 @@ function CanvasCommentPopoverForm({ draft }: { draft: CanvasCommentDraft }) {
       {
         onSuccess: (thread) => {
           markDraft(thread.id);
-          notify();
           cancelDraft();
           openThread(thread.id);
         },

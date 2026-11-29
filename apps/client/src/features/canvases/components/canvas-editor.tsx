@@ -932,8 +932,6 @@ type CanvasEditorDocumentProps = {
   }) => void;
 };
 
-const noop = () => {};
-
 function CanvasEditorDocument({
   canvas,
   active,
@@ -992,7 +990,6 @@ function CanvasEditorDocument({
   );
 
   if (!historyOpen && previewId) setPreviewId(null);
-  const notifyVersions = useRef<() => void>(noop);
 
   const preview = (versionId: string | null) => {
     setPreviewId(versionId);
@@ -1097,10 +1094,7 @@ function CanvasEditorDocument({
               canRestore={editable}
               fallback={fallback}
               onExit={() => preview(null)}
-              onRestored={() => {
-                notifyVersions.current();
-                preview(null);
-              }}
+              onRestored={() => preview(null)}
               onPreviewEditorChange={setPreviewEditor}
             />
           )}
@@ -1138,18 +1132,12 @@ function CanvasEditorDocument({
               onSaveVersion={() => onSavingVersionChange(true)}
             />
           )}
-          {collab.live && (
-            <CanvasHistoryPanelSync
-              canvasId={canvas.id}
-              notifyRef={notifyVersions}
-            />
-          )}
+          {collab.live && <CanvasHistoryPanelSync canvasId={canvas.id} />}
           {canvas.access.edit && saveVersionOpened && (
             <CanvasSaveVersionDialog
               canvasId={canvas.id}
               open={savingVersion}
               onOpenChange={onSavingVersionChange}
-              onSaved={() => notifyVersions.current()}
             />
           )}
         </Comments>

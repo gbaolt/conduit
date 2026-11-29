@@ -9,7 +9,6 @@ import {
 } from '@lexical/mark';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { mergeRegister } from '@lexical/utils';
-import { useBroadcastEvent, useEventListener } from '@liveblocks/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   $getNearestNodeFromDOMNode,
@@ -34,6 +33,8 @@ import {
 } from 'react';
 
 import { canvasCommentsQuery } from '@/services/canvases/queries';
+
+import { useCanvasRevision } from '../hooks/use-canvas-revision';
 
 /** A comment being written on a selection: from the toolbar's button, or from Ctrl+Alt+M. */
 export type CanvasCommentDraft = {
@@ -60,8 +61,6 @@ type CanvasComments = {
   markedThreadIds: ReadonlySet<string>;
   /** Removes the thread's highlight, keeping the text. */
   unmarkThread: (threadId: string) => void;
-  /** Tells everyone else on a live canvas to refetch the comments. */
-  notify: () => void;
 };
 
 const CanvasCommentsContext = createContext<CanvasComments | null>(null);
@@ -87,14 +86,12 @@ export function CanvasCommentsPlugin({
   canComment,
   panelOpen,
   onPanelOpenChange,
-  notify = noop,
   children,
 }: {
   canvasId: string;
   canComment: boolean;
   panelOpen: boolean;
   onPanelOpenChange: (open: boolean) => void;
-  notify?: () => void;
   children: ReactNode;
 }) {
   const [editor] = useLexicalComposerContext();
@@ -233,7 +230,6 @@ export function CanvasCommentsPlugin({
             if (node.getIDs().length === 0) $unwrapMarkNode(node);
           }
         }),
-      notify,
     }),
     [
       canvasId,
@@ -246,7 +242,6 @@ export function CanvasCommentsPlugin({
       panelOpen,
       onPanelOpenChange,
       markedThreadIds,
-      notify,
     ]
   );
 
@@ -255,25 +250,15 @@ export function CanvasCommentsPlugin({
   );
 }
 
-function noop() {}
-
-/** `CanvasCommentsPlugin` on a live canvas: each change is broadcast, and each one heard refetches the comments. */
 export function CanvasCommentsPluginLive(
-  props: Omit<Parameters<typeof CanvasCommentsPlugin>[0], 'notify'>
+  props: Parameters<typeof CanvasCommentsPlugin>[0]
 ) {
-  const broadcast = useBroadcastEvent();
   const queryClient = useQueryClient();
   const { queryKey } = canvasCommentsQuery(props.canvasId);
-
-  useEventListener(({ event }) => {
-    if (event.type === 'COMMENTS_CHANGED') {
-      void queryClient.invalidateQueries({ queryKey });
-    }
-  });
-
-  const notify = useCallback(
-    () => broadcast({ type: 'COMMENTS_CHANGED' }),
-    [broadcast]
+  useCanvasRevision(
+    props.canvasId,
+    'commentsRevision',
+    () => void queryClient.invalidateQueries({ queryKey })
   );
-  return <CanvasCommentsPlugin {...props} notify={notify} />;
+  return <CanvasCommentsPlugin {...props} />;
 }
