@@ -24,6 +24,7 @@ const canvasStreams = [
   { kind: 'canvasYjs', canvasId: 'canvas', after: '9007199254740993' },
   { kind: 'canvasAwareness', canvasId: 'canvas' },
 ] as const satisfies readonly LiveStream[];
+const canvasActivity = { kind: 'canvasActivity', canvasId: 'canvas' } as const;
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -79,7 +80,22 @@ describe('RealtimeService.seal', () => {
     }
   );
 
-  it.each(canvasStreams)(
+  it('seals canvasActivity with canvas read access', async () => {
+    const { service, sealed, loadCanvas } = setup(null);
+
+    await expect(service.seal(viewer, canvasActivity)).resolves.toMatchObject({
+      capability: 'cap',
+    });
+    expect(loadCanvas).toHaveBeenCalledWith(viewer, 'canvas', 'view');
+    expect(sealed).toEqual([
+      {
+        sql: 'SELECT "commentsRevision", "versionsRevision" FROM "Canvas" WHERE "id" = $1',
+        parameters: ['canvas'],
+      },
+    ]);
+  });
+
+  it.each([...canvasStreams, canvasActivity])(
     'refuses $kind without canvas read access',
     async (stream) => {
       const { service, sealed, loadCanvas } = setup(null);
