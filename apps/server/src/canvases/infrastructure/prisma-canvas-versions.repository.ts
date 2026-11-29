@@ -61,7 +61,7 @@ async function lockLatest(
   tx: Tx,
   canvasId: string
 ): Promise<LatestCanvasVersion | null> {
-  await tx.$queryRaw`SELECT id FROM "Canvas" WHERE id = ${canvasId} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM "Canvas" WHERE id = ${canvasId} FOR NO KEY UPDATE`;
   return tx.canvasVersion.findFirst({
     where: { canvasId },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

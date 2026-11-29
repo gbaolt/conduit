@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { CanvasesModule } from '@/canvases/canvases.module';
 import { RoomsModule } from '@/rooms/rooms.module';
 
 import { RealtimeService } from './application/realtime.service';
@@ -8,7 +9,7 @@ import { NeonLiveQueries } from './infrastructure/neon-live-queries';
 import { RealtimeController } from './presentation/realtime.controller';
 
 @Module({
-  imports: [RoomsModule],
+  imports: [RoomsModule, CanvasesModule],
   controllers: [RealtimeController],
   providers: [
     RealtimeService,

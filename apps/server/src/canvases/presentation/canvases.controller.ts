@@ -2,6 +2,7 @@ import { contract } from '@conduit/contract';
 import { Controller, Inject } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
+import { waitUntil } from '@vercel/functions';
 
 import { CanvasCommentsService } from '@/canvases/application/canvas-comments.service';
 import { CanvasDraftService } from '@/canvases/application/canvas-draft.service';
@@ -161,6 +162,58 @@ export class CanvasesController {
           input.canvasId,
           context.user
         )
+      );
+  }
+
+  @Implement(contract.canvases.openYjs)
+  openYjs() {
+    return implement(contract.canvases.openYjs)
+      .use(authorized)
+      .use(arcjet.read)
+      .use(workspaceMember)
+      .handler(({ context, input }) =>
+        this.canvasesService.openYjs(
+          viewerOf(context),
+          input.canvasId,
+          waitUntil
+        )
+      );
+  }
+
+  @Implement(contract.canvases.appendYjs)
+  appendYjs() {
+    return implement(contract.canvases.appendYjs)
+      .use(authorized)
+      .use(arcjet.collaboration)
+      .use(workspaceMember)
+      .handler(({ context, input }) =>
+        this.canvasesService.appendYjs(viewerOf(context), input, waitUntil)
+      );
+  }
+
+  @Implement(contract.canvases.setAwareness)
+  setAwareness() {
+    return implement(contract.canvases.setAwareness)
+      .use(authorized)
+      .use(arcjet.collaboration)
+      .use(workspaceMember)
+      .handler(({ context, input }) =>
+        this.canvasesService.setAwareness(
+          viewerOf(context),
+          input,
+          context.user.name
+        )
+      );
+  }
+
+  @Implement(contract.canvases.clearAwareness)
+  clearAwareness() {
+    return implement(contract.canvases.clearAwareness)
+      .use(authorized)
+      .use(arcjet.collaboration)
+      .use(workspaceMember)
+      .handler(({ context, input }) =>
+        this.canvasesService.clearAwareness(viewerOf(context), input)
       );
   }
 

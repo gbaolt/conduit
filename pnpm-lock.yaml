@@ -324,6 +324,9 @@ importers:
       unist-util-visit:
         specifier: ^5.2.0
         version: 5.2.0
+      y-protocols:
+        specifier: ^1.0.7
+        version: 1.0.7(yjs@13.6.33)
       yjs:
         specifier: ^13.6.33
         version: 13.6.33
@@ -398,7 +401,7 @@ importers:
         specifier: ^3.25.2
         version: 3.25.2(@types/json-schema@7.0.15)
       '@neon/realtime':
-        specifier: ^0.2.0
+        specifier: 0.2.0
         version: 0.2.0(ws@8.21.1)
       '@neondatabase/serverless':
         specifier: ^1.0.1
@@ -451,6 +454,9 @@ importers:
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
+      lib0:
+        specifier: ^0.2.117
+        version: 0.2.117
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -469,6 +475,12 @@ importers:
       ws:
         specifier: ^8.18.3
         version: 8.21.1
+      y-protocols:
+        specifier: ^1.0.7
+        version: 1.0.7(yjs@13.6.33)
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
       zod:
         specifier: 'catalog:'
         version: 4.4.3
@@ -8241,6 +8253,12 @@ packages:
 
   y-indexeddb@9.0.12:
     resolution: {integrity: sha512-9oCFRSPPzBK7/w5vOkJBaVCQZKHXB/v6SIT+WYhnJxlEC61juqG0hBrAf+y3gmSMLFLwICNH9nQ53uscuse6Hg==}
+    engines: {node: '>=16.0.0', npm: '>=8.0.0'}
+    peerDependencies:
+      yjs: ^13.0.0
+
+  y-protocols@1.0.7:
+    resolution: {integrity: sha512-YSVsLoXxO67J6eE/nV4AtFtT3QEotZf5sK5BHxFBXso7VDUT3Tx07IfA6hsu5Q5OmBdMkQVmFZ9QOA7fikWvnw==}
     engines: {node: '>=16.0.0', npm: '>=8.0.0'}
     peerDependencies:
       yjs: ^13.0.0
@@ -16194,6 +16212,11 @@ snapshots:
       os-paths: 4.4.0
 
   y-indexeddb@9.0.12(yjs@13.6.33):
+    dependencies:
+      lib0: 0.2.117
+      yjs: 13.6.33
+
+  y-protocols@1.0.7(yjs@13.6.33):
     dependencies:
       lib0: 0.2.117
       yjs: 13.6.33

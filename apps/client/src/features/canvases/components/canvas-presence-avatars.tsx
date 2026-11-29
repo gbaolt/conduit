@@ -1,14 +1,17 @@
 'use client';
 
+import { cursorColorOf } from '@conduit/contract';
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@conduit/ui/components/tooltip';
-import { shallow, useOthers } from '@liveblocks/react';
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useSyncExternalStore } from 'react';
 
 import { UserAvatar } from '@/components/user-avatar';
+import { useWorkspaceMembers } from '@/services/workspaces/hooks';
+
+import type { NeonYjsProvider } from '../lib/neon-yjs-provider';
 
 const SHOWN = 3;
 
@@ -20,16 +23,36 @@ type Person = {
   canWrite: boolean;
 };
 
-/** Everyone else on the canvas, once per person however many tabs they have open, ringed in their cursor color. */
-export function CanvasPresenceAvatars() {
-  const people = useOthers((others) => {
-    const byId = new Map<string, Person>();
-    for (const { id, info, canWrite } of others) {
-      const seen = byId.get(id);
-      byId.set(id, { id, ...info, canWrite: canWrite || !!seen?.canWrite });
-    }
-    return [...byId.values()];
-  }, shallowPeople);
+/**
+ * Everyone else on the canvas, once per person however many tabs they have open, ringed in their cursor color.
+ * Who someone is comes from the server-set `userId` on their awareness row, never from what their client claims.
+ */
+export function CanvasPresenceAvatars({
+  provider,
+}: {
+  provider: NeonYjsProvider;
+}) {
+  const peers = useSyncExternalStore(
+    provider.subscribePeers,
+    provider.getPeers,
+    provider.getPeers
+  );
+  const { data: members } = useWorkspaceMembers();
+
+  const byId = new Map<string, Person>();
+  for (const { userId, canWrite } of peers) {
+    const member = members?.find((candidate) => candidate.userId === userId);
+    if (!member) continue;
+    const seen = byId.get(userId);
+    byId.set(userId, {
+      id: userId,
+      name: member.name,
+      image: member.image,
+      color: cursorColorOf(userId),
+      canWrite: canWrite || !!seen?.canWrite,
+    });
+  }
+  const people = [...byId.values()];
 
   if (people.length === 0) return null;
   const hidden = people.slice(SHOWN);
@@ -78,8 +101,4 @@ export function CanvasPresenceAvatars() {
       )}
     </div>
   );
-}
-
-function shallowPeople(a: Person[], b: Person[]) {
-  return a.length === b.length && a.every((person, i) => shallow(person, b[i]));
 }

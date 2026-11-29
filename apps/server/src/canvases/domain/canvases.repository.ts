@@ -18,8 +18,53 @@ export type StoredCanvas = Omit<Canvas, 'access'> & {
 
 export type CanvasMeta = StoredCanvas & { roomPolicy: PolicyChannel | null };
 
+export type CanvasPolicyFields = Pick<
+  CanvasMeta,
+  'createdById' | 'roomId' | 'roomPolicy' | 'viewerRole'
+>;
+
 export type StoredCanvasDocument = CanvasMeta &
   Pick<CanvasDocument, 'snapshotJson' | 'markdown'>;
+
+export type StoredCanvasImportMeta = CanvasMeta & {
+  yjsImportedAt: Date | null;
+  yjsImportStartedAt: Date | null;
+};
+
+export type StoredCanvasYjsCheckpoint = StoredCanvasImportMeta & {
+  yjsState: Uint8Array | null;
+  yjsWatermark: bigint;
+};
+
+export type CanvasYjsImportResult =
+  | 'imported'
+  | 'empty'
+  | 'reseeded'
+  | 'importing';
+
+export type CanvasYjsImportClaim = {
+  startedAt: Date;
+  phase: 'export' | 'fence';
+};
+
+export type CanvasYjsBatch = {
+  canvasId: string;
+  clientId: bigint;
+  batchId: string;
+  update: Uint8Array;
+  seed?: true;
+};
+
+export type CanvasAwarenessKey = {
+  canvasId: string;
+  clientId: bigint;
+  userId: string;
+};
+
+export type CanvasAwarenessState = CanvasAwarenessKey & {
+  canWrite: boolean;
+  update: Uint8Array;
+};
 
 export type StoredCanvasForLink = CanvasMeta &
   Pick<CanvasDocument, 'markdown'> & { deletedAt: Date | null };
@@ -58,12 +103,44 @@ export abstract class CanvasesRepository {
   abstract findMeta(
     scope: CanvasScopeOf,
     canvasId: string
-  ): Promise<CanvasMeta | null>;
+  ): Promise<StoredCanvasImportMeta | null>;
 
   abstract findDocument(
     scope: CanvasScopeOf,
     canvasId: string
   ): Promise<StoredCanvasDocument | null>;
+
+  abstract findYjsCheckpoint(
+    scope: CanvasScopeOf,
+    canvasId: string
+  ): Promise<StoredCanvasYjsCheckpoint | null>;
+
+  abstract findAppendAccess(
+    scope: CanvasScopeOf,
+    canvasId: string
+  ): Promise<CanvasPolicyFields | null>;
+
+  abstract claimYjsImport(
+    canvasId: string
+  ): Promise<CanvasYjsImportClaim | null>;
+  abstract storeYjsImport(
+    canvasId: string,
+    startedAt: Date,
+    update: Uint8Array<ArrayBuffer> | null
+  ): Promise<CanvasYjsImportResult>;
+  abstract finishYjsImport(canvasId: string, startedAt: Date): Promise<boolean>;
+  abstract readImportedYjsUpdates(
+    canvasId: string
+  ): Promise<Uint8Array[] | null>;
+
+  abstract appendYjs(batch: CanvasYjsBatch): Promise<void>;
+  abstract compactCanvasYjs(
+    canvasId: string,
+    options?: { atSizeLimit: boolean }
+  ): Promise<void>;
+  abstract sweepYjsPrunes(): Promise<void>;
+  abstract setAwareness(state: CanvasAwarenessState): Promise<void>;
+  abstract clearAwareness(key: CanvasAwarenessKey): Promise<void>;
 
   /** The workspace's canvas, including soft-deleted rows so a card can show their status after checking access. */
   abstract findForLink(
@@ -104,10 +181,6 @@ export abstract class CanvasesRepository {
     patch: CanvasPatch
   ): Promise<StoredCanvasDocument | null>;
 
-  /**
-   * Marks the canvas seeded and returns what to seed it from, or null when someone already claimed it.
-   * Atomic, so of any number of callers at once exactly one gets the content.
-   */
   abstract claimBootstrap(
     canvasId: string
   ): Promise<Omit<CanvasBootstrap, 'claimed'> | null>;

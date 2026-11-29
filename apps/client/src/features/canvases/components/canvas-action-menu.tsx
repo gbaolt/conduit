@@ -96,14 +96,12 @@ function CanvasActionMenuDelete({
 
 /**
  * Everything about the canvas that is not its document, behind one button at the canvas's top left: save status,
- * who else is on it, comments, history, sharing, versions and deletion. A failed save marks the button, since the
- * status inside stays hidden until the menu opens. The live editor renders the avatars into `presenceRef`, since
- * only it is inside the live room.
+ * comments, history, sharing, versions and deletion. A failed save marks the button, since the status inside stays
+ * hidden until the menu opens.
  */
 export function CanvasActionMenu({
   canvas,
   status,
-  presenceRef,
   fullWidth,
   onFullWidthChange,
   commentsOpen,
@@ -119,7 +117,6 @@ export function CanvasActionMenu({
 }: {
   canvas: CanvasDocument;
   status: CanvasSaveStatus;
-  presenceRef: (element: HTMLDivElement | null) => void;
   fullWidth: boolean;
   onFullWidthChange: (fullWidth: boolean) => void;
   commentsOpen: boolean;
@@ -167,13 +164,12 @@ export function CanvasActionMenu({
           )}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
-          <DropdownMenuGroup className="flex min-h-8 items-center justify-between gap-2 pr-1.5">
+          <DropdownMenuGroup className="flex min-h-8 items-center">
             <DropdownMenuLabel
               className={failed ? 'text-destructive' : undefined}
             >
               {canvas.access.edit ? STATUS_LABELS[status] : 'Read only'}
             </DropdownMenuLabel>
-            <div ref={presenceRef} className="flex empty:hidden" />
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
