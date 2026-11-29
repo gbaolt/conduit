@@ -5,7 +5,6 @@ import {
   type CanvasCommentThread,
   MESSAGE_BODY_MAX,
 } from '@conduit/contract';
-import { Badge } from '@conduit/ui/components/badge';
 import { Button } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
@@ -15,6 +14,7 @@ import {
 } from '@conduit/ui/components/dropdown-menu';
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -58,37 +58,60 @@ const sentFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
+const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+const dayFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+});
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+function shortSent(date: Date) {
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return timeFormat.format(date);
+  }
+  if (date.getFullYear() === now.getFullYear()) return dayFormat.format(date);
+  return dateFormat.format(date);
+}
 
 /** A comment box with a submit button, for a reply or an edit. */
 function CanvasCommentsPanelForm({
-  initial = '',
+  value,
+  onChange,
   label,
+  placeholder = label,
   submitLabel,
   pending,
+  autoFocus,
+  onFocus,
   onSubmit,
   onCancel,
 }: {
-  initial?: string;
+  value: string;
+  onChange: (value: string) => void;
   label: string;
+  placeholder?: string;
   submitLabel: string;
   pending: boolean;
-  onSubmit: (body: string, reset: () => void) => void;
+  autoFocus?: boolean;
+  onFocus?: () => void;
+  onSubmit: (body: string) => void;
   onCancel?: () => void;
 }) {
-  const [body, setBody] = useState(initial);
   const submit = () => {
-    if (body.trim() && !pending) onSubmit(body, () => setBody(''));
+    if (value.trim() && !pending) onSubmit(value);
   };
 
   return (
     <div className="flex flex-col gap-2">
       <Textarea
         aria-label={label}
-        placeholder={label}
-        value={body}
+        placeholder={placeholder}
+        value={value}
         maxLength={MESSAGE_BODY_MAX}
-        autoFocus={Boolean(onCancel)}
-        onChange={(event) => setBody(event.target.value)}
+        autoFocus={autoFocus}
+        onFocus={onFocus}
+        onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
@@ -101,7 +124,7 @@ function CanvasCommentsPanelForm({
         }}
         className="min-h-9 resize-none text-sm"
       />
-      {(body.trim() || onCancel) && (
+      {(value.trim() || onCancel) && (
         <div className="flex justify-end gap-2">
           {onCancel && (
             <Button variant="ghost" size="xs" onClick={onCancel}>
@@ -110,7 +133,7 @@ function CanvasCommentsPanelForm({
           )}
           <StatusButton
             size="xs"
-            disabled={!body.trim()}
+            disabled={!value.trim()}
             status={pending ? 'loading' : 'idle'}
             onClick={submit}
           >
@@ -134,6 +157,7 @@ function CanvasCommentsPanelComment({
   const edit = useEditCanvasComment();
   const remove = useDeleteCanvasComment();
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
   const own = canComment && comment.author.id === session?.user.id;
 
   const deleteComment = () =>
@@ -149,22 +173,23 @@ function CanvasCommentsPanelComment({
     );
 
   return (
-    <li className="flex gap-2.5">
+    <li className="flex gap-2">
       <UserAvatar
         name={comment.author.name}
         image={comment.author.image}
-        className="size-6"
+        className="size-6 shrink-0"
       />
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
+        <div className="flex min-h-6 items-center gap-1.5">
           <span className="truncate text-sm font-medium">
             {comment.author.name}
           </span>
           <time
             dateTime={comment.createdAt.toISOString()}
-            className="text-muted-foreground shrink-0 text-xs"
+            title={sentFormat.format(comment.createdAt)}
+            className="text-muted-foreground shrink-0 text-xs tabular-nums"
           >
-            {sentFormat.format(comment.createdAt)}
+            {shortSent(comment.createdAt)}
             {comment.editedAt && ' (edited)'}
           </time>
           {own && !editing && (
@@ -175,14 +200,19 @@ function CanvasCommentsPanelComment({
                     variant="ghost"
                     size="icon-xs"
                     aria-label="Comment actions"
-                    className="ml-auto"
+                    className="text-muted-foreground ml-auto"
                   />
                 }
               >
                 <IconDots />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-36">
-                <DropdownMenuItem onClick={() => setEditing(true)}>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setDraft(comment.body);
+                    setEditing(true);
+                  }}
+                >
                   <IconPencil data-slot="icon" />
                   Edit
                 </DropdownMenuItem>
@@ -201,7 +231,9 @@ function CanvasCommentsPanelComment({
         {editing ? (
           <div className="mt-1">
             <CanvasCommentsPanelForm
-              initial={comment.body}
+              value={draft}
+              onChange={setDraft}
+              autoFocus
               label="Edit comment"
               submitLabel="Save"
               pending={edit.isPending}
@@ -218,7 +250,7 @@ function CanvasCommentsPanelComment({
             />
           </div>
         ) : (
-          <p className="text-sm break-words whitespace-pre-wrap">
+          <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
             {comment.body}
           </p>
         )}
@@ -242,8 +274,14 @@ function CanvasCommentsPanelThread({
   } = useCanvasComments();
   const reply = useReplyCanvasComment();
   const resolve = useResolveCanvasCommentThread();
+  const [draft, setDraft] = useState('');
+  const [focusReply, setFocusReply] = useState(false);
+  const active = thread.id === activeThreadId;
   const resolved = thread.resolvedAt !== null;
   const orphaned = !resolved && !markedThreadIds.has(thread.id);
+  const canReply = canComment && !resolved;
+  // Only the open thread shows its reply box, unless another one holds an unsent reply.
+  const composing = canReply && (active || draft.trim() !== '');
 
   const setResolved = (next: boolean) =>
     resolve.mutate(
@@ -259,21 +297,22 @@ function CanvasCommentsPanelThread({
   return (
     <article
       aria-label={`Comments on “${thread.quote}”`}
-      data-active={thread.id === activeThreadId || undefined}
-      className="data-active:bg-muted/60 border-b px-4 py-3"
+      data-active={active || undefined}
+      className="group/thread data-active:bg-muted/50 border-b px-4 py-3"
     >
       <div className="flex items-start gap-2">
         <Button
           variant="ghost"
           onClick={() => openThread(thread.id)}
-          className="text-muted-foreground h-auto min-w-0 flex-1 justify-start rounded-none border-l-2 border-amber-400/70 px-2 py-0 text-left font-normal whitespace-normal"
+          className="text-muted-foreground hover:text-foreground group-data-active/thread:text-foreground h-auto min-w-0 flex-1 justify-start rounded-none border-0 border-l-2 border-amber-500/40 py-0.5 pr-1 pl-2.5 text-left font-normal whitespace-normal group-data-active/thread:border-amber-500 hover:bg-transparent dark:border-amber-400/40 dark:group-data-active/thread:border-amber-400 dark:hover:bg-transparent"
         >
-          <span className="line-clamp-3">{thread.quote}</span>
+          <span className="line-clamp-2">{thread.quote}</span>
         </Button>
         {canComment && (
           <Button
             variant="ghost"
             size="xs"
+            className="text-muted-foreground hover:text-foreground"
             disabled={resolve.isPending}
             onClick={() => setResolved(!resolved)}
           >
@@ -287,7 +326,7 @@ function CanvasCommentsPanelThread({
         )}
       </div>
       {orphaned && (
-        <p className="text-muted-foreground mt-1 text-xs">
+        <p className="text-muted-foreground mt-1 pl-3 text-xs">
           The commented text was removed from the canvas.
         </p>
       )}
@@ -300,22 +339,42 @@ function CanvasCommentsPanelThread({
           />
         ))}
       </ul>
-      {canComment && !resolved && (
+      {composing && (
         <div className="mt-3 pl-8">
           <CanvasCommentsPanelForm
+            value={draft}
+            onChange={setDraft}
             label="Reply"
+            placeholder="Reply…"
             submitLabel="Reply"
             pending={reply.isPending}
-            onSubmit={(body, reset) =>
+            autoFocus={focusReply}
+            onFocus={() => setFocusReply(false)}
+            onSubmit={(body) =>
               reply.mutate(
                 { canvasId, threadId: thread.id, body },
                 {
-                  onSuccess: () => reset(),
+                  onSuccess: () => setDraft(''),
                   onError: (error) => toast.error(error.message),
                 }
               )
             }
           />
+        </div>
+      )}
+      {canReply && !composing && (
+        <div className="mt-1.5 pl-6">
+          <Button
+            variant="ghost"
+            size="xs"
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              setFocusReply(true);
+              openThread(thread.id);
+            }}
+          >
+            Reply
+          </Button>
         </div>
       )}
     </article>
@@ -328,7 +387,7 @@ function CanvasCommentsPanelSkeleton() {
       {['w-3/5', 'w-4/5'].map((width) => (
         <div key={width} className="space-y-2">
           <Skeleton className={`h-4 ${width}`} />
-          <div className="flex gap-2.5">
+          <div className="flex gap-2">
             <Skeleton className="size-6 shrink-0 rounded-full" />
             <Skeleton className="h-4 flex-1" />
           </div>
@@ -345,16 +404,26 @@ function CanvasCommentsPanelList({ filter }: { filter: Filter }) {
   if (comments.isPending) return <CanvasCommentsPanelSkeleton />;
   if (comments.isError) {
     return (
-      <p className="text-muted-foreground p-4 text-sm">
-        Couldn&apos;t load comments.{' '}
-        <Button
-          variant="link"
-          size="xs"
-          onClick={() => void comments.refetch()}
-        >
-          Retry
-        </Button>
-      </p>
+      <Empty className="flex-1">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <IconMessage2 />
+          </EmptyMedia>
+          <EmptyTitle>Couldn&apos;t load comments</EmptyTitle>
+          <EmptyDescription>
+            Check your connection and try again.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void comments.refetch()}
+          >
+            Retry
+          </Button>
+        </EmptyContent>
+      </Empty>
     );
   }
   const threads = comments.data.filter(
@@ -396,32 +465,48 @@ function CanvasCommentsPanelContent() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-12 shrink-0 items-center gap-2 border-b px-4">
-        <h2 className="text-base font-semibold">Comments</h2>
+      <div className="shrink-0 border-b">
+        <div className="flex h-12 items-center justify-between gap-2 px-4">
+          <h2 className="text-base font-semibold">Comments</h2>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close comments"
+            onClick={() => setPanelOpen(false)}
+          >
+            <IconX />
+          </Button>
+        </div>
         <Tabs
           value={filter}
           onValueChange={(next) => setFilter(next as Filter)}
-          className="ml-auto"
+          className="px-4"
         >
-          <TabsList aria-label="Filter comments">
-            <TabsTrigger value="open">
+          <TabsList
+            variant="line"
+            aria-label="Filter comments"
+            className="gap-4 p-0 group-data-horizontal/tabs:h-9"
+          >
+            <TabsTrigger
+              value="open"
+              className="h-full flex-none px-0 after:bottom-0!"
+            >
               Open
-              <Badge variant="secondary">{count(false)}</Badge>
+              <span className="text-muted-foreground font-normal tabular-nums">
+                {count(false)}
+              </span>
             </TabsTrigger>
-            <TabsTrigger value="resolved">
+            <TabsTrigger
+              value="resolved"
+              className="h-full flex-none px-0 after:bottom-0!"
+            >
               Resolved
-              <Badge variant="secondary">{count(true)}</Badge>
+              <span className="text-muted-foreground font-normal tabular-nums">
+                {count(true)}
+              </span>
             </TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close comments"
-          onClick={() => setPanelOpen(false)}
-        >
-          <IconX />
-        </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <CanvasCommentsPanelList filter={filter} />
