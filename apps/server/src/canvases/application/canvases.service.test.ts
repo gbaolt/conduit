@@ -3,14 +3,24 @@ import {
   AppendCanvasYjsInputSchema,
   type CanvasRole,
   contract,
+  cursorColorOf,
   type OpenCanvasYjsResult,
   type Room,
 } from '@conduit/contract';
 import type { Prisma } from '@generated/prisma/client';
 import { createProcedureClient, implement, os } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
-import { applyUpdate, Doc, encodeStateAsUpdate } from 'yjs';
+import {
+  applyAwarenessUpdate,
+  Awareness,
+  encodeAwarenessUpdate,
+} from 'y-protocols/awareness';
+import {
+  applyUpdate,
+  createRelativePositionFromTypeIndex,
+  Doc,
+  encodeStateAsUpdate,
+} from 'yjs';
 import { z } from 'zod';
 
 import type { CanvasCommentsRepository } from '@/canvases/domain/canvas-comments.repository';
@@ -72,10 +82,23 @@ function textUpdates(count: number) {
   return result;
 }
 
-function awarenessUpdateOf(clientId: number) {
+const cursorState = {
+  name: 'Another user',
+  color: '#000000',
+  focusing: true,
+  awarenessData: {},
+  anchorPos: null,
+  focusPos: null,
+};
+
+function awarenessUpdateOf(
+  clientId: number,
+  state: object | null = cursorState
+) {
   const doc = new Doc();
   doc.clientID = clientId;
   const awareness = new Awareness(doc);
+  awareness.setLocalState(state);
   const encoded = encodeAwarenessUpdate(awareness, [clientId]);
   doc.destroy();
   return Buffer.from(encoded).toString('base64');
@@ -598,32 +621,83 @@ describe('CanvasesService', () => {
     const { service, repository } = setup();
     const canvas = await service.create(alice, {});
     await expect(
-      service.setAwareness(alice, {
-        canvasId: canvas.id,
-        clientId: '1',
-        update: Buffer.from(bytes).toString('base64'),
-      })
+      service.setAwareness(
+        alice,
+        {
+          canvasId: canvas.id,
+          clientId: '1',
+          update: Buffer.from(bytes).toString('base64'),
+        },
+        'Alice'
+      )
     ).rejects.toMatchObject({ code: 'INVALID_CANVAS_AWARENESS' });
     expect(repository.setAwareness).not.toHaveBeenCalled();
   });
 
-  it('keeps the original bytes for one valid awareness update', async () => {
+  it.each([
+    { focusing: true, anchorPos: {}, focusPos: {} },
+    { ...cursorState, anchorPos: {} },
+    { ...cursorState, focusPos: { type: { client: 1, clock: -1 } } },
+    { ...cursorState, awarenessData: [] },
+    { ...cursorState, unexpected: true },
+  ])('rejects malformed cursor state %j', async (state) => {
     const { service, repository } = setup();
     const canvas = await service.create(alice, {});
+    await expect(
+      service.setAwareness(
+        alice,
+        {
+          canvasId: canvas.id,
+          clientId: '1',
+          update: awarenessUpdateOf(1, state),
+        },
+        'Alice'
+      )
+    ).rejects.toMatchObject({ code: 'INVALID_CANVAS_AWARENESS' });
+    expect(repository.setAwareness).not.toHaveBeenCalled();
+  });
+
+  it('stores the server identity and forwards a valid Yjs selection and removal', async () => {
+    const { service, repository } = setup();
+    const canvas = await service.create(alice, {});
+    const doc = new Doc();
+    const receiver = new Awareness(doc);
+    const text = doc.getText('root');
+    text.insert(0, 'x');
+    const anchorPos = createRelativePositionFromTypeIndex(text, 0);
+    const focusPos = createRelativePositionFromTypeIndex(text, 1, -1);
     const clientId = 0xffff_ffff;
-    const update = awarenessUpdateOf(clientId);
-    await service.setAwareness(alice, {
-      canvasId: canvas.id,
-      clientId: clientId.toString(),
-      update,
-    });
-    expect(repository.setAwareness).toHaveBeenCalledWith({
+    const set = (state: object | null) =>
+      service.setAwareness(
+        alice,
+        {
+          canvasId: canvas.id,
+          clientId: clientId.toString(),
+          update: awarenessUpdateOf(clientId, state),
+        },
+        'Alice'
+      );
+    await set({ ...cursorState, anchorPos, focusPos });
+    const [stored] = repository.setAwareness.mock.calls[0]!;
+    expect(stored).toMatchObject({
       canvasId: canvas.id,
       clientId: BigInt(clientId),
       userId: alice.userId,
       canWrite: true,
-      update: Buffer.from(update, 'base64'),
     });
+    applyAwarenessUpdate(receiver, stored.update, null);
+    expect(receiver.getStates().get(clientId)).toEqual({
+      ...cursorState,
+      name: 'Alice',
+      color: cursorColorOf(alice.userId),
+      anchorPos,
+      focusPos,
+    });
+    await set(null);
+    const [removed] = repository.setAwareness.mock.calls[1]!;
+    applyAwarenessUpdate(receiver, removed.update, null);
+    expect(receiver.getStates().has(clientId)).toBe(false);
+    doc.destroy();
   });
 
   it('rejects malformed Yjs updates before they can block compaction', async () => {
@@ -2359,26 +2433,72 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
       clientId: '4294967295',
       update: awarenessUpdateOf(0xffff_ffff),
     };
-    await service.setAwareness(owner, input);
+    await service.setAwareness(owner, input, 'Owner');
     await prisma.canvasAwareness.updateMany({
       where: { canvasId: canvas.id },
       data: { seenAt: new Date(Date.now() - 61_000) },
     });
     const forged = { ...input, userId: owner.userId, canWrite: true };
-    await service.setAwareness(member, forged);
+    await service.setAwareness(member, forged, 'Member');
     await service.clearAwareness(owner, input);
     expect(
       await prisma.canvasAwareness.findMany({ where: { canvasId: canvas.id } })
     ).toMatchObject([
       { clientId: 4294967295n, userId: member.userId, canWrite: false },
     ]);
-    await expect(service.setAwareness(owner, input)).rejects.toMatchObject({
+    await expect(
+      service.setAwareness(owner, input, 'Owner')
+    ).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
     await service.clearAwareness(member, input);
     expect(
       await prisma.canvasAwareness.count({ where: { canvasId: canvas.id } })
     ).toBe(0);
+  });
+
+  it('limits each user to eight live tabs even when tabs join concurrently', async () => {
+    const canvas = await service.create(owner, {});
+    await service.share(owner, {
+      canvasId: canvas.id,
+      userIds: [member.userId],
+      role: 'viewer',
+    });
+    const input = (clientId: number) => ({
+      canvasId: canvas.id,
+      clientId: clientId.toString(),
+      update: awarenessUpdateOf(clientId),
+    });
+    const where = { canvasId: canvas.id, userId: owner.userId };
+    for (let id = 1; id <= 7; id++)
+      await service.setAwareness(owner, input(id), 'Owner');
+    const results = await Promise.allSettled(
+      [8, 9].map((id) => service.setAwareness(owner, input(id), 'Owner'))
+    );
+    expect(results).toEqual(
+      expect.arrayContaining([
+        { status: 'fulfilled', value: undefined },
+        {
+          status: 'rejected',
+          reason: expect.objectContaining({ code: 'CANVAS_AWARENESS_LIMIT' }),
+        },
+      ])
+    );
+    expect(await prisma.canvasAwareness.count({ where })).toBe(8);
+    await expect(
+      service.setAwareness(owner, input(1), 'Owner')
+    ).resolves.toBeUndefined();
+    await expect(
+      service.setAwareness(member, input(10), 'Member')
+    ).resolves.toBeUndefined();
+    await prisma.canvasAwareness.updateMany({
+      where: { ...where, clientId: 1n },
+      data: { seenAt: new Date(Date.now() - 61_000) },
+    });
+    await expect(
+      service.setAwareness(owner, input(11), 'Owner')
+    ).resolves.toBeUndefined();
+    expect(await prisma.canvasAwareness.count({ where })).toBe(8);
   });
 
   it('gives two people creating channel canvases at once a canvas each', async () => {

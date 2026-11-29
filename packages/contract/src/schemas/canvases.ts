@@ -150,6 +150,31 @@ export function cursorColorOf(userId: string): string {
   return CURSOR_COLORS[(hash >>> 0) % CURSOR_COLORS.length]!;
 }
 
+const YjsItemIdSchema = z.strictObject({
+  client: z.int().min(0).max(0xffff_ffff),
+  clock: z.int().nonnegative(),
+});
+
+const YjsRelativePositionSchema = z
+  .strictObject({
+    type: YjsItemIdSchema.nullable().default(null),
+    tname: z.string().nullable().default(null),
+    item: YjsItemIdSchema.nullable().default(null),
+    assoc: z.int().default(0),
+  })
+  .refine(({ type, tname }) => (type === null) !== (tname === null));
+
+export const CanvasAwarenessStateSchema = z
+  .strictObject({
+    name: z.string(),
+    color: z.string(),
+    focusing: z.boolean(),
+    awarenessData: z.record(z.string(), z.json()),
+    anchorPos: YjsRelativePositionSchema.nullable(),
+    focusPos: YjsRelativePositionSchema.nullable(),
+  })
+  .nullable();
+
 export const SetCanvasAwarenessInputSchema =
   CanvasYjsClientIdInputSchema.extend({
     update: z.base64().min(1).max(16_384),

@@ -75,6 +75,10 @@ export const canvasErrors = {
     status: 400,
     message: 'Invalid canvas awareness update.',
   },
+  CANVAS_AWARENESS_LIMIT: {
+    status: 429,
+    message: 'You have too many live tabs on this canvas.',
+  },
   NOTHING_TO_DRAFT: {
     status: 409,
     message: 'This thread has no messages to draft from.',
@@ -94,6 +98,7 @@ const {
   already_seeded,
   CANVAS_YJS_SIZE_LIMIT,
   INVALID_CANVAS_AWARENESS,
+  CANVAS_AWARENESS_LIMIT,
 } = canvasErrors;
 const { AI_DISABLED, AI_UNAVAILABLE } = aiErrors;
 
@@ -194,7 +199,12 @@ export const appendCanvasYjsContract = oc
 
 export const setCanvasAwarenessContract = oc
   .meta(openapi({ method: 'PUT', path: '/canvases/{canvasId}/awareness' }))
-  .errors({ NOT_FOUND, FORBIDDEN, INVALID_CANVAS_AWARENESS })
+  .errors({
+    NOT_FOUND,
+    FORBIDDEN,
+    INVALID_CANVAS_AWARENESS,
+    CANVAS_AWARENESS_LIMIT,
+  })
   .input(SetCanvasAwarenessInputSchema)
   .output(z.void());
 

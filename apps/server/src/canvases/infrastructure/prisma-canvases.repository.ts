@@ -49,6 +49,7 @@ const YJS_RETENTION_MS = 5 * 60_000;
 const YJS_PRUNE_UNARMED = new Date(0);
 const YJS_CANVAS_MAX_BYTES = 2_900_000;
 const AWARENESS_RETENTION_MS = 60_000;
+const AWARENESS_TABS_PER_USER = 8;
 
 type YjsCompactionCandidate = {
   yjsWatermark: bigint;
@@ -564,21 +565,34 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
     canWrite,
     update,
   }: CanvasAwarenessState) {
-    const now = new Date();
-    const stale = new Date(now.getTime() - AWARENESS_RETENTION_MS);
     await this.db.$transaction(async (tx) => {
+      const lockKey = JSON.stringify(['canvas-awareness', canvasId, userId]);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+      const now = new Date();
+      const stale = new Date(now.getTime() - AWARENESS_RETENTION_MS);
       await tx.canvasAwareness.deleteMany({
         where: { canvasId, seenAt: { lt: stale } },
       });
       const written = await tx.$executeRaw`
         INSERT INTO "CanvasAwareness" ("canvasId", "clientId", "userId", "canWrite", "update", "seenAt")
-        VALUES (${canvasId}, ${clientId}, ${userId}, ${canWrite}, ${update}, ${now})
+        SELECT ${canvasId}, ${clientId}, ${userId}, ${canWrite}, ${update}, ${now}
+        WHERE EXISTS (
+          SELECT 1 FROM "CanvasAwareness" WHERE "canvasId" = ${canvasId} AND "clientId" = ${clientId}
+        ) OR (
+          SELECT count(*) FROM "CanvasAwareness" WHERE "canvasId" = ${canvasId} AND "userId" = ${userId}
+        ) < ${AWARENESS_TABS_PER_USER}
         ON CONFLICT ("canvasId", "clientId") DO UPDATE
         SET "userId" = EXCLUDED."userId", "canWrite" = EXCLUDED."canWrite",
             "update" = EXCLUDED."update", "seenAt" = EXCLUDED."seenAt"
         WHERE "CanvasAwareness"."userId" = EXCLUDED."userId"
       `;
-      if (!written) throw canvasError('FORBIDDEN');
+      if (!written) {
+        const row = await tx.canvasAwareness.findUnique({
+          where: { canvasId_clientId: { canvasId, clientId } },
+          select: { userId: true },
+        });
+        throw canvasError(row ? 'FORBIDDEN' : 'CANVAS_AWARENESS_LIMIT');
+      }
     });
   }
 

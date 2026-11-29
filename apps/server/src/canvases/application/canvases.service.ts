@@ -7,6 +7,7 @@ import {
   CANVAS_YJS_UPDATE_MAX_BYTES,
   type CanvasAccess,
   type CanvasAction,
+  CanvasAwarenessStateSchema,
   type CanvasLinkCardResult,
   type CanvasRole,
   type CanvasScope,
@@ -26,6 +27,12 @@ import {
 } from '@conduit/contract';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createDecoder, readVarString, readVarUint } from 'lib0/decoding';
+import {
+  createEncoder,
+  toUint8Array,
+  writeVarString,
+  writeVarUint,
+} from 'lib0/encoding';
 import { decodeUpdate } from 'yjs';
 
 import { canvasError } from '@/canvases/domain/canvas-errors';
@@ -254,33 +261,43 @@ export class CanvasesService {
 
   async setAwareness(
     viewer: CanvasViewerScope,
-    input: SetCanvasAwarenessInput
+    input: SetCanvasAwarenessInput,
+    name: string
   ) {
     const { canvas, room } = await this.load(viewer, input.canvasId, 'view');
-    const update = Buffer.from(input.update, 'base64');
+    const bytes = Buffer.from(input.update, 'base64');
     const clientId = Number(input.clientId);
-    let valid = false;
+    const encoder = createEncoder();
     try {
-      const decoder = createDecoder(update);
-      if (readVarUint(decoder) === 1 && readVarUint(decoder) === clientId) {
-        const clock = readVarUint(decoder);
-        const state: unknown = JSON.parse(readVarString(decoder));
-        valid =
-          Number.isSafeInteger(clock) &&
-          decoder.pos === update.byteLength &&
-          typeof state === 'object' &&
-          !Array.isArray(state);
+      const decoder = createDecoder(bytes);
+      if (readVarUint(decoder) !== 1 || readVarUint(decoder) !== clientId) {
+        throw canvasError('INVALID_CANVAS_AWARENESS');
       }
+      const clock = readVarUint(decoder);
+      const state = CanvasAwarenessStateSchema.parse(
+        JSON.parse(readVarString(decoder))
+      );
+      if (!Number.isSafeInteger(clock) || decoder.pos !== bytes.byteLength) {
+        throw canvasError('INVALID_CANVAS_AWARENESS');
+      }
+      writeVarUint(encoder, 1);
+      writeVarUint(encoder, clientId);
+      writeVarUint(encoder, clock);
+      writeVarString(
+        encoder,
+        JSON.stringify(
+          state && { ...state, name, color: cursorColorOf(viewer.userId) }
+        )
+      );
     } catch {
       throw canvasError('INVALID_CANVAS_AWARENESS');
     }
-    if (!valid) throw canvasError('INVALID_CANVAS_AWARENESS');
     await this.canvases.setAwareness({
-      ...input,
+      canvasId: input.canvasId,
       clientId: BigInt(clientId),
       userId: viewer.userId,
       canWrite: canCanvas('edit', viewer, this.policyCanvas(canvas, room)),
-      update,
+      update: toUint8Array(encoder),
     });
   }
 
@@ -290,7 +307,7 @@ export class CanvasesService {
   ) {
     await this.load(viewer, input.canvasId, 'view');
     await this.canvases.clearAwareness({
-      ...input,
+      canvasId: input.canvasId,
       clientId: BigInt(input.clientId),
       userId: viewer.userId,
     });
