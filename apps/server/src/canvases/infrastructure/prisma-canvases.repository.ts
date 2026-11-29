@@ -652,7 +652,7 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
   ) {
     await this.db.$transaction(async (tx) => {
       // Locking the canvas row serializes share changes, so two at once cannot both see another editor.
-      await tx.$queryRaw`SELECT id FROM "Canvas" WHERE id = ${canvasId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Canvas" WHERE id = ${canvasId} FOR NO KEY UPDATE`;
       await write(tx);
       const editors = await tx.canvasMember.count({
         where: { canvasId, role: 'EDITOR', ...stillInWorkspace(scope) },
