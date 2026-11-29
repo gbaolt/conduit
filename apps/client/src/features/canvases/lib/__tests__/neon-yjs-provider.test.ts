@@ -247,28 +247,34 @@ describe('createNeonYjsProvider', () => {
     expect(provider.getStatus()).not.toBe('connected');
   });
 
-  it('refetches a checkpoint older than the retention window before announcing sync', async () => {
-    const first = edit([], 'a');
-    const pruned = edit([first], 'b');
-    const { doc, provider, api, yjsStream, onSync } = setup({
-      checkpoint: { yjsState: toBase64(first), yjsWatermark: '1' },
-      checkpointAge: RETENTION_MS + 1,
-    });
-    api.openYjs.mockResolvedValueOnce({
-      yjsState: stateOf(first, pruned),
-      yjsWatermark: '5',
-    });
-    provider.connect();
-    await vi.advanceTimersByTimeAsync(0);
+  it.each([
+    ['older than the retention window', RETENTION_MS + 1],
+    ['read within 30 seconds of the retention window', RETENTION_MS - 29_000],
+  ])(
+    'refetches a checkpoint %s before announcing sync',
+    async (_label, checkpointAge) => {
+      const first = edit([], 'a');
+      const pruned = edit([first], 'b');
+      const { doc, provider, api, yjsStream, onSync } = setup({
+        checkpoint: { yjsState: toBase64(first), yjsWatermark: '1' },
+        checkpointAge,
+      });
+      api.openYjs.mockResolvedValueOnce({
+        yjsState: stateOf(first, pruned),
+        yjsWatermark: '5',
+      });
+      provider.connect();
+      await vi.advanceTimersByTimeAsync(0);
 
-    yjsStream().onUpdate({ type: 'rows', rows: [] });
-    expect(onSync).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(0);
+      yjsStream().onUpdate({ type: 'rows', rows: [] });
+      expect(onSync).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(0);
 
-    expect(api.openYjs).toHaveBeenCalledTimes(1);
-    expect(text(doc)).toBe('ab');
-    expect(onSync).toHaveBeenCalledTimes(1);
-  });
+      expect(api.openYjs).toHaveBeenCalledTimes(1);
+      expect(text(doc)).toBe('ab');
+      expect(onSync).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('reports why when the stream is refused', async () => {
     const { provider, stream, onDenied } = setup();
@@ -462,6 +468,21 @@ describe('createNeonYjsProvider', () => {
         color: '#123456',
         focusing: true,
         anchorPos: { item: { client: 'x' }, type: null, tname: null, assoc: 0 },
+        focusPos: null,
+      },
+    ],
+    [
+      'a position with a negative clock',
+      {
+        name: 'Peer',
+        color: '#123456',
+        focusing: true,
+        anchorPos: {
+          item: { client: 1, clock: -1 },
+          type: null,
+          tname: null,
+          assoc: 0,
+        },
         focusPos: null,
       },
     ],

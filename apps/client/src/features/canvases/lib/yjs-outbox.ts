@@ -104,6 +104,7 @@ export function createYjsOutbox({
   const sendHead = () => {
     const batch = queue[0];
     if (stopped || sending || !batch) return;
+    clearTimeout(retryTimer);
     sending = true;
     send(batch, { keepalive: false }).then(
       (result) => {

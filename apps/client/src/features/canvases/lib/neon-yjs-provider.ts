@@ -36,7 +36,7 @@ export type CanvasYjsCheckpoint = Exclude<
   { importing: true }
 >;
 
-/** A checkpoint and the `Date.now()` time its request started. */
+/** A checkpoint and the `Date.now()` time it was read, no earlier than its request started. */
 export type ReadCanvasYjsCheckpoint = {
   state: CanvasYjsCheckpoint;
   readAt: number;
@@ -76,8 +76,11 @@ type ProviderEvent = 'sync' | 'status' | 'update' | 'reload';
 const IMPORT_RETRY_MS = 1000;
 const AWARENESS_THROTTLE_MS = 100;
 const AWARENESS_HEARTBEAT_MS = 10_000;
-/** The server prunes folded rows this long after they land, so an older checkpoint may lack them. */
-const YJS_RETENTION_MS = 5 * 60_000;
+/**
+ * The server prunes folded rows five minutes after they land, so an older checkpoint may lack them. An
+ * opening's read time is when its response settled, so its request gets 30 seconds of that.
+ */
+const CHECKPOINT_STALE_MS = 5 * 60_000 - 30_000;
 
 /** Why a canvas call failed in a way no retry can fix. Every other failure is retried. */
 const REFUSALS = {
@@ -149,11 +152,17 @@ function decodeAwarenessStates(update: Uint8Array) {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
+const isCount = (value: unknown, max = Number.MAX_SAFE_INTEGER) =>
+  typeof value === 'number' &&
+  Number.isSafeInteger(value) &&
+  value >= 0 &&
+  value <= max;
+
 const isYjsId = (value: unknown) =>
   value === null ||
   (isRecord(value) &&
-    Number.isSafeInteger(value.client) &&
-    Number.isSafeInteger(value.clock));
+    isCount(value.client, 0xffff_ffff) &&
+    isCount(value.clock));
 
 const isRelativePosition = (value: unknown) =>
   value === null ||
@@ -400,7 +409,7 @@ export function createNeonYjsProvider({
           const bytes = bytesOf(row);
           if (bytes) applyRemote(bytes);
         }
-        if (synced || Date.now() - readAt >= YJS_RETENTION_MS) {
+        if (synced || Date.now() - readAt >= CHECKPOINT_STALE_MS) {
           catchUpWithCheckpoint();
         } else {
           announceSync();
