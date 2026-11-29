@@ -10,6 +10,8 @@ import {
   type MaterializedLiveQuerySubscription,
   pgTypeOids,
   QueryRefreshController,
+  type RawLiveQuerySubscription,
+  type RawLiveQueryUpdate,
   type RealtimeClient,
   type SealedLiveQuery,
 } from '@neon/realtime/client';
@@ -75,31 +77,33 @@ function toMessages(rows: readonly LiveRow[]) {
 
 const retryDelay = (attempt: number) => Math.min(30_000, 1000 * 2 ** attempt);
 
-type OpenOptions = {
-  stream: LiveStream;
-  onStatus: (status: LiveStatus) => void;
-  /** Every row the query returns now, and again after each change. */
-  onRows: (rows: readonly LiveRow[]) => void;
-  /** The open subscription, and null once it closes. */
-  onSubscription?: (subscription: LiveSubscription | null) => void;
-};
+type SealedStream = SealedLiveQuery<LiveRow> & { url: string };
 
 /**
  * The one place realtime enters the client. Seals the stream, subscribes, renews the capability
  * before it expires, and reconnects with backoff. Returns the function that stops it.
  * Without Realtime configured the status stays `offline`.
  */
-function openLiveStream({
+function openSealedStream<
+  Subscription extends RawLiveQuerySubscription<LiveRow>,
+>({
   stream,
   onStatus,
-  onRows,
+  subscribe,
+  listen,
   onSubscription,
-}: OpenOptions) {
+}: {
+  stream: LiveStream;
+  onStatus: (status: LiveStatus) => void;
+  subscribe: (realtime: RealtimeClient, sealed: SealedStream) => Subscription;
+  listen: (subscription: Subscription, retry: () => void) => () => void;
+  onSubscription?: (subscription: Subscription | null) => void;
+}) {
   let stopped = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let teardown: (() => void) | undefined;
 
-  const seal = async (): Promise<SealedLiveQuery<LiveRow> & { url: string }> =>
+  const seal = async (): Promise<SealedStream> =>
     client.realtime.seal({ stream });
 
   const connect = async (attempt: number) => {
@@ -113,7 +117,7 @@ function openLiveStream({
       );
     };
 
-    let sealed: Awaited<ReturnType<typeof seal>>;
+    let sealed: SealedStream;
     try {
       sealed = await seal();
     } catch {
@@ -122,7 +126,7 @@ function openLiveStream({
     }
     if (stopped) return;
 
-    const subscription = realtimeClient(sealed.url).subscribe<LiveRow>(sealed);
+    const subscription = subscribe(realtimeClient(sealed.url), sealed);
     const controller = new QueryRefreshController<LiveRow>({
       query: sealed,
       refreshQuery: seal,
@@ -133,14 +137,7 @@ function openLiveStream({
     controller.start();
     onSubscription?.(subscription);
 
-    const stopListening = subscription.onChange((snapshot) => {
-      if (snapshot.status === 'error') {
-        retry();
-        return;
-      }
-      onStatus(snapshot.status === 'live' ? 'live' : 'connecting');
-      if (snapshot.data) onRows(snapshot.data);
-    });
+    const stopListening = listen(subscription, retry);
 
     teardown = () => {
       stopListening();
@@ -157,6 +154,73 @@ function openLiveStream({
     clearTimeout(retryTimer);
     teardown?.();
   };
+}
+
+function openLiveStream({
+  stream,
+  onStatus,
+  onRows,
+  onSubscription,
+}: {
+  stream: LiveStream;
+  onStatus: (status: LiveStatus) => void;
+  /** Every row the query returns now, and again after each change. */
+  onRows: (rows: readonly LiveRow[]) => void;
+  /** The open subscription, and null once it closes. */
+  onSubscription?: (subscription: LiveSubscription | null) => void;
+}) {
+  return openSealedStream({
+    stream,
+    onStatus,
+    onSubscription,
+    subscribe: (realtime, sealed) => realtime.subscribe<LiveRow>(sealed),
+    listen: (subscription, retry) =>
+      subscription.onChange((snapshot) => {
+        if (snapshot.status === 'error') {
+          retry();
+          return;
+        }
+        onStatus(snapshot.status === 'live' ? 'live' : 'connecting');
+        if (snapshot.data) onRows(snapshot.data);
+      }),
+  });
+}
+
+export type RawLiveUpdate = RawLiveQueryUpdate<LiveRow>;
+
+/**
+ * A stream whose caller owns the rows: a complete `rows` result on every (re)subscription, then
+ * incremental `changes`. Seal, renewal and retry match `useLiveRows`. Returns the function that stops it.
+ */
+export function openRawLiveStream({
+  stream,
+  onStatus,
+  onUpdate,
+}: {
+  stream: LiveStream;
+  onStatus: (status: LiveStatus) => void;
+  onUpdate: (update: RawLiveUpdate) => void;
+}) {
+  return openSealedStream({
+    stream,
+    onStatus,
+    subscribe: (realtime, sealed) =>
+      realtime.subscribe<LiveRow>(sealed, { materialize: false }),
+    listen: (subscription, retry) => {
+      const stopState = subscription.onStateChange((state) => {
+        if (state.status === 'error') {
+          retry();
+          return;
+        }
+        onStatus(state.status === 'live' ? 'live' : 'connecting');
+      });
+      const stopUpdates = subscription.onUpdate(onUpdate);
+      return () => {
+        stopState();
+        stopUpdates();
+      };
+    },
+  });
 }
 
 /**
