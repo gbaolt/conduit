@@ -75,6 +75,7 @@ def parse_args():
     parser.add_argument("--app-url", help="the client, for example http://localhost:3000 (CONDUIT_APP_URL)")
     parser.add_argument("--api-url", help="the API, for example http://localhost:3333 (CONDUIT_API_URL)")
     parser.add_argument("--canvas-id", help="a canvas both users can edit (CONDUIT_CANVAS_ID)")
+    parser.add_argument("--workspace-id", help="the canvas's workspace (CONDUIT_WORKSPACE_ID)")
     parser.add_argument("--a-email", help="user A's email (KEYSTROKE_A_EMAIL)")
     parser.add_argument("--b-email", help="user B's email (KEYSTROKE_B_EMAIL)")
     parser.add_argument("--headed", action="store_true", help="show both browsers")
@@ -83,6 +84,7 @@ def parse_args():
         "app": option(args.app_url, "CONDUIT_APP_URL", "the app URL").rstrip("/"),
         "api": option(args.api_url, "CONDUIT_API_URL", "the API URL").rstrip("/"),
         "canvas": option(args.canvas_id, "CONDUIT_CANVAS_ID", "the canvas id"),
+        "workspace": option(args.workspace_id, "CONDUIT_WORKSPACE_ID", "the workspace id"),
         "a": (option(args.a_email, "KEYSTROKE_A_EMAIL", "user A's email"),
               secret("KEYSTROKE_A_PASSWORD", "user A's password")),
         "b": (option(args.b_email, "KEYSTROKE_B_EMAIL", "user B's email"),
@@ -102,6 +104,14 @@ async def open_canvas(playwright, config, account):
     )
     if not response.ok:
         sys.exit(f"sign-in failed for {email}: HTTP {response.status}")
+    # A session made through the API has no active workspace, and the canvas API refuses without one.
+    response = await context.request.post(
+        f"{config['api']}/auth/organization/set-active",
+        data={"organizationId": config["workspace"]},
+        headers={"Origin": config["app"]},
+    )
+    if not response.ok:
+        sys.exit(f"could not open the workspace for {email}: HTTP {response.status}")
     page = await context.new_page()
     await page.goto(f"{config['app']}/canvases/{config['canvas']}")
     await page.locator(EDITOR).wait_for(state="visible", timeout=60_000)
