@@ -21,6 +21,7 @@ import { CanvasesController } from './presentation/canvases.controller';
 
 @Module({
   imports: [AiModule, MessagesModule, RoomsModule, WorkspacesModule],
+  exports: [CanvasesService],
   controllers: [CanvasesController],
   providers: [
     CanvasesService,

@@ -81,6 +81,48 @@ export type CanvasDocument = z.infer<typeof CanvasDocumentSchema>;
 
 export const CanvasIdInputSchema = z.object({ canvasId: z.string() });
 
+const CanvasYjsClientIdInputSchema = CanvasIdInputSchema.extend({
+  clientId: z
+    .string()
+    .regex(/^(0|[1-9]\d{0,9})$/)
+    .refine(
+      (value) => Number(value) <= 0xffff_ffff,
+      'Expected an unsigned 32-bit client ID.'
+    ),
+});
+
+export const CanvasYjsWatermarkSchema = z
+  .string()
+  .regex(/^(0|[1-9]\d{0,18})$/)
+  .refine(
+    (value) => value.length < 19 || value <= '9223372036854775807',
+    'Expected a non-negative PostgreSQL bigint.'
+  );
+
+export const CanvasYjsCheckpointSchema = z.object({
+  yjsState: z.base64().nullable(),
+  yjsWatermark: CanvasYjsWatermarkSchema,
+});
+
+export const AppendCanvasYjsInputSchema = CanvasYjsClientIdInputSchema.extend({
+  batchId: z.string().min(1).max(128),
+  update: z.base64().min(1).max(CANVAS_SNAPSHOT_MAX),
+});
+export type AppendCanvasYjsInput = z.infer<typeof AppendCanvasYjsInputSchema>;
+
+export const SetCanvasAwarenessInputSchema =
+  CanvasYjsClientIdInputSchema.extend({
+    update: z.base64().min(1).max(16_384),
+  });
+export type SetCanvasAwarenessInput = z.infer<
+  typeof SetCanvasAwarenessInputSchema
+>;
+
+export const ClearCanvasAwarenessInputSchema = CanvasYjsClientIdInputSchema;
+export type ClearCanvasAwarenessInput = z.infer<
+  typeof ClearCanvasAwarenessInputSchema
+>;
+
 export const CanvasLinkCardSchema = CanvasSchema.pick({
   id: true,
   title: true,

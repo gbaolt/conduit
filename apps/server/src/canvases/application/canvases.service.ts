@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  type AppendCanvasYjsInput,
   canCanvas,
   CANVAS_UNTITLED,
   type CanvasAccess,
@@ -9,16 +10,19 @@ import {
   type CanvasRole,
   type CanvasScope,
   checkCanvas,
+  type ClearCanvasAwarenessInput,
   type CreateCanvasInput,
   type EmbeddedMessage,
   type PolicyCanvas,
   type PolicyChannel,
   type SaveCanvasSnapshotInput,
+  type SetCanvasAwarenessInput,
   type ShareCanvasInput,
   type UpdateCanvasInput,
   type WorkspaceRole,
 } from '@conduit/contract';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { decodeUpdate } from 'yjs';
 
 import { canvasError } from '@/canvases/domain/canvas-errors';
 import { canvasExcerpt } from '@/canvases/domain/canvas-excerpt';
@@ -161,6 +165,68 @@ export class CanvasesService {
       viewer,
       await this.canvases.findDocument(viewer, canvasId)
     );
+  }
+
+  async openYjs(viewer: CanvasViewerScope, canvasId: string) {
+    const { canvas } = this.authorizedCanvas(
+      viewer,
+      await this.canvases.findYjsCheckpoint(viewer, canvasId),
+      'view'
+    );
+    return {
+      yjsState:
+        canvas.yjsState && Buffer.from(canvas.yjsState).toString('base64'),
+      yjsWatermark: canvas.yjsWatermark.toString(),
+    };
+  }
+
+  async appendYjs(viewer: CanvasViewerScope, input: AppendCanvasYjsInput) {
+    await this.load(viewer, input.canvasId, 'edit');
+    const update = Buffer.from(input.update, 'base64');
+    try {
+      decodeUpdate(update);
+    } catch {
+      throw canvasError('INVALID_YJS_UPDATE');
+    }
+    await this.canvases.appendYjs({
+      ...input,
+      clientId: BigInt(input.clientId),
+      update,
+    });
+    const compaction = this.canvases
+      .compactCanvasYjs(input.canvasId)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Could not compact Yjs updates for ${input.canvasId}: ${error}`
+        );
+      });
+    return { compaction };
+  }
+
+  async setAwareness(
+    viewer: CanvasViewerScope,
+    input: SetCanvasAwarenessInput
+  ) {
+    const { canvas, room } = await this.load(viewer, input.canvasId, 'view');
+    await this.canvases.setAwareness({
+      ...input,
+      clientId: BigInt(input.clientId),
+      userId: viewer.userId,
+      canWrite: canCanvas('edit', viewer, this.policyCanvas(canvas, room)),
+      update: Buffer.from(input.update, 'base64'),
+    });
+  }
+
+  async clearAwareness(
+    viewer: CanvasViewerScope,
+    input: ClearCanvasAwarenessInput
+  ) {
+    await this.load(viewer, input.canvasId, 'view');
+    await this.canvases.clearAwareness({
+      ...input,
+      clientId: BigInt(input.clientId),
+      userId: viewer.userId,
+    });
   }
 
   async list(viewer: CanvasViewerScope, scope: CanvasScope) {

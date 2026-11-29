@@ -13,15 +13,19 @@ import {
   type RoomKind,
 } from '@generated/prisma/client';
 import { Inject, Injectable } from '@nestjs/common';
+import { mergeUpdates } from 'yjs';
 
 import { canvasError } from '@/canvases/domain/canvas-errors';
 import type {
+  CanvasAwarenessKey,
+  CanvasAwarenessState,
   CanvasesRepository,
   CanvasMeta,
   CanvasPatch,
   CanvasScopeOf,
   CanvasSeed,
   CanvasSnapshot,
+  CanvasYjsBatch,
   StoredCanvas,
   StoredCanvasDocument,
 } from '@/canvases/domain/canvases.repository';
@@ -35,6 +39,10 @@ const toRole = (role: CanvasRoleRow): CanvasRole =>
   role === 'EDITOR' ? 'editor' : 'viewer';
 const fromRole = (role: CanvasRole): CanvasRoleRow =>
   role === 'editor' ? 'EDITOR' : 'VIEWER';
+
+const YJS_COMPACTION_THRESHOLD = 500;
+const YJS_RETENTION_MS = 5 * 60_000;
+const AWARENESS_RETENTION_MS = 60_000;
 
 function canvasSelect(scope: CanvasScopeOf) {
   return {
@@ -201,6 +209,114 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
       select: documentSelect(scope),
     });
     return row && toDocument(row);
+  }
+
+  async findYjsCheckpoint(scope: CanvasScopeOf, canvasId: string) {
+    const row = await this.db.canvas.findFirst({
+      where: {
+        id: canvasId,
+        organizationId: scope.organizationId,
+        deletedAt: null,
+      },
+      select: { ...metaSelect(scope), yjsState: true, yjsWatermark: true },
+    });
+    return (
+      row && {
+        ...toMeta(row),
+        yjsState: row.yjsState,
+        yjsWatermark: row.yjsWatermark,
+      }
+    );
+  }
+
+  async appendYjs({ canvasId, clientId, batchId, update }: CanvasYjsBatch) {
+    await this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${canvasId}))`;
+      await tx.$executeRaw`
+        INSERT INTO "CanvasYjsUpdate" ("canvasId", "clientId", "batchId", "update")
+        VALUES (${canvasId}, ${clientId}, ${batchId}, ${update})
+        ON CONFLICT ("canvasId", "batchId") DO NOTHING
+      `;
+    });
+  }
+
+  async compactCanvasYjs(canvasId: string) {
+    const olderThan = new Date(Date.now() - YJS_RETENTION_MS);
+    const eligible = Prisma.sql`SELECT "id" FROM "CanvasYjsUpdate"
+      WHERE "canvasId" = ${canvasId} AND "createdAt" < ${olderThan}`;
+    const overflow = Prisma.sql`SELECT 1 FROM "CanvasYjsUpdate"
+      WHERE "canvasId" = ${canvasId} LIMIT 1 OFFSET ${YJS_COMPACTION_THRESHOLD}`;
+    const [candidate] = await this.db.$queryRaw<{ ready: boolean }[]>`
+      SELECT EXISTS (${overflow}) AND EXISTS (${eligible}) AS ready
+    `;
+    if (!candidate?.ready) return;
+
+    await this.db.$transaction(
+      async (tx) => {
+        const [lock] = await tx.$queryRaw<{ acquired: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtext(${canvasId})) AS acquired
+      `;
+        if (!lock?.acquired) return;
+
+        const [cutoff] = await tx.$queryRaw<{ id: bigint }[]>`
+        ${eligible} AND EXISTS (${overflow}) ORDER BY "id" DESC LIMIT 1
+      `;
+        if (!cutoff) return;
+
+        const checkpoint = await tx.canvas.findUniqueOrThrow({
+          where: { id: canvasId },
+          select: { yjsState: true, yjsWatermark: true },
+        });
+        // The exclusive lock rules out an uncommitted append below the cutoff.
+        const where = {
+          canvasId,
+          id: { gt: checkpoint.yjsWatermark, lte: cutoff.id },
+        };
+        const rows = await tx.canvasYjsUpdate.findMany({
+          where,
+          select: { update: true },
+        });
+        const updates = rows.map((row) => row.update);
+        if (checkpoint.yjsState) updates.unshift(checkpoint.yjsState);
+        const state = mergeUpdates(updates);
+
+        await tx.$executeRaw`
+        UPDATE "Canvas" SET "yjsState" = ${state}, "yjsWatermark" = ${cutoff.id}
+        WHERE "id" = ${canvasId}
+      `;
+        await tx.canvasYjsUpdate.deleteMany({ where });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }
+    );
+  }
+
+  async setAwareness({
+    canvasId,
+    clientId,
+    userId,
+    canWrite,
+    update,
+  }: CanvasAwarenessState) {
+    const now = new Date();
+    const stale = new Date(now.getTime() - AWARENESS_RETENTION_MS);
+    await this.db.$transaction(async (tx) => {
+      await tx.canvasAwareness.deleteMany({
+        where: { canvasId, seenAt: { lt: stale } },
+      });
+      const written = await tx.$executeRaw`
+        INSERT INTO "CanvasAwareness" ("canvasId", "clientId", "userId", "canWrite", "update", "seenAt")
+        VALUES (${canvasId}, ${clientId}, ${userId}, ${canWrite}, ${update}, ${now})
+        ON CONFLICT ("canvasId", "clientId") DO UPDATE
+        SET "userId" = EXCLUDED."userId", "canWrite" = EXCLUDED."canWrite",
+            "update" = EXCLUDED."update", "seenAt" = EXCLUDED."seenAt"
+        WHERE "CanvasAwareness"."userId" = EXCLUDED."userId" OR "CanvasAwareness"."seenAt" < ${stale}
+      `;
+      if (!written) throw canvasError('FORBIDDEN');
+    });
+  }
+
+  async clearAwareness(key: CanvasAwarenessKey) {
+    await this.db.canvasAwareness.deleteMany({ where: key });
   }
 
   async findForLink(scope: CanvasScopeOf, canvasId: string) {

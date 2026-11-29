@@ -42,6 +42,16 @@ export type StreamViewer = { userId: string; organizationId: string };
  */
 export function queryFor(stream: LiveStream, viewer: StreamViewer): LiveQuery {
   switch (stream.kind) {
+    case 'canvasYjs':
+      return {
+        sql: 'SELECT id::text AS id, "clientId"::text AS "clientId", update FROM "CanvasYjsUpdate" WHERE "canvasId" = $1 AND id > $2::bigint',
+        parameters: [stream.canvasId, stream.after],
+      };
+    case 'canvasAwareness':
+      return {
+        sql: 'SELECT "canvasId", "clientId"::text AS "clientId", "userId", "canWrite", update, "seenAt" FROM "CanvasAwareness" WHERE "canvasId" = $1',
+        parameters: [stream.canvasId],
+      };
     case 'conversation':
       return {
         sql: `SELECT ${MESSAGE_COLUMNS} FROM "Message" WHERE "channelId" = $1 AND ("parentId" IS NULL OR "alsoSentToChannel") AND "updatedAt" >= $2`,

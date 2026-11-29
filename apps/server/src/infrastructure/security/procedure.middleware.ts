@@ -81,6 +81,8 @@ function security(maxPerMinute: number, subject: Subject = 'user') {
 export const arcjet = {
   read: security(300),
   write: security(40),
+  // A 50 ms outbox sends 1,200 appends/minute. Double it for awareness and retries.
+  collaboration: security(2_400),
   heavyWrite: security(5),
   /** Chain after `workspaceMember`. For work that spends a shared provider quota, so it limits the workspace, not the member. */
   heavyWriteByWorkspace: security(10, 'workspace'),

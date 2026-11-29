@@ -1,5 +1,6 @@
 import type { CanvasRole, Room } from '@conduit/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { applyUpdate, Doc } from 'yjs';
 
 import type { CanvasCommentsRepository } from '@/canvases/domain/canvas-comments.repository';
 import { canvasError } from '@/canvases/domain/canvas-errors';
@@ -17,6 +18,7 @@ import { PrismaCanvasesRepository } from '@/canvases/infrastructure/prisma-canva
 import { FakeCanvasVersionsRepository } from '@/canvases/testing/fake-canvas-versions.repository';
 import { FakeLiveblocksGateway } from '@/canvases/testing/fake-liveblocks.gateway';
 import { prisma } from '@/infrastructure/database/prisma.service';
+import { queryFor } from '@/realtime/application/live-streams';
 import type { RoomsRepository } from '@/rooms/domain/rooms.repository';
 import { PrismaRoomsRepository } from '@/rooms/infrastructure/prisma-rooms.repository';
 import type { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
@@ -39,6 +41,17 @@ const viewerOf = (
 const alice = viewerOf('alice');
 const bob = viewerOf('bob');
 const carol = viewerOf('carol');
+
+function textUpdates(count: number) {
+  const doc = new Doc();
+  const text = doc.getText();
+  const updates: Uint8Array<ArrayBuffer>[] = [];
+  doc.on('update', (update) => updates.push(Uint8Array.from(update)));
+  for (let index = 0; index < count; index++) text.insert(text.length, 'x');
+  const result = { clientId: doc.clientID, updates, text: text.toString() };
+  doc.destroy();
+  return result;
+}
 
 function roomFor(overrides: Partial<Room> = {}): Room {
   return {
@@ -216,6 +229,20 @@ function setup(
         return row && documentOf(row, scope.userId);
       }
     ),
+    findYjsCheckpoint: async (scope, id) => {
+      const row = read(scope, id);
+      return (
+        row && {
+          ...metaOf(row, scope.userId),
+          yjsState: null,
+          yjsWatermark: 0n,
+        }
+      );
+    },
+    appendYjs: vi.fn<CanvasesRepository['appendYjs']>(async () => {}),
+    compactCanvasYjs: async () => {},
+    setAwareness: async () => {},
+    clearAwareness: async () => {},
     findForLink: async (scope, id) => {
       const row = read(scope, id, true);
       return (
@@ -337,6 +364,20 @@ function setup(
 }
 
 describe('CanvasesService', () => {
+  it('rejects malformed Yjs updates before they can block compaction', async () => {
+    const { service, repository } = setup();
+    const canvas = await service.create(alice, {});
+    await expect(
+      service.appendYjs(alice, {
+        canvasId: canvas.id,
+        clientId: '1',
+        batchId: 'malformed',
+        update: '/w==',
+      })
+    ).rejects.toMatchObject({ code: 'INVALID_YJS_UPDATE' });
+    expect(repository.appendYjs).not.toHaveBeenCalled();
+  });
+
   it.each(['update', 'saveSnapshot'] as const)(
     'rejects %s when the canvas is deleted after load',
     async (method) => {
@@ -1439,8 +1480,9 @@ describe('CanvasesService live collaboration', () => {
 const connectionString = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
+  const repository = new PrismaCanvasesRepository(prisma);
   const service = new CanvasesService(
-    new PrismaCanvasesRepository(prisma),
+    repository,
     new PrismaRoomsRepository(prisma),
     new PrismaWorkspaceMembersRepository(prisma),
     new FakeLiveblocksGateway(),
@@ -1499,6 +1541,209 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
       where: { id: { in: Object.values(users) } },
     });
     await prisma.$disconnect();
+  });
+
+  it('rejects viewer appends and stores an editor batch once across retries', async () => {
+    const canvas = await service.create(owner, {});
+    await service.share(owner, {
+      canvasId: canvas.id,
+      userIds: [member.userId],
+      role: 'viewer',
+    });
+    const { clientId, updates } = textUpdates(1);
+    const [update] = updates;
+    if (!update) throw new Error('Missing test update.');
+    const input = {
+      canvasId: canvas.id,
+      clientId: clientId.toString(),
+      batchId: 'batch',
+      update: Buffer.from(update).toString('base64'),
+    };
+    await expect(service.appendYjs(member, input)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    const where = { canvasId: canvas.id };
+    expect(await prisma.canvasYjsUpdate.count({ where })).toBe(0);
+
+    const appends = await Promise.all([
+      service.appendYjs(owner, input),
+      service.appendYjs(owner, input),
+    ]);
+    await Promise.all(appends.map(({ compaction }) => compaction));
+    expect(await prisma.canvasYjsUpdate.findMany({ where })).toMatchObject([
+      { batchId: 'batch', clientId: BigInt(clientId) },
+    ]);
+    await expect(service.openYjs(member, canvas.id)).resolves.toEqual({
+      yjsState: null,
+      yjsWatermark: '0',
+    });
+  });
+
+  it('rebuilds the edited document from the checkpoint and recent update tail', async () => {
+    const canvas = await service.create(owner, {});
+    const { clientId, updates, text } = textUpdates(502);
+    const tail = updates.pop();
+    if (!tail) throw new Error('Missing final test update.');
+    const old = new Date(Date.now() - 6 * 60_000);
+    await prisma.canvasYjsUpdate.createMany({
+      data: updates.map((update, index) => ({
+        canvasId: canvas.id,
+        clientId: BigInt(clientId),
+        batchId: `batch-${index}`,
+        update,
+        createdAt: old,
+      })),
+    });
+    const oldTail = await prisma.canvasYjsUpdate.findFirstOrThrow({
+      where: { canvasId: canvas.id },
+      orderBy: { id: 'desc' },
+    });
+    const { compaction } = await service.appendYjs(owner, {
+      canvasId: canvas.id,
+      clientId: clientId.toString(),
+      batchId: 'tail',
+      update: Buffer.from(tail).toString('base64'),
+    });
+    await compaction;
+
+    const opened = await service.openYjs(owner, canvas.id);
+    expect(opened.yjsWatermark).toBe(oldTail.id.toString());
+    if (!opened.yjsState) throw new Error('Missing compacted Yjs state.');
+    const remaining = await prisma.canvasYjsUpdate.findMany({
+      where: { canvasId: canvas.id },
+    });
+    expect(remaining.map(({ batchId }) => batchId)).toEqual(['tail']);
+
+    const rebuilt = new Doc();
+    applyUpdate(rebuilt, Buffer.from(opened.yjsState, 'base64'));
+    for (const row of remaining) applyUpdate(rebuilt, row.update);
+    expect(rebuilt.getText().toString()).toBe(text);
+    rebuilt.destroy();
+  });
+
+  it('keeps the watermark fixed when a higher update id commits before a lower one', async () => {
+    const canvas = await service.create(owner, {});
+    const { clientId, updates } = textUpdates(2);
+    const older = new Date(Date.now() - 6 * 60_000);
+    const [fill, next] = updates;
+    if (!fill || !next) throw new Error('Missing test updates.');
+    await prisma.canvasYjsUpdate.createMany({
+      data: Array.from({ length: 501 }, (_, index) => ({
+        canvasId: canvas.id,
+        clientId: BigInt(clientId),
+        batchId: `earlier-${index}`,
+        update: fill,
+        createdAt: older,
+      })),
+    });
+    const { yjsWatermark } = await service.openYjs(owner, canvas.id);
+    const query = queryFor(
+      { kind: 'canvasYjs', canvasId: canvas.id, after: yjsWatermark },
+      owner
+    );
+    const readStream = () =>
+      prisma.$queryRawUnsafe<{ id: string }[]>(query.sql, ...query.parameters);
+    let announceLower: (id: string) => void = () => {};
+    const lowerId = new Promise<string>((resolve) => {
+      announceLower = resolve;
+    });
+    let releaseAppend = () => {};
+    const allowCommit = new Promise<void>((resolve) => {
+      releaseAppend = resolve;
+    });
+    const openAppend = prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${canvas.id}))`;
+        const row = await tx.canvasYjsUpdate.create({
+          data: {
+            canvasId: canvas.id,
+            clientId: BigInt(clientId),
+            batchId: 'lower',
+            update: fill,
+            createdAt: older,
+          },
+        });
+        announceLower(row.id.toString());
+        await allowCommit;
+      },
+      { timeout: 15_000 }
+    );
+
+    let higherId: string;
+    try {
+      const low = await Promise.race([
+        lowerId,
+        openAppend.then(() => {
+          throw new Error('The lower append committed before its release.');
+        }),
+      ]);
+      const high = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${canvas.id}))`;
+        return tx.canvasYjsUpdate.create({
+          data: {
+            canvasId: canvas.id,
+            clientId: BigInt(clientId),
+            batchId: 'higher',
+            update: next,
+            createdAt: older,
+          },
+        });
+      });
+      higherId = high.id.toString();
+      expect(high.id).toBeGreaterThan(BigInt(low));
+      await repository.compactCanvasYjs(canvas.id);
+      expect((await service.openYjs(owner, canvas.id)).yjsWatermark).toBe(
+        yjsWatermark
+      );
+      const ids = (await readStream()).map(({ id }) => id);
+      expect(ids).toContain(higherId);
+      expect(ids).not.toContain(low);
+    } finally {
+      releaseAppend();
+      await openAppend;
+    }
+
+    expect((await readStream()).map(({ id }) => id)).toEqual(
+      expect.arrayContaining([await lowerId, higherId])
+    );
+    await repository.compactCanvasYjs(canvas.id);
+    expect((await service.openYjs(owner, canvas.id)).yjsWatermark).toBe(
+      higherId
+    );
+  }, 25_000);
+
+  it('sets awareness ownership and edit access, expires stale rows, and clears only the owner', async () => {
+    const canvas = await service.create(owner, {});
+    await service.share(owner, {
+      canvasId: canvas.id,
+      userIds: [member.userId],
+      role: 'viewer',
+    });
+    const input = {
+      canvasId: canvas.id,
+      clientId: '4294967295',
+      update: 'AA==',
+    };
+    await service.setAwareness(owner, { ...input, clientId: '1' });
+    await prisma.canvasAwareness.updateMany({
+      where: { canvasId: canvas.id },
+      data: { seenAt: new Date(Date.now() - 61_000) },
+    });
+    const forged = { ...input, userId: owner.userId, canWrite: true };
+    await service.setAwareness(member, forged);
+    await service.clearAwareness(owner, input);
+    expect(
+      await prisma.canvasAwareness.findMany({ where: { canvasId: canvas.id } })
+    ).toMatchObject([
+      { clientId: 4294967295n, userId: member.userId, canWrite: false },
+    ]);
+    await expect(service.setAwareness(owner, input)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    await service.clearAwareness(member, input);
+    expect(
+      await prisma.canvasAwareness.count({ where: { canvasId: canvas.id } })
+    ).toBe(0);
   });
 
   it('gives two people creating channel canvases at once a canvas each', async () => {
