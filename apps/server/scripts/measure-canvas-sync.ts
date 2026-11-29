@@ -281,3 +281,4 @@ async function measure({
 }
 
 await main();
+process.exit();
