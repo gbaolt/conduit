@@ -105,6 +105,7 @@ export function createYjsOutbox({
     const batch = queue[0];
     if (stopped || sending || !batch) return;
     clearTimeout(retryTimer);
+    retryTimer = undefined;
     sending = true;
     send(batch, { keepalive: false }).then(
       (result) => {
@@ -179,16 +180,24 @@ export function createYjsOutbox({
     sendHead();
   };
 
+  /** A retry waiting out its backoff goes as soon as the browser is back online. */
+  const retryOnOnline = () => {
+    if (retryTimer === undefined || sending) return;
+    sendHead();
+  };
+
   function stop() {
     stopped = true;
     clearTimeout(flushTimer);
     clearTimeout(retryTimer);
     doc.off('update', onUpdate);
     window.removeEventListener('pagehide', flushOnPageHide);
+    window.removeEventListener('online', retryOnOnline);
   }
 
   doc.on('update', onUpdate);
   window.addEventListener('pagehide', flushOnPageHide);
+  window.addEventListener('online', retryOnOnline);
 
   return {
     /** Marks only the updates `write` makes while it runs, so a seed that writes nothing arms nothing. */

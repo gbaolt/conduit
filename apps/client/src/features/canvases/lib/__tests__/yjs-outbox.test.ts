@@ -49,4 +49,33 @@ describe('createYjsOutbox', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(send).toHaveBeenCalledTimes(3);
   });
+
+  it('sends a waiting retry as soon as the browser is back online', async () => {
+    const doc = new Doc();
+    const send = vi
+      .fn<() => Promise<YjsBatchResult>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue('sent');
+    createYjsOutbox({
+      doc,
+      remoteOrigin: 'remote',
+      send,
+      onStatus: () => undefined,
+      onSeedRejected: () => undefined,
+      onRefused: () => undefined,
+    });
+
+    doc.getText('t').insert(0, 'typed');
+    await vi.advanceTimersByTimeAsync(50 + 250 + 500);
+    expect(send).toHaveBeenCalledTimes(3);
+
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(4);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(send).toHaveBeenCalledTimes(4);
+  });
 });
