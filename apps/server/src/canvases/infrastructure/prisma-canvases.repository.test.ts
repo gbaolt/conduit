@@ -47,6 +47,8 @@ it('uses the same document projection and room policy for reads and writes', asy
   const markdown = '# Spec';
   const row = {
     ...stored,
+    yjsImportedAt: new Date(2),
+    yjsImportStartedAt: new Date(1),
     snapshotJson,
     markdown,
     room,
@@ -91,7 +93,18 @@ it('uses the same document projection and room policy for reads and writes', asy
   });
   expect(meta).not.toHaveProperty('snapshotJson');
   expect(meta).not.toHaveProperty('markdown');
-  expect(document).toEqual({ ...meta, snapshotJson, markdown });
+  if (!meta) throw new Error('Missing canvas metadata.');
+  const {
+    yjsImportedAt: importedAt,
+    yjsImportStartedAt: startedAt,
+    ...canvas
+  } = meta;
+  expect(importedAt).toEqual(row.yjsImportedAt);
+  expect(startedAt).toEqual(row.yjsImportStartedAt);
+  const { yjsImportedAt, yjsImportStartedAt, ...metadata } = metaQuery.select;
+  expect(yjsImportedAt).toBe(true);
+  expect(yjsImportStartedAt).toBe(true);
+  expect(document).toEqual({ ...canvas, snapshotJson, markdown });
   expect(metaQuery.where).toEqual({
     id: 'canvas',
     organizationId: 'org',
@@ -105,7 +118,7 @@ it('uses the same document projection and room policy for reads and writes', asy
   });
   expect(documentQuery).toEqual({
     ...metaQuery,
-    select: { ...metaQuery.select, snapshotJson: true, markdown: true },
+    select: { ...metadata, snapshotJson: true, markdown: true },
   });
   await expect(
     repository.createInChannel(scope, stored.roomId, stored.title)

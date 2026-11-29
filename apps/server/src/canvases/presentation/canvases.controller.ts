@@ -198,7 +198,11 @@ export class CanvasesController {
       .use(arcjet.collaboration)
       .use(workspaceMember)
       .handler(({ context, input }) =>
-        this.canvasesService.setAwareness(viewerOf(context), input)
+        this.canvasesService.setAwareness(
+          viewerOf(context),
+          input,
+          context.user.name
+        )
       );
   }
 

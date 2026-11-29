@@ -104,10 +104,17 @@ export const CanvasYjsCheckpointSchema = z.object({
   yjsWatermark: CanvasYjsWatermarkSchema,
 });
 
+export const OpenCanvasYjsResultSchema = z.union([
+  CanvasYjsCheckpointSchema,
+  z.object({ importing: z.literal(true) }),
+]);
+export type OpenCanvasYjsResult = z.infer<typeof OpenCanvasYjsResultSchema>;
+
 export const CANVAS_YJS_UPDATE_MAX_BYTES = 256 * 1024;
 
 export const AppendCanvasYjsInputSchema = CanvasYjsClientIdInputSchema.extend({
   batchId: z.string().min(1).max(128),
+  seed: z.literal(true).optional(),
   update: z
     .base64()
     .min(1)
@@ -120,6 +127,53 @@ export const AppendCanvasYjsInputSchema = CanvasYjsClientIdInputSchema.extend({
     }, 'This Yjs update is too large.'),
 });
 export type AppendCanvasYjsInput = z.infer<typeof AppendCanvasYjsInputSchema>;
+
+const CURSOR_COLORS = [
+  '#2563eb',
+  '#c2410c',
+  '#7c3aed',
+  '#15803d',
+  '#be185d',
+  '#0369a1',
+  '#a16207',
+  '#dc2626',
+  '#0f766e',
+  '#9333ea',
+];
+
+export function cursorColorOf(userId: string): string {
+  // FNV-1a spreads similar IDs across the palette.
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < userId.length; i++) {
+    hash = Math.imul(hash ^ userId.charCodeAt(i), 0x01000193);
+  }
+  return CURSOR_COLORS[(hash >>> 0) % CURSOR_COLORS.length]!;
+}
+
+const YjsItemIdSchema = z.strictObject({
+  client: z.int().min(0).max(0xffff_ffff),
+  clock: z.int().nonnegative(),
+});
+
+const YjsRelativePositionSchema = z
+  .strictObject({
+    type: YjsItemIdSchema.nullable().default(null),
+    tname: z.string().nullable().default(null),
+    item: YjsItemIdSchema.nullable().default(null),
+    assoc: z.int().default(0),
+  })
+  .refine(({ type, tname }) => (type === null) !== (tname === null));
+
+export const CanvasAwarenessStateSchema = z
+  .strictObject({
+    name: z.string(),
+    color: z.string(),
+    focusing: z.boolean(),
+    awarenessData: z.record(z.string(), z.json()),
+    anchorPos: YjsRelativePositionSchema.nullable(),
+    focusPos: YjsRelativePositionSchema.nullable(),
+  })
+  .nullable();
 
 export const SetCanvasAwarenessInputSchema =
   CanvasYjsClientIdInputSchema.extend({
@@ -226,7 +280,7 @@ export const UpdateCanvasMemberRoleInputSchema = CanvasMemberInputSchema.extend(
   { role: CanvasRoleSchema }
 );
 
-/** A Liveblocks token for the canvas's room alone, or `enabled: false` when the server has no Liveblocks key. */
+/** A token for the legacy room. Disabled after import or when Liveblocks is unconfigured. */
 export const CanvasLiveblocksAuthSchema = z.discriminatedUnion('enabled', [
   z.object({
     enabled: z.literal(true),
@@ -239,7 +293,7 @@ export const CanvasLiveblocksAuthSchema = z.discriminatedUnion('enabled', [
 ]);
 export type CanvasLiveblocksAuth = z.infer<typeof CanvasLiveblocksAuthSchema>;
 
-/** `claimed` is true for the one caller who seeds the empty live document, with what to seed it from. */
+/** Editors can read the seed until a seed append persists it. */
 export const CanvasBootstrapSchema = z.object({
   claimed: z.boolean(),
   /** The saved editor state, serialized. Wins over `initialMarkdown`. */

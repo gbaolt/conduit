@@ -21,22 +21,27 @@ export const canvasQuery = (canvasId: string) =>
 export const canvasMembersQuery = (canvasId: string) =>
   orpc.canvases.listMembers.queryOptions({ input: { canvasId } });
 
-/** Read once per canvas opening to choose live or single-user editing. */
-export const canvasLiveblocksAuthQuery = (
-  canvasId: string,
-  openingId?: string
-) => {
-  const baseKey = orpc.canvases.liveblocksAuth.key({ input: { canvasId } });
+const IMPORT_RETRY_MS = 1000;
+
+/**
+ * Read once per canvas opening, alongside the canvas, so the live document starts from it without
+ * another request. Asks again every second while the server imports the canvas's Liveblocks room.
+ */
+export const canvasYjsOpeningQuery = (canvasId: string, openingId?: string) => {
+  const baseKey = orpc.canvases.openYjs.key({ input: { canvasId } });
   return queryOptions({
     queryKey: openingId ? ([...baseKey, openingId] as const) : baseKey,
-    queryFn: ({ signal }) =>
-      client.canvases.liveblocksAuth({ canvasId }, { signal }),
+    queryFn: ({ signal }) => client.canvases.openYjs({ canvasId }, { signal }),
     retry: false,
     staleTime: 0,
     gcTime: 0,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    refetchInterval: (query) =>
+      query.state.data && 'importing' in query.state.data
+        ? IMPORT_RETRY_MS
+        : false,
   });
 };
 

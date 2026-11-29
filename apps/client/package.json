@@ -80,6 +80,7 @@
     "sonner": "catalog:",
     "tailwind-merge": "^3.6.0",
     "unist-util-visit": "^5.2.0",
+    "y-protocols": "^1.0.7",
     "yjs": "^13.6.33",
     "zod": "catalog:"
   },

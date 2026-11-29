@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { aiErrors } from '@/contracts/ai-settings';
 import {
+  OpenCanvasYjsResultSchema,
   AppendCanvasYjsInputSchema,
   CanvasBootstrapSchema,
   CanvasCommentInputSchema,
@@ -24,7 +25,6 @@ import {
   CanvasVersionRestoredSchema,
   CanvasVersionSchema,
   CanvasVersionSummarySchema,
-  CanvasYjsCheckpointSchema,
   ClearCanvasAwarenessInputSchema,
   CreateCanvasCommentThreadInputSchema,
   CreateCanvasInputSchema,
@@ -66,6 +66,7 @@ export const canvasErrors = {
   COMMENT_NOT_FOUND: { status: 404, message: 'Comment not found.' },
   VERSION_NOT_FOUND: { status: 404, message: 'Version not found.' },
   INVALID_YJS_UPDATE: { status: 400, message: 'Invalid Yjs update.' },
+  already_seeded: { status: 409, message: 'This canvas already has a seed.' },
   CANVAS_YJS_SIZE_LIMIT: {
     status: 413,
     message: 'This canvas is too large to edit.',
@@ -73,6 +74,14 @@ export const canvasErrors = {
   INVALID_CANVAS_AWARENESS: {
     status: 400,
     message: 'Invalid canvas awareness update.',
+  },
+  CANVAS_AWARENESS_LIMIT: {
+    status: 429,
+    message: 'You have too many live tabs on this canvas.',
+  },
+  CANVAS_IMPORT_UNAVAILABLE: {
+    status: 503,
+    message: 'Liveblocks is not configured for this canvas import.',
   },
   NOTHING_TO_DRAFT: {
     status: 409,
@@ -90,8 +99,11 @@ const {
   VERSION_NOT_FOUND,
   NOTHING_TO_DRAFT,
   INVALID_YJS_UPDATE,
+  already_seeded,
   CANVAS_YJS_SIZE_LIMIT,
   INVALID_CANVAS_AWARENESS,
+  CANVAS_AWARENESS_LIMIT,
+  CANVAS_IMPORT_UNAVAILABLE,
 } = canvasErrors;
 const { AI_DISABLED, AI_UNAVAILABLE } = aiErrors;
 
@@ -173,9 +185,9 @@ export const canvasLiveblocksAuthContract = oc
 
 export const openCanvasYjsContract = oc
   .meta(openapi({ method: 'GET', path: '/canvases/{canvasId}/yjs' }))
-  .errors({ NOT_FOUND })
+  .errors({ NOT_FOUND, CANVAS_YJS_SIZE_LIMIT, CANVAS_IMPORT_UNAVAILABLE })
   .input(CanvasIdInputSchema)
-  .output(CanvasYjsCheckpointSchema);
+  .output(OpenCanvasYjsResultSchema);
 
 export const appendCanvasYjsContract = oc
   .meta(openapi({ method: 'POST', path: '/canvases/{canvasId}/yjs' }))
@@ -184,6 +196,7 @@ export const appendCanvasYjsContract = oc
     FORBIDDEN,
     CHANNEL_ARCHIVED,
     INVALID_YJS_UPDATE,
+    already_seeded,
     CANVAS_YJS_SIZE_LIMIT,
   })
   .input(AppendCanvasYjsInputSchema)
@@ -191,7 +204,12 @@ export const appendCanvasYjsContract = oc
 
 export const setCanvasAwarenessContract = oc
   .meta(openapi({ method: 'PUT', path: '/canvases/{canvasId}/awareness' }))
-  .errors({ NOT_FOUND, FORBIDDEN, INVALID_CANVAS_AWARENESS })
+  .errors({
+    NOT_FOUND,
+    FORBIDDEN,
+    INVALID_CANVAS_AWARENESS,
+    CANVAS_AWARENESS_LIMIT,
+  })
   .input(SetCanvasAwarenessInputSchema)
   .output(z.void());
 

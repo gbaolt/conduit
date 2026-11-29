@@ -1,6 +1,6 @@
 'use client';
 
-import type { CanvasDocument } from '@conduit/contract';
+import { type CanvasDocument, cursorColorOf } from '@conduit/contract';
 import {
   Alert,
   AlertAction,
@@ -17,8 +17,6 @@ import { LexicalExtensionEditorComposer } from '@lexical/react/LexicalExtensionE
 import { ReactExtension } from '@lexical/react/ReactExtension';
 import { ReactProviderExtension } from '@lexical/react/ReactProviderExtension';
 import { $insertNodeToNearestRoot, mergeRegister } from '@lexical/utils';
-import { useRoom, useStatus } from '@liveblocks/react';
-import { getYjsProviderForRoom } from '@liveblocks/yjs';
 import { IconPlugConnectedX, IconUserPlus, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -51,7 +49,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { XmlText } from 'yjs';
+import { Doc, XmlText } from 'yjs';
 
 import { StatusButton } from '@/components/async/status-button';
 import {
@@ -69,12 +67,14 @@ import { LazyCodeHighlightPlugin } from '@/components/editor/plugins/lazy-code-h
 import { TogglePlugin } from '@/components/editor/plugins/toggle-plugin';
 import { sessionQuery } from '@/services/auth/queries';
 import {
+  canvasYjsApi,
   useClaimCanvasBootstrap,
   useSaveCanvasSnapshot,
   useShareCanvas,
   useUpdateCanvas,
 } from '@/services/canvases/hooks';
 import { canvasMembersQuery } from '@/services/canvases/queries';
+import { openRawLiveStream } from '@/services/messages/live';
 import { useWorkspaceMembers } from '@/services/workspaces/hooks';
 
 import { useOpenedOnce } from '../hooks/use-opened-once';
@@ -84,11 +84,17 @@ import {
   createCanvasExtension,
 } from '../lib/canvas-extension';
 import { tryBuildCanvasPreviewEditor } from '../lib/canvas-snapshot-preview';
-import { createLiveblocksYjsAdapter } from '../lib/liveblocks-yjs-adapter';
 import { parseMessageUrl } from '../lib/message-url';
 import {
+  createNeonYjsProvider,
+  type NeonYjsProvider,
+  type NeonYjsStatus,
+  type ReadCanvasYjsCheckpoint,
+} from '../lib/neon-yjs-provider';
+import {
   CanvasCollabProvider,
-  type CanvasLiveblocksAuthState,
+  CanvasLiveOpenError,
+  type CanvasYjsOpening,
   useCanvasCollab,
 } from './canvas-collab-provider';
 import {
@@ -154,13 +160,16 @@ const CanvasSaveVersionDialog = dynamic(
 export type CanvasSaveStatus = 'saved' | 'saving' | 'failed';
 
 const SAVE_DELAY_MS = 1000;
-/** A live canvas is already safe in Liveblocks, so Postgres only needs a copy once typing settles. */
+/** A live canvas is already safe in its Yjs update log, so the snapshot only needs a copy once typing settles. */
 const SNAPSHOT_DELAY_MS = 30_000;
 /** Browsers drop a `keepalive` request whose body passes 64 KB. */
 const KEEPALIVE_MAX = 60_000;
 
-/** `loading` until the live document first syncs, then `offline` whenever the room connection drops. */
-type CanvasLiveState = 'loading' | 'ready' | 'offline';
+/**
+ * `loading` until the live document first syncs, then `offline` whenever the connection drops.
+ * `failed` when the server refuses the live document before it loads.
+ */
+type CanvasLiveState = 'loading' | 'ready' | 'offline' | 'failed';
 
 type ProviderFactory = ComponentProps<
   typeof CollaborationPlugin
@@ -365,55 +374,64 @@ function CanvasEditorSnapshot({
  */
 function CanvasEditorLive({
   canvas,
-  color,
-  deniedReason,
+  checkpoint,
   names,
   cursorsRef,
   presenceSlot,
+  onReopen,
   onStateChange,
   onStatusChange,
 }: {
   canvas: CanvasDocument;
-  color: string;
-  deniedReason: string | null;
+  checkpoint: ReadCanvasYjsCheckpoint | undefined;
   names: ReadonlyMap<string, string>;
   cursorsRef: RefObject<HTMLDivElement | null>;
   presenceSlot: HTMLElement | null;
+  onReopen: () => void;
   onStateChange: (state: CanvasLiveState) => void;
   onStatusChange: (status: CanvasSaveStatus) => void;
 }) {
   const [editor] = useLexicalComposerContext();
-  const room = useRoom();
-  const status = useStatus();
   const { data: session } = useQuery(sessionQuery);
   const claim = useClaimCanvasBootstrap();
   const canEdit = canvas.access.edit;
+  const [provider, setProvider] = useState<NeonYjsProvider | null>(null);
   const [synced, setSynced] = useState(false);
   const [seeded, setSeeded] = useState(!canEdit);
+  const [status, setStatus] = useState<NeonYjsStatus>('connecting');
+  const [deniedReason, setDeniedReason] = useState<string | null>(null);
   const claiming = useRef(false);
 
   const providerFactory = useMemo<ProviderFactory>(
     () => (id, docMap) => {
-      const yjs = getYjsProviderForRoom(room);
-      docMap.set(id, yjs.getYDoc());
-      const provider = createLiveblocksYjsAdapter(yjs, {
-        getStatus: () => room.getStatus(),
-        subscribe: (listener) => room.subscribe('status', listener),
+      const doc = new Doc();
+      docMap.set(id, doc);
+      const next = createNeonYjsProvider({
+        canvasId: canvas.id,
+        doc,
+        canWrite: canEdit,
+        checkpoint,
+        api: canvasYjsApi,
+        openStream: openRawLiveStream,
+        onSeedRejected: onReopen,
+        onDenied: setDeniedReason,
       });
-      // Registered before Lexical connects, so the replayed sync is never missed.
-      provider.on('sync', (isSynced) => {
+      // Registered before Lexical connects, so the first sync is never missed.
+      next.on('sync', (isSynced) => {
         if (isSynced) setSynced(true);
       });
-      return provider;
+      next.on('status', (event) => setStatus(event.status as NeonYjsStatus));
+      setProvider(next);
+      return next;
     },
-    [room]
+    [canvas.id, canEdit, checkpoint, onReopen]
   );
 
-  // Whoever finds the live document empty asks to seed it; Postgres lets exactly one of them.
+  // Whoever finds the live document empty asks to seed it; Postgres keeps the first seed that lands.
   const seed = useEffectEvent(() => {
-    if (claiming.current) return;
+    if (claiming.current || !provider) return;
     claiming.current = true;
-    const root = getYjsProviderForRoom(room).getYDoc().get('root', XmlText);
+    const root = provider.doc.get('root', XmlText);
     if (root.length > 0) {
       setSeeded(true);
       return;
@@ -421,7 +439,9 @@ function CanvasEditorLive({
     claim
       .mutateAsync({ canvasId: canvas.id })
       .then((result) => {
-        if (result.claimed) seedCanvas(editor, result, names);
+        // Another client's seed can arrive over the stream while the claim is in flight.
+        if (!result.claimed || root.length > 0) return;
+        provider.seed(() => seedCanvas(editor, result, names));
       })
       .catch((error: Error) => toast.error(error.message))
       .finally(() => setSeeded(true));
@@ -432,12 +452,10 @@ function CanvasEditorLive({
   }, [synced, seeded]);
 
   const loaded = synced && seeded;
-  const offline =
-    deniedReason !== null ||
-    status === 'reconnecting' ||
-    status === 'disconnected';
+  const offline = deniedReason !== null || status === 'disconnected';
   let state: CanvasLiveState = 'loading';
   if (loaded) state = offline ? 'offline' : 'ready';
+  else if (deniedReason !== null) state = 'failed';
   useEffect(() => onStateChange(state), [state, onStateChange]);
 
   return (
@@ -447,7 +465,7 @@ function CanvasEditorLive({
         providerFactory={providerFactory}
         shouldBootstrap={false}
         username={session?.user.name}
-        cursorColor={color}
+        cursorColor={session ? cursorColorOf(session.user.id) : undefined}
         cursorsContainerRef={cursorsRef}
       />
       {canEdit && loaded && (
@@ -456,26 +474,33 @@ function CanvasEditorLive({
           onStatusChange={onStatusChange}
         />
       )}
-      {deniedReason ? (
+      {deniedReason !== null && !loaded && (
+        <CanvasLiveOpenError reason={deniedReason} onRetry={onReopen} />
+      )}
+      {deniedReason !== null && loaded && (
         <Alert role="alert" className="animate-canvas-pop-in mb-4">
           <IconPlugConnectedX />
           <AlertTitle>Live editing paused</AlertTitle>
           <AlertDescription>{deniedReason}</AlertDescription>
         </Alert>
-      ) : (
-        offline && (
-          <Alert role="status" className="animate-canvas-pop-in mb-4">
-            <IconPlugConnectedX />
-            <AlertTitle>Reconnecting to live collaboration…</AlertTitle>
-            <AlertDescription>
-              {canEdit
-                ? 'Editing pauses until you’re back, so nothing you type is lost.'
-                : 'New edits will show up once you’re back.'}
-            </AlertDescription>
-          </Alert>
-        )
       )}
-      {presenceSlot && createPortal(<CanvasPresenceAvatars />, presenceSlot)}
+      {deniedReason === null && offline && (
+        <Alert role="status" className="animate-canvas-pop-in mb-4">
+          <IconPlugConnectedX />
+          <AlertTitle>Reconnecting to live collaboration…</AlertTitle>
+          <AlertDescription>
+            {canEdit
+              ? 'Editing pauses until you’re back, so nothing you type is lost.'
+              : 'New edits will show up once you’re back.'}
+          </AlertDescription>
+        </Alert>
+      )}
+      {presenceSlot &&
+        provider &&
+        createPortal(
+          <CanvasPresenceAvatars provider={provider} />,
+          presenceSlot
+        )}
     </>
   );
 }
@@ -783,7 +808,7 @@ function CanvasSnapshotPreviewEditor({
   );
 }
 
-/** Read-only Postgres snapshot rendered while Liveblocks auth and initial Yjs sync complete. */
+/** Read-only Postgres snapshot rendered while the live document opens and first syncs. */
 function CanvasSnapshotPreview({
   canvas,
   names,
@@ -840,11 +865,10 @@ function CanvasSnapshotPreview({
 /**
  * The canvas document, with a floating toolbar on selection, a `/` block menu, and a drag handle per block.
  * There is no fixed toolbar. Loaded on demand, so a channel's first load does not carry the editor.
- * Edited live with everyone else on it when the server has Liveblocks, and saved by its one editor when not.
  */
 export function CanvasEditor({
   canvas,
-  auth,
+  opening,
   active = true,
   fallback,
   presenceSlot,
@@ -857,7 +881,7 @@ export function CanvasEditor({
 > & {
   /** Read once, when the editor mounts. Remount with a `key` to open another canvas. */
   canvas: CanvasDocument;
-  auth: CanvasLiveblocksAuthState;
+  opening: CanvasYjsOpening;
   active?: boolean;
 }) {
   const { data: workspaceMembers } = useWorkspaceMembers();
@@ -867,9 +891,7 @@ export function CanvasEditor({
   );
   const [liveLoading, setLiveLoading] = useState(true);
   const [previewing, setPreviewing] = useState(false);
-  const showSnapshotPreview =
-    auth.isPending ||
-    (!auth.isError && auth.data.enabled && liveLoading && !previewing);
+  const showSnapshotPreview = !opening.isError && liveLoading && !previewing;
 
   return (
     <>
@@ -882,7 +904,7 @@ export function CanvasEditor({
           compactTocSlot={compactTocSlot}
         />
       )}
-      <CanvasCollabProvider canvasId={canvas.id} auth={auth} fallback={null}>
+      <CanvasCollabProvider opening={opening} fallback={null}>
         <CanvasEditorDocument
           canvas={canvas}
           active={active}
@@ -973,6 +995,7 @@ function CanvasEditorDocument({
     [onLiveLoadingChange]
   );
   const loading = collab.live && liveState === 'loading';
+  const liveFailed = collab.live && liveState === 'failed';
   const editable =
     canvas.access.edit && (!collab.live || liveState === 'ready');
   const commentsOpened = useOpenedOnce(commentsOpen);
@@ -990,6 +1013,26 @@ function CanvasEditorDocument({
   );
 
   if (!historyOpen && previewId) setPreviewId(null);
+
+  // The opening's checkpoint serves only the first binding. A reopen reads the state it reopens for.
+  const [reopened, setReopened] = useState(false);
+  const openingState = collab.live ? collab.checkpoint : undefined;
+  const openingReadAt = collab.live ? collab.checkpointReadAt : 0;
+  const checkpoint = useMemo(
+    () =>
+      openingState && !reopened
+        ? { state: openingState, readAt: openingReadAt }
+        : undefined,
+    [openingState, openingReadAt, reopened]
+  );
+
+  // A new editor remounts the live binding, which opens a fresh doc from the server.
+  const reopen = useCallback(() => {
+    setReopened(true);
+    setLiveState('loading');
+    onLiveLoadingChange(true);
+    setEditor(buildCanvasEditor(initial, namesAtMount, true));
+  }, [initial, namesAtMount, onLiveLoadingChange]);
 
   const preview = (versionId: string | null) => {
     setPreviewId(versionId);
@@ -1055,9 +1098,9 @@ function CanvasEditorDocument({
           {collab.live ? (
             <CanvasEditorLive
               canvas={canvas}
-              color={collab.color}
-              deniedReason={collab.deniedReason}
+              checkpoint={checkpoint}
               names={namesAtMount}
+              onReopen={reopen}
               cursorsRef={cursorsRef}
               presenceSlot={presenceSlot}
               onStateChange={handleLiveStateChange}
@@ -1103,7 +1146,7 @@ function CanvasEditorDocument({
               cursorsRef.current = element;
               setAnchor(element);
             }}
-            hidden={loading || previewId !== null}
+            hidden={loading || liveFailed || previewId !== null}
             className="relative"
           >
             <ContentEditable

@@ -4,16 +4,18 @@ import {
   type AppendCanvasYjsInput,
   canCanvas,
   CANVAS_UNTITLED,
-  CANVAS_YJS_UPDATE_MAX_BYTES,
   type CanvasAccess,
   type CanvasAction,
+  CanvasAwarenessStateSchema,
   type CanvasLinkCardResult,
   type CanvasRole,
   type CanvasScope,
   checkCanvas,
   type ClearCanvasAwarenessInput,
   type CreateCanvasInput,
+  cursorColorOf,
   type EmbeddedMessage,
+  type OpenCanvasYjsResult,
   type PolicyCanvas,
   type PolicyChannel,
   type SaveCanvasSnapshotInput,
@@ -24,7 +26,12 @@ import {
 } from '@conduit/contract';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createDecoder, readVarString, readVarUint } from 'lib0/decoding';
-import { decodeUpdate } from 'yjs';
+import {
+  createEncoder,
+  toUint8Array,
+  writeVarString,
+  writeVarUint,
+} from 'lib0/encoding';
 
 import { canvasError } from '@/canvases/domain/canvas-errors';
 import { canvasExcerpt } from '@/canvases/domain/canvas-excerpt';
@@ -35,20 +42,21 @@ import {
 } from '@/canvases/domain/canvas-versions.repository';
 import {
   CanvasesRepository,
-  type CanvasMeta,
+  type CanvasPolicyFields,
   type CanvasSeed,
   type StoredCanvas,
   type StoredCanvasDocument,
 } from '@/canvases/domain/canvases.repository';
 import {
-  cursorColorOf,
   type LiveblocksPermission,
   LiveblocksPort,
   liveblocksRoomId,
 } from '@/canvases/domain/liveblocks.port';
 import { RoomsRepository } from '@/rooms/domain/rooms.repository';
-import { DomainError } from '@/shared/domain/domain-error';
 import { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
+
+import { appendCanvasYjs } from './append-canvas-yjs';
+import { importLiveblocksRoom } from './import-liveblocks-room';
 
 export type CanvasViewerScope = {
   userId: string;
@@ -84,7 +92,7 @@ export class CanvasesService {
   ) {}
 
   private policyCanvas(
-    canvas: StoredCanvas,
+    canvas: Pick<CanvasPolicyFields, 'createdById' | 'viewerRole'>,
     room: PolicyChannel | null
   ): PolicyCanvas {
     return {
@@ -94,7 +102,7 @@ export class CanvasesService {
     };
   }
 
-  private authorizedCanvas<T extends CanvasMeta>(
+  private authorizedCanvas<T extends CanvasPolicyFields>(
     viewer: CanvasViewerScope,
     stored: T | null,
     action: CanvasAction
@@ -172,12 +180,29 @@ export class CanvasesService {
     );
   }
 
-  async openYjs(viewer: CanvasViewerScope, canvasId: string, defer?: Defer) {
-    const { canvas } = this.authorizedCanvas(
+  async openYjs(
+    viewer: CanvasViewerScope,
+    canvasId: string,
+    defer?: Defer
+  ): Promise<OpenCanvasYjsResult> {
+    let { canvas } = this.authorizedCanvas(
       viewer,
       await this.canvases.findYjsCheckpoint(viewer, canvasId),
       'view'
     );
+    if (!canvas.yjsImportedAt || canvas.yjsImportStartedAt) {
+      const result = await importLiveblocksRoom(
+        this.canvases,
+        this.liveblocks,
+        canvas
+      );
+      if (result === 'importing') return { importing: true };
+      ({ canvas } = this.authorizedCanvas(
+        viewer,
+        await this.canvases.findYjsCheckpoint(viewer, canvasId),
+        'view'
+      ));
+    }
     defer?.(
       this.canvases.sweepYjsPrunes().catch((error: unknown) => {
         this.logger.warn(`Could not sweep folded Yjs updates: ${error}`);
@@ -195,68 +220,61 @@ export class CanvasesService {
     input: AppendCanvasYjsInput,
     defer: Defer
   ) {
-    await this.load(viewer, input.canvasId, 'edit');
-    const update = Buffer.from(input.update, 'base64');
-    if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
-      throw canvasError('INVALID_YJS_UPDATE');
-    }
-    try {
-      decodeUpdate(update);
-    } catch {
-      throw canvasError('INVALID_YJS_UPDATE');
-    }
-    const refusal = await this.canvases
-      .appendYjs({ ...input, clientId: BigInt(input.clientId), update })
-      .catch((error: unknown) => {
-        if (
-          error instanceof DomainError &&
-          error.code === 'CANVAS_YJS_SIZE_LIMIT'
-        ) {
-          return error;
-        }
-        throw error;
-      });
-    defer(
-      this.canvases
-        .compactCanvasYjs(input.canvasId, { atSizeLimit: Boolean(refusal) })
-        .catch((error: unknown) => {
-          this.logger.warn(
-            `Could not compact Yjs updates for ${input.canvasId}: ${error}`
-          );
-        })
+    this.authorizedCanvas(
+      viewer,
+      await this.canvases.findAppendAccess(viewer, input.canvasId),
+      'edit'
     );
-    if (refusal) throw refusal;
+    await appendCanvasYjs(
+      this.canvases,
+      {
+        ...input,
+        clientId: BigInt(input.clientId),
+        update: Buffer.from(input.update, 'base64'),
+      },
+      defer
+    );
   }
 
   async setAwareness(
     viewer: CanvasViewerScope,
-    input: SetCanvasAwarenessInput
+    input: SetCanvasAwarenessInput,
+    name: string
   ) {
     const { canvas, room } = await this.load(viewer, input.canvasId, 'view');
-    const update = Buffer.from(input.update, 'base64');
+    const bytes = Buffer.from(input.update, 'base64');
     const clientId = Number(input.clientId);
-    let valid = false;
+    const encoder = createEncoder();
     try {
-      const decoder = createDecoder(update);
-      if (readVarUint(decoder) === 1 && readVarUint(decoder) === clientId) {
-        const clock = readVarUint(decoder);
-        const state: unknown = JSON.parse(readVarString(decoder));
-        valid =
-          Number.isSafeInteger(clock) &&
-          decoder.pos === update.byteLength &&
-          typeof state === 'object' &&
-          !Array.isArray(state);
+      const decoder = createDecoder(bytes);
+      if (readVarUint(decoder) !== 1 || readVarUint(decoder) !== clientId) {
+        throw canvasError('INVALID_CANVAS_AWARENESS');
       }
+      const clock = readVarUint(decoder);
+      const state = CanvasAwarenessStateSchema.parse(
+        JSON.parse(readVarString(decoder))
+      );
+      if (!Number.isSafeInteger(clock) || decoder.pos !== bytes.byteLength) {
+        throw canvasError('INVALID_CANVAS_AWARENESS');
+      }
+      writeVarUint(encoder, 1);
+      writeVarUint(encoder, clientId);
+      writeVarUint(encoder, clock);
+      writeVarString(
+        encoder,
+        JSON.stringify(
+          state && { ...state, name, color: cursorColorOf(viewer.userId) }
+        )
+      );
     } catch {
       throw canvasError('INVALID_CANVAS_AWARENESS');
     }
-    if (!valid) throw canvasError('INVALID_CANVAS_AWARENESS');
     await this.canvases.setAwareness({
-      ...input,
+      canvasId: input.canvasId,
       clientId: BigInt(clientId),
       userId: viewer.userId,
       canWrite: canCanvas('edit', viewer, this.policyCanvas(canvas, room)),
-      update,
+      update: toUint8Array(encoder),
     });
   }
 
@@ -266,7 +284,7 @@ export class CanvasesService {
   ) {
     await this.load(viewer, input.canvasId, 'view');
     await this.canvases.clearAwareness({
-      ...input,
+      canvasId: input.canvasId,
       clientId: BigInt(input.clientId),
       userId: viewer.userId,
     });
@@ -426,7 +444,13 @@ export class CanvasesService {
     user: { name: string; image?: string | null }
   ) {
     const { canvas, room } = await this.load(viewer, canvasId, 'view');
-    if (!this.liveblocks.enabled) return { enabled: false as const };
+    if (
+      !this.liveblocks.enabled ||
+      canvas.yjsImportStartedAt ||
+      canvas.yjsImportedAt
+    ) {
+      return { enabled: false as const };
+    }
     const canEdit = canCanvas('edit', viewer, this.policyCanvas(canvas, room));
     const roomId = liveblocksRoomId(viewer.organizationId, canvasId);
     const color = cursorColorOf(viewer.userId);
@@ -436,10 +460,13 @@ export class CanvasesService {
       roomId,
       canEdit ? WRITE : READ
     );
+    const { canvas: current } = await this.load(viewer, canvasId, 'view');
+    if (current.yjsImportStartedAt || current.yjsImportedAt) {
+      return { enabled: false as const };
+    }
     return { enabled: true as const, token, roomId, color };
   }
 
-  /** Lets one editor seed the canvas's empty live document. Anyone else, and every viewer, gets `claimed: false`. */
   async claimBootstrap(viewer: CanvasViewerScope, canvasId: string) {
     const { canvas, room } = await this.load(viewer, canvasId, 'view');
     const unclaimed = {

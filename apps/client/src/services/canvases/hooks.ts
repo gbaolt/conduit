@@ -1,8 +1,11 @@
 'use client';
 
 import type {
+  AppendCanvasYjsInput,
   Canvas,
+  ClearCanvasAwarenessInput,
   SaveCanvasSnapshotInput,
+  SetCanvasAwarenessInput,
   UpdateCanvasInput,
 } from '@conduit/contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -108,10 +111,20 @@ export function useUpdateCanvas() {
   );
 }
 
-/** A fresh Liveblocks token, apart from the query that decided live mode, so a failed refresh leaves the canvas open. */
-export function useCanvasLiveblocksToken() {
-  return useMutation(orpc.canvases.liveblocksAuth.mutationOptions());
-}
+/** The live document's calls. They bypass React Query, since an editor sends several a second. */
+export const canvasYjsApi = {
+  openYjs: (canvasId: string) => client.canvases.openYjs({ canvasId }),
+  appendYjs: (
+    input: AppendCanvasYjsInput,
+    { keepalive }: { keepalive: boolean }
+  ) => client.canvases.appendYjs(input, { context: { keepalive } }),
+  setAwareness: (input: SetCanvasAwarenessInput) =>
+    client.canvases.setAwareness(input),
+  clearAwareness: (
+    input: ClearCanvasAwarenessInput,
+    { keepalive }: { keepalive: boolean }
+  ) => client.canvases.clearAwareness(input, { context: { keepalive } }),
+};
 
 export function useClaimCanvasBootstrap() {
   return useMutation(orpc.canvases.claimBootstrap.mutationOptions());
