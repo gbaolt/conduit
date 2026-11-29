@@ -114,6 +114,7 @@ function openSealedStream<
 }) {
   let stopped = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let retryAttempt = 0;
   let teardown: (() => void) | undefined;
 
   const seal = async (): Promise<SealedStream> =>
@@ -124,10 +125,11 @@ function openSealedStream<
       teardown?.();
       teardown = undefined;
       onStatus('offline');
-      retryTimer = setTimeout(
-        () => void connect(attempt + 1),
-        retryDelay(attempt)
-      );
+      retryAttempt = attempt + 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        void connect(retryAttempt);
+      }, retryDelay(attempt));
     };
 
     let sealed: SealedStream;
@@ -167,11 +169,22 @@ function openSealedStream<
     };
   };
 
+  /** A reconnect waiting out its backoff goes as soon as the browser is back online. */
+  const retryOnOnline = () => {
+    if (stopped || retryTimer === undefined) return;
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    void connect(retryAttempt);
+  };
+  const browser = typeof window === 'undefined' ? null : window;
+  browser?.addEventListener('online', retryOnOnline);
+
   void connect(0);
 
   return () => {
     stopped = true;
     clearTimeout(retryTimer);
+    browser?.removeEventListener('online', retryOnOnline);
     teardown?.();
   };
 }

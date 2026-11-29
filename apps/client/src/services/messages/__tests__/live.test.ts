@@ -58,6 +58,20 @@ describe('openRawLiveStream', () => {
     }
   );
 
+  it('reconnects as soon as the browser is back online', async () => {
+    vi.stubGlobal('window', new EventTarget());
+    sealMock.mockRejectedValue(new Error('network down'));
+    const { stop } = open();
+    await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000 + 8000);
+    expect(sealMock).toHaveBeenCalledTimes(5);
+
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sealMock).toHaveBeenCalledTimes(6);
+    stop();
+    vi.unstubAllGlobals();
+  });
+
   it('retries a seal that failed for any other reason', async () => {
     sealMock.mockRejectedValue(new Error('network down'));
     const { onStatus, onRefused, stop } = open();
