@@ -243,11 +243,12 @@ export function RoomTabs({
       className="min-h-0 flex-1 gap-0"
     >
       <div className="flex shrink-0 items-center gap-1 border-b px-4">
-        <ScrollArea className="min-w-0">
+        <ScrollArea className="-mb-2 h-10 min-w-0 overflow-y-hidden">
           <TabsList
             ref={tabList}
             variant="line"
             aria-label="Conversation views"
+            className="h-full"
           >
             <TabsTrigger
               value="messages"
@@ -273,7 +274,7 @@ export function RoomTabs({
           </TabsList>
           <ScrollBar
             orientation="horizontal"
-            className="opacity-0 transition-opacity data-hovering:opacity-100 data-scrolling:opacity-100"
+            className="-translate-y-2 opacity-0 transition-opacity data-hovering:opacity-100 data-scrolling:opacity-100"
           />
         </ScrollArea>
         <RoomTabsAddMenu

@@ -104,10 +104,7 @@ export const CanvasYjsCheckpointSchema = z.object({
   yjsWatermark: CanvasYjsWatermarkSchema,
 });
 
-export const OpenCanvasYjsResultSchema = z.union([
-  CanvasYjsCheckpointSchema,
-  z.object({ importing: z.literal(true) }),
-]);
+export const OpenCanvasYjsResultSchema = CanvasYjsCheckpointSchema;
 export type OpenCanvasYjsResult = z.infer<typeof OpenCanvasYjsResultSchema>;
 
 export const CANVAS_YJS_UPDATE_MAX_BYTES = 256 * 1024;
@@ -279,19 +276,6 @@ export const CanvasMemberInputSchema = z.object({
 export const UpdateCanvasMemberRoleInputSchema = CanvasMemberInputSchema.extend(
   { role: CanvasRoleSchema }
 );
-
-/** A token for the legacy room. Disabled after import or when Liveblocks is unconfigured. */
-export const CanvasLiveblocksAuthSchema = z.discriminatedUnion('enabled', [
-  z.object({
-    enabled: z.literal(true),
-    token: z.string(),
-    roomId: z.string(),
-    /** The viewer's cursor color, the same on every canvas. */
-    color: z.string(),
-  }),
-  z.object({ enabled: z.literal(false) }),
-]);
-export type CanvasLiveblocksAuth = z.infer<typeof CanvasLiveblocksAuthSchema>;
 
 /** Editors can read the seed until a seed append persists it. */
 export const CanvasBootstrapSchema = z.object({

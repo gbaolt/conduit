@@ -24,10 +24,8 @@ import {
   $getNodeByKey,
   $getRoot,
   $getSelection,
-  BLUR_COMMAND,
   COLLABORATION_TAG,
   COMMAND_PRIORITY_HIGH,
-  COMMAND_PRIORITY_LOW,
   configExtension,
   HISTORY_MERGE_TAG,
   type LexicalEditor,
@@ -71,7 +69,6 @@ import {
   useClaimCanvasBootstrap,
   useSaveCanvasSnapshot,
   useShareCanvas,
-  useUpdateCanvas,
 } from '@/services/canvases/hooks';
 import { canvasMembersQuery } from '@/services/canvases/queries';
 import { openRawLiveStream } from '@/services/messages/live';
@@ -98,7 +95,6 @@ import {
   useCanvasCollab,
 } from './canvas-collab-provider';
 import {
-  CanvasCommentsPlugin,
   CanvasCommentsPluginLive,
   useCanvasComments,
 } from './canvas-comments-plugin';
@@ -159,7 +155,6 @@ const CanvasSaveVersionDialog = dynamic(
 
 export type CanvasSaveStatus = 'saved' | 'saving' | 'failed';
 
-const SAVE_DELAY_MS = 1000;
 /** A live canvas is already safe in its Yjs update log, so the snapshot only needs a copy once typing settles. */
 const SNAPSHOT_DELAY_MS = 30_000;
 /** Browsers drop a `keepalive` request whose body passes 64 KB. */
@@ -207,86 +202,6 @@ function seedCanvas(
     },
     { discrete: true, tag: HISTORY_MERGE_TAG }
   );
-}
-
-/** Saves a second after typing stops, when the editor loses focus, and when the canvas closes. */
-function CanvasEditorAutosave({
-  canvasId,
-  onStatusChange,
-}: {
-  canvasId: string;
-  onStatusChange: (status: CanvasSaveStatus) => void;
-}) {
-  const [editor] = useLexicalComposerContext();
-  const update = useUpdateCanvas();
-  const dirty = useRef(false);
-  const lastSavedJson = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const saving = useRef<Promise<unknown>>(Promise.resolve());
-
-  useEffect(() => {
-    lastSavedJson.current = JSON.stringify(editor.getEditorState().toJSON());
-  }, [editor]);
-
-  const save = useEffectEvent(() => {
-    clearTimeout(timer.current);
-    if (!dirty.current) return;
-    dirty.current = false;
-    const snapshotJson = editor.getEditorState().toJSON() as unknown as Record<
-      string,
-      unknown
-    >;
-    const serialized = JSON.stringify(snapshotJson);
-    if (serialized === lastSavedJson.current) {
-      onStatusChange('saved');
-      return;
-    }
-    const markdown = canvasMarkdownOf(editor);
-    onStatusChange('saving');
-    // One save at a time, so an older snapshot never lands after a newer one.
-    saving.current = saving.current.then(() =>
-      update
-        .mutateAsync({ canvasId, snapshotJson, markdown })
-        .then(() => {
-          lastSavedJson.current = serialized;
-          if (!dirty.current) onStatusChange('saved');
-        })
-        .catch((error: Error) => {
-          dirty.current = true;
-          onStatusChange('failed');
-          toast.error(error.message);
-        })
-    );
-  });
-
-  useEffect(() => {
-    const flush = () => save();
-    window.addEventListener('pagehide', flush);
-    return mergeRegister(
-      editor.registerUpdateListener(({ dirtyElements, dirtyLeaves, tags }) => {
-        if (tags.has('history-merge')) return;
-        if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-        dirty.current = true;
-        onStatusChange('saving');
-        clearTimeout(timer.current);
-        timer.current = setTimeout(flush, SAVE_DELAY_MS);
-      }),
-      editor.registerCommand(
-        BLUR_COMMAND,
-        () => {
-          flush();
-          return false;
-        },
-        COMMAND_PRIORITY_LOW
-      ),
-      () => {
-        window.removeEventListener('pagehide', flush);
-        flush();
-      }
-    );
-  }, [editor, onStatusChange]);
-
-  return null;
 }
 
 /**
@@ -713,13 +628,12 @@ const disposedEditors = new WeakSet<LexicalEditorWithDispose>();
 // The plugins render around the editable, so the extension does not render its own.
 function buildCanvasEditor(
   canvas: CanvasDocument,
-  names: ReadonlyMap<string, string>,
-  collaborative: boolean
+  names: ReadonlyMap<string, string>
 ) {
   return buildEditorFromExtensions(
     ReactProviderExtension,
     configExtension(ReactExtension, { contentEditable: null }),
-    createCanvasExtension(canvas, names, { collaborative })
+    createCanvasExtension(canvas, names, { collaborative: true })
   );
 }
 
@@ -925,7 +839,7 @@ export function CanvasEditor({
 type CanvasEditorDocumentProps = {
   canvas: CanvasDocument;
   active: boolean;
-  /** Skeleton shown while auth completes, while a history version is loading, or when no snapshot preview can be built. */
+  /** Skeleton shown while a history version is loading, or when no snapshot preview can be built. */
   fallback: ReactNode;
   namesAtMount: ReadonlyMap<string, string>;
   /** Where the avatars of everyone else on a live canvas render. */
@@ -978,7 +892,7 @@ function CanvasEditorDocument({
   const collab = useCanvasCollab();
   const [initial] = useState(canvas);
   const [editor, setEditor] = useState(() =>
-    buildCanvasEditor(initial, namesAtMount, collab.live)
+    buildCanvasEditor(initial, namesAtMount)
   );
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const cursorsRef = useRef<HTMLDivElement | null>(null);
@@ -994,16 +908,12 @@ function CanvasEditorDocument({
     },
     [onLiveLoadingChange]
   );
-  const loading = collab.live && liveState === 'loading';
-  const liveFailed = collab.live && liveState === 'failed';
-  const editable =
-    canvas.access.edit && (!collab.live || liveState === 'ready');
+  const loading = liveState === 'loading';
+  const liveFailed = liveState === 'failed';
+  const editable = canvas.access.edit && liveState === 'ready';
   const commentsOpened = useOpenedOnce(commentsOpen);
   const historyOpened = useOpenedOnce(historyOpen);
   const saveVersionOpened = useOpenedOnce(savingVersion);
-  const Comments = collab.live
-    ? CanvasCommentsPluginLive
-    : CanvasCommentsPlugin;
 
   const renderEmbed = useCallback(
     (messageId: string) => (
@@ -1016,14 +926,12 @@ function CanvasEditorDocument({
 
   // The opening's checkpoint serves only the first binding. A reopen reads the state it reopens for.
   const [reopened, setReopened] = useState(false);
-  const openingState = collab.live ? collab.checkpoint : undefined;
-  const openingReadAt = collab.live ? collab.checkpointReadAt : 0;
   const checkpoint = useMemo(
     () =>
-      openingState && !reopened
-        ? { state: openingState, readAt: openingReadAt }
-        : undefined,
-    [openingState, openingReadAt, reopened]
+      reopened
+        ? undefined
+        : { state: collab.checkpoint, readAt: collab.checkpointReadAt },
+    [collab.checkpoint, collab.checkpointReadAt, reopened]
   );
 
   // A new editor remounts the live binding, which opens a fresh doc from the server.
@@ -1031,7 +939,7 @@ function CanvasEditorDocument({
     setReopened(true);
     setLiveState('loading');
     onLiveLoadingChange(true);
-    setEditor(buildCanvasEditor(initial, namesAtMount, true));
+    setEditor(buildCanvasEditor(initial, namesAtMount));
   }, [initial, namesAtMount, onLiveLoadingChange]);
 
   const preview = (versionId: string | null) => {
@@ -1043,14 +951,14 @@ function CanvasEditorDocument({
   // Every effect cleanup disposes the editor, and a disposed editor ignores typing, so a remount builds a new one.
   useEffect(() => {
     if (disposedEditors.has(editor)) {
-      setEditor(buildCanvasEditor(initial, namesAtMount, collab.live));
+      setEditor(buildCanvasEditor(initial, namesAtMount));
       return;
     }
     return () => {
       editor.dispose();
       disposedEditors.add(editor);
     };
-  }, [editor, initial, namesAtMount, collab.live]);
+  }, [editor, initial, namesAtMount]);
 
   useEffect(() => {
     onPreviewingChange(previewId !== null);
@@ -1089,31 +997,22 @@ function CanvasEditorDocument({
         key={editor.getKey()}
         initialEditor={editor}
       >
-        <Comments
+        <CanvasCommentsPluginLive
           canvasId={canvas.id}
           canComment={canvas.access.comment && editable}
           panelOpen={commentsOpen}
           onPanelOpenChange={onCommentsOpenChange}
         >
-          {collab.live ? (
-            <CanvasEditorLive
-              canvas={canvas}
-              checkpoint={checkpoint}
-              names={namesAtMount}
-              onReopen={reopen}
-              cursorsRef={cursorsRef}
-              presenceSlot={presenceSlot}
-              onStateChange={handleLiveStateChange}
-              onStatusChange={onStatusChange}
-            />
-          ) : (
-            editable && (
-              <CanvasEditorAutosave
-                canvasId={canvas.id}
-                onStatusChange={onStatusChange}
-              />
-            )
-          )}
+          <CanvasEditorLive
+            canvas={canvas}
+            checkpoint={checkpoint}
+            names={namesAtMount}
+            onReopen={reopen}
+            cursorsRef={cursorsRef}
+            presenceSlot={presenceSlot}
+            onStateChange={handleLiveStateChange}
+            onStatusChange={onStatusChange}
+          />
           {editable && !canvas.roomId && canvas.access.manageSharing && (
             <CanvasEditorSharePrompt canvasId={canvas.id} />
           )}
@@ -1175,7 +1074,7 @@ function CanvasEditorDocument({
               onSaveVersion={() => onSavingVersionChange(true)}
             />
           )}
-          {collab.live && <CanvasHistoryPanelSync canvasId={canvas.id} />}
+          <CanvasHistoryPanelSync canvasId={canvas.id} />
           {canvas.access.edit && saveVersionOpened && (
             <CanvasSaveVersionDialog
               canvasId={canvas.id}
@@ -1183,14 +1082,10 @@ function CanvasEditorDocument({
               onOpenChange={onSavingVersionChange}
             />
           )}
-        </Comments>
+        </CanvasCommentsPluginLive>
       </LexicalExtensionEditorComposer>
     </MessageEmbedRenderer>
   );
 
-  return collab.live ? (
-    <LexicalCollaboration>{composer}</LexicalCollaboration>
-  ) : (
-    composer
-  );
+  return <LexicalCollaboration>{composer}</LexicalCollaboration>;
 }

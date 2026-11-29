@@ -9,7 +9,6 @@ import type { CanvasesRepository } from '@/canvases/domain/canvases.repository';
 import { PrismaCanvasVersionsRepository } from '@/canvases/infrastructure/prisma-canvas-versions.repository';
 import { PrismaCanvasesRepository } from '@/canvases/infrastructure/prisma-canvases.repository';
 import { FakeCanvasVersionsRepository } from '@/canvases/testing/fake-canvas-versions.repository';
-import { FakeLiveblocksGateway } from '@/canvases/testing/fake-liveblocks.gateway';
 import { prisma } from '@/infrastructure/database/prisma.service';
 import type { RoomsRepository } from '@/rooms/domain/rooms.repository';
 import { PrismaRoomsRepository } from '@/rooms/infrastructure/prisma-rooms.repository';
@@ -101,8 +100,6 @@ function setup(room: Room | null = null) {
             ? null
             : (roles[scope.userId as keyof typeof roles] ?? null),
           roomPolicy: room,
-          yjsImportedAt: null,
-          yjsImportStartedAt: null,
         }
       : null;
   const findDocument: CanvasesRepository['findDocument'] = async (
@@ -125,7 +122,6 @@ function setup(room: Room | null = null) {
     repository,
     {} as RoomsRepository,
     {} as WorkspaceMembersRepository,
-    new FakeLiveblocksGateway(),
     versions
   );
   return {
@@ -376,7 +372,6 @@ describe.skipIf(!connectionString)(
       new PrismaCanvasesRepository(prisma),
       new PrismaRoomsRepository(prisma),
       new PrismaWorkspaceMembersRepository(prisma),
-      new FakeLiveblocksGateway(),
       versions
     );
     const service = new CanvasVersionsService(canvases, versions);

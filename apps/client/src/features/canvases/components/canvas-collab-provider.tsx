@@ -22,14 +22,21 @@ export type CanvasYjsOpening = {
   refetch: () => unknown;
 };
 
-export type CanvasCollab =
-  | { live: false }
-  | { live: true; checkpoint: CanvasYjsCheckpoint; checkpointReadAt: number };
+export type CanvasCollab = {
+  checkpoint: CanvasYjsCheckpoint;
+  checkpointReadAt: number;
+};
 
-const CanvasCollabContext = createContext<CanvasCollab>({ live: false });
+const CanvasCollabContext = createContext<CanvasCollab | null>(null);
 
 export function useCanvasCollab() {
-  return use(CanvasCollabContext);
+  const context = use(CanvasCollabContext);
+  if (!context) {
+    throw new Error(
+      'useCanvasCollab must be used within CanvasCollabProvider.'
+    );
+  }
+  return context;
 }
 
 export function CanvasCollabProvider({
@@ -56,11 +63,10 @@ export function CanvasCollabProvider({
       />
     );
   }
-  if (!opening.data || 'importing' in opening.data) return fallback;
+  if (!opening.data) return fallback;
   return (
     <CanvasCollabContext
       value={{
-        live: true,
         checkpoint: opening.data,
         checkpointReadAt: opening.dataUpdatedAt,
       }}

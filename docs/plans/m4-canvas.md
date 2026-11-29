@@ -2,7 +2,7 @@
 
 M4 adds collaborative canvases to Conduit. Members can open a canvas as a channel tab or create a standalone canvas shared with chosen people, edit together with live cursors, comment on selected text, use mentions and checklists, embed messages, restore older versions, and turn a thread into a canvas draft with AI.
 
-The rule this milestone enforces is that Postgres decides access and owns durable history, while Liveblocks synchronizes live Yjs edits and cursors. Every editor builds on `apps/client/src/components/editor/` with a floating selection toolbar and a `/` command menu, with no fixed formatting toolbar.
+The rule this milestone enforces is that Postgres decides access and owns durable history, while Neon Realtime synchronizes live Yjs edits and cursors. Every editor builds on `apps/client/src/components/editor/` with a floating selection toolbar and a `/` command menu, with no fixed formatting toolbar.
 
 The seven M4 rows in [`PRD.md`](../../PRD.md#m4-canvas) ship as five stacked PRs against `staging`. PR1 ships the canvas model, channel tab, standalone sharing, and editor (M4.1, M4.4). PR2 ships Liveblocks multi-user editing and cursors (M4.2). PR3 ships inline comments and embedded messages (M4.3, M4.5). PR4 ships version history (M4.6). PR5 ships AI thread to canvas drafts (M4.7).
 
@@ -504,13 +504,13 @@ These shapes govern all five PRs. Prisma maps `roomId` to `@map("channelId")` to
 - **Liveblocks managed Version History.** Free tier retains versions for only 24 hours, and extended retention requires the $500/month Team plan. Storing `CanvasVersion` in Postgres gives unlimited history at zero extra vendor cost.
 - **Liveblocks `ydocUpdated` webhooks for Postgres mirroring.** Local development runs on `https://*.conduit.localhost`, which Liveblocks servers cannot call without a tunnel, and webhooks throttle to 60 seconds. Client-side debounced `canvases.saveSnapshot` with `contentHash` deduplication works identically locally and in production.
 - **Storing message body text inside `MessageEmbedNode`.** Caching message text in Yjs would leak private-channel messages to unauthorized canvas collaborators and show stale text after edits or deletes. Storing only `messageId` keeps Postgres as the access gate.
-- **Neon Realtime or custom WebSocket server for CRDT sync.** Vercel serverless functions cannot hold long-lived WebSocket rooms, and the operator selected Liveblocks for multi-user editing.
+- **Custom WebSocket server for CRDT sync.** Vercel serverless functions cannot hold long-lived WebSocket rooms, and the operator selected Neon Realtime for multi-user editing.
 
 ## Appendix D. Risks
 
 - **Thin adapter mismatch between `@liveblocks/yjs` and `@lexical/yjs@0.49.0` (PR2).** If `LiveblocksYjsProvider` emits `sync` before `CollaborationPlugin` attaches its listener, the editor could miss the initial sync event. The adapter must check `provider.synced` on `connect()` and emit a microtask `sync` when already synced, verified in `liveblocks-yjs-adapter.test.ts` and PR2 Lane 7.
 - **Liveblocks Free plan 10 concurrent connections per room (PR2).** A 50-person workspace opening the same `#all` channel canvas at once will hit the 10-connection cap on Free tier. Upgrading to Liveblocks Pro ($25/month) removes the hard stop; PR2 shows a clear reconnect banner if a room connection fails.
-- **Stale Postgres snapshot if every editor force-closes tabs before the 30 s debounce (PR2 and PR4).** Liveblocks still retains the authoritative Yjs room state, so the next visitor sees all edits live and flushes the snapshot; adding a `pagehide` `keepalive` flush minimizes the window.
+- **Stale Postgres snapshot if every editor force-closes tabs before the 30 s debounce (PR2 and PR4).** Neon Realtime streams persisted Yjs updates to connected editors. Postgres retains the checkpoint and update log so the next visitor sees persisted edits and flushes the snapshot. A `pagehide` `keepalive` flush minimizes the window.
 - **Restore racing with an active typer (PR4).** Because restore replaces the Lexical root inside a single Yjs transaction, concurrent edits made in the exact same millisecond merge deterministically, and the pre-restore safety snapshot ensures no prior text is lost.
 - **Control skill mapping (All PRs).** Conduit uses `.agents/skills/verify-conduit/SKILL.md` (Playwright in real Chromium) instead of `cursor-team-kit`'s `control-ui`. Live lanes follow `verify-conduit` and save all lane screenshots to the boot recipe path.
 - **ESLint `featureDeps` cycle between `threads` and `canvases` (PR5).** `canvases` imports `messages` for `MessageExcerpt`; `threads` must not create a circular dependency. Pass the **Turn into canvas** menu item as a slot prop from the route (`ChannelPage` and `DmPage`) to `ThreadPanel`.

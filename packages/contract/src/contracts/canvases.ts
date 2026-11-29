@@ -15,7 +15,6 @@ import {
   CanvasDraftInputSchema,
   CanvasIdInputSchema,
   CanvasLinkCardResultSchema,
-  CanvasLiveblocksAuthSchema,
   CanvasMemberInputSchema,
   CanvasMemberSchema,
   CanvasSchema,
@@ -79,10 +78,6 @@ export const canvasErrors = {
     status: 429,
     message: 'You have too many live tabs on this canvas.',
   },
-  CANVAS_IMPORT_UNAVAILABLE: {
-    status: 503,
-    message: 'Liveblocks is not configured for this canvas import.',
-  },
   NOTHING_TO_DRAFT: {
     status: 409,
     message: 'This thread has no messages to draft from.',
@@ -103,7 +98,6 @@ const {
   CANVAS_YJS_SIZE_LIMIT,
   INVALID_CANVAS_AWARENESS,
   CANVAS_AWARENESS_LIMIT,
-  CANVAS_IMPORT_UNAVAILABLE,
 } = canvasErrors;
 const { AI_DISABLED, AI_UNAVAILABLE } = aiErrors;
 
@@ -174,18 +168,9 @@ export const removeCanvasMemberContract = oc
   .input(CanvasMemberInputSchema)
   .output(z.void());
 
-/** Read access to the canvas's live room for anyone who can view it, and write access for editors. */
-export const canvasLiveblocksAuthContract = oc
-  .meta(
-    openapi({ method: 'POST', path: '/canvases/{canvasId}/liveblocks-auth' })
-  )
-  .errors({ NOT_FOUND })
-  .input(CanvasIdInputSchema)
-  .output(CanvasLiveblocksAuthSchema);
-
 export const openCanvasYjsContract = oc
   .meta(openapi({ method: 'GET', path: '/canvases/{canvasId}/yjs' }))
-  .errors({ NOT_FOUND, CANVAS_YJS_SIZE_LIMIT, CANVAS_IMPORT_UNAVAILABLE })
+  .errors({ NOT_FOUND })
   .input(CanvasIdInputSchema)
   .output(OpenCanvasYjsResultSchema);
 

@@ -26,25 +26,9 @@ export type CanvasPolicyFields = Pick<
 export type StoredCanvasDocument = CanvasMeta &
   Pick<CanvasDocument, 'snapshotJson' | 'markdown'>;
 
-export type StoredCanvasImportMeta = CanvasMeta & {
-  yjsImportedAt: Date | null;
-  yjsImportStartedAt: Date | null;
-};
-
-export type StoredCanvasYjsCheckpoint = StoredCanvasImportMeta & {
+export type StoredCanvasYjsCheckpoint = CanvasMeta & {
   yjsState: Uint8Array | null;
   yjsWatermark: bigint;
-};
-
-export type CanvasYjsImportResult =
-  | 'imported'
-  | 'empty'
-  | 'reseeded'
-  | 'importing';
-
-export type CanvasYjsImportClaim = {
-  startedAt: Date;
-  phase: 'export' | 'fence';
 };
 
 export type CanvasYjsBatch = {
@@ -103,7 +87,7 @@ export abstract class CanvasesRepository {
   abstract findMeta(
     scope: CanvasScopeOf,
     canvasId: string
-  ): Promise<StoredCanvasImportMeta | null>;
+  ): Promise<CanvasMeta | null>;
 
   abstract findDocument(
     scope: CanvasScopeOf,
@@ -119,19 +103,6 @@ export abstract class CanvasesRepository {
     scope: CanvasScopeOf,
     canvasId: string
   ): Promise<CanvasPolicyFields | null>;
-
-  abstract claimYjsImport(
-    canvasId: string
-  ): Promise<CanvasYjsImportClaim | null>;
-  abstract storeYjsImport(
-    canvasId: string,
-    startedAt: Date,
-    update: Uint8Array<ArrayBuffer> | null
-  ): Promise<CanvasYjsImportResult>;
-  abstract finishYjsImport(canvasId: string, startedAt: Date): Promise<boolean>;
-  abstract readImportedYjsUpdates(
-    canvasId: string
-  ): Promise<Uint8Array[] | null>;
 
   abstract appendYjs(batch: CanvasYjsBatch): Promise<void>;
   abstract compactCanvasYjs(
