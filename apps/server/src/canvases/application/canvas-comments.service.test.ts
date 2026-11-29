@@ -15,7 +15,6 @@ import { canvasError } from '@/canvases/domain/canvas-errors';
 import { PrismaCanvasCommentsRepository } from '@/canvases/infrastructure/prisma-canvas-comments.repository';
 import { PrismaCanvasVersionsRepository } from '@/canvases/infrastructure/prisma-canvas-versions.repository';
 import { PrismaCanvasesRepository } from '@/canvases/infrastructure/prisma-canvases.repository';
-import { FakeLiveblocksGateway } from '@/canvases/testing/fake-liveblocks.gateway';
 import { prisma } from '@/infrastructure/database/prisma.service';
 import { PrismaRoomsRepository } from '@/rooms/infrastructure/prisma-rooms.repository';
 import { PrismaWorkspaceMembersRepository } from '@/workspaces/infrastructure/prisma-workspace-members.repository';
@@ -317,7 +316,6 @@ describe.skipIf(!connectionString)(
       new PrismaCanvasesRepository(prisma),
       new PrismaRoomsRepository(prisma),
       new PrismaWorkspaceMembersRepository(prisma),
-      new FakeLiveblocksGateway(),
       new PrismaCanvasVersionsRepository(prisma)
     );
     const service = new CanvasCommentsService(

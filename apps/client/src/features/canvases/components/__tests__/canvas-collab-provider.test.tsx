@@ -215,37 +215,4 @@ describe('canvasYjsOpeningQuery + CanvasCollabProvider', () => {
     secondObserver.destroy();
     queryClient.clear();
   });
-
-  it('shows the fallback while the room imports and asks again a second later', async () => {
-    const queryClient = new QueryClient();
-    openYjsMock.mockResolvedValueOnce({ importing: true });
-    const options = canvasYjsOpeningQuery('c1', 'opening-import');
-
-    const observer = new QueryObserver(queryClient, options);
-    const unsubscribe = observer.subscribe(() => {});
-    const importing = await waitForObserver(observer, (r) => !r.isPending);
-    const render = (opening: CanvasYjsOpening) =>
-      renderToStaticMarkup(
-        <CanvasCollabProvider opening={opening} fallback={<div>loading</div>}>
-          <div>editor</div>
-        </CanvasCollabProvider>
-      );
-    expect(render(importing)).toBe('<div>loading</div>');
-
-    // React Query never runs intervals without a window, so the interval it would use is read directly.
-    const interval = options.refetchInterval;
-    if (typeof interval !== 'function') throw new Error('expected a function');
-    type IntervalQuery = Parameters<typeof interval>[0];
-    const queryHolding = (data: OpenCanvasYjsResult) =>
-      ({ state: { data } }) as unknown as IntervalQuery;
-    expect(interval(queryHolding({ importing: true }))).toBe(1000);
-    expect(interval(queryHolding(checkpoint('4')))).toBe(false);
-    expect(render({ ...importing, data: checkpoint('4') })).toBe(
-      '<div>editor</div>'
-    );
-
-    unsubscribe();
-    observer.destroy();
-    queryClient.clear();
-  });
 });

@@ -1,13 +1,9 @@
-import { setTimeout as delay } from 'node:timers/promises';
-
 import {
   type AppendCanvasYjsInput,
   AppendCanvasYjsInputSchema,
-  CANVAS_YJS_UPDATE_MAX_BYTES,
   type CanvasRole,
   contract,
   cursorColorOf,
-  type OpenCanvasYjsResult,
   type Room,
 } from '@conduit/contract';
 import type { Prisma } from '@generated/prisma/client';
@@ -37,11 +33,9 @@ import type {
   StoredCanvasDocument,
   StoredEmbeddedMessage,
 } from '@/canvases/domain/canvases.repository';
-import { liveblocksRoomId } from '@/canvases/domain/liveblocks.port';
 import { PrismaCanvasVersionsRepository } from '@/canvases/infrastructure/prisma-canvas-versions.repository';
 import { PrismaCanvasesRepository } from '@/canvases/infrastructure/prisma-canvases.repository';
 import { FakeCanvasVersionsRepository } from '@/canvases/testing/fake-canvas-versions.repository';
-import { FakeLiveblocksGateway } from '@/canvases/testing/fake-liveblocks.gateway';
 import { prisma } from '@/infrastructure/database/prisma.service';
 import { arcjet } from '@/infrastructure/security/procedure.middleware';
 import { queryFor } from '@/realtime/application/live-streams';
@@ -52,10 +46,6 @@ import { PrismaWorkspaceMembersRepository } from '@/workspaces/infrastructure/pr
 
 import { CanvasCommentsService } from './canvas-comments.service';
 import { CanvasesService, type CanvasViewerScope } from './canvases.service';
-import {
-  importLiveblocksRoom,
-  sweepLiveblocksRoom,
-} from './import-liveblocks-room';
 
 vi.hoisted(() => {
   // The prisma singleton reads DATABASE_URL on import; never let tests reach the shared database.
@@ -71,19 +61,6 @@ const viewerOf = (
 const alice = viewerOf('alice');
 const bob = viewerOf('bob');
 const carol = viewerOf('carol');
-
-function openedCheckpoint(result: OpenCanvasYjsResult) {
-  if ('importing' in result) throw new Error('Canvas import is still running.');
-  return result;
-}
-
-function gate() {
-  let open = () => {};
-  const promise = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { promise, open };
-}
 
 function textUpdates(count: number) {
   const doc = new Doc();
@@ -177,7 +154,6 @@ function embeddedIn(
 function setup(
   room: Room = roomFor(),
   roomMembers = ['alice', 'bob'],
-  liveblocks = new FakeLiveblocksGateway(),
   embedded: EmbeddedFixture[] = []
 ) {
   const canvases = new Map<
@@ -185,8 +161,6 @@ function setup(
     Omit<StoredCanvasDocument, 'viewerRole' | 'roomPolicy'> & {
       deletedAt: Date | null;
       seededAt: Date | null;
-      yjsImportedAt: Date | null;
-      yjsImportStartedAt: Date | null;
       yjsState: Uint8Array | null;
       contentHash: string | null;
       initialMarkdown: string | null;
@@ -276,8 +250,6 @@ function setup(
       markdown: seed.markdown ?? '',
       deletedAt: null,
       seededAt: null,
-      yjsImportedAt: new Date(),
-      yjsImportStartedAt: null,
       yjsState: null,
       contentHash: seed.contentHash ?? null,
       initialMarkdown: seed.initialMarkdown ?? null,
@@ -293,13 +265,7 @@ function setup(
   const repository = {
     findMeta: vi.fn<CanvasesRepository['findMeta']>(async (scope, id) => {
       const row = read(scope, id);
-      return (
-        row && {
-          ...metaOf(row, scope.userId),
-          yjsImportedAt: row.yjsImportedAt,
-          yjsImportStartedAt: row.yjsImportStartedAt,
-        }
-      );
+      return row && metaOf(row, scope.userId);
     }),
     findDocument: vi.fn<CanvasesRepository['findDocument']>(
       async (scope, id) => {
@@ -314,54 +280,8 @@ function setup(
           ...metaOf(row, scope.userId),
           yjsState: row.yjsState,
           yjsWatermark: 0n,
-          yjsImportedAt: row.yjsImportedAt,
-          yjsImportStartedAt: row.yjsImportStartedAt,
         }
       );
-    },
-    claimYjsImport: async (id) => {
-      const row = canvases.get(id);
-      if (!row || row.deletedAt) return null;
-      if (row.yjsImportedAt && !row.yjsImportStartedAt) return null;
-      if (
-        row.yjsImportStartedAt &&
-        row.yjsImportStartedAt.getTime() >= Date.now() - 30_000
-      ) {
-        return null;
-      }
-      row.yjsImportStartedAt = new Date();
-      return {
-        startedAt: row.yjsImportStartedAt,
-        phase: row.yjsImportedAt ? 'fence' : 'export',
-      };
-    },
-    storeYjsImport: async (id, startedAt, update) => {
-      const row = canvases.get(id);
-      if (!row || row.yjsImportStartedAt !== startedAt) return 'importing';
-      row.yjsImportedAt = new Date();
-      if (update) {
-        row.yjsState = update;
-        row.seededAt ??= row.yjsImportedAt;
-        return 'imported';
-      }
-      const result = row.seededAt ? 'reseeded' : 'empty';
-      row.yjsImportStartedAt = null;
-      row.seededAt = null;
-      return result;
-    },
-    finishYjsImport: async (id, startedAt) => {
-      const row = canvases.get(id);
-      if (!row || row.yjsImportStartedAt !== startedAt) return false;
-      row.yjsImportStartedAt = null;
-      return true;
-    },
-    readImportedYjsUpdates: async (id) => {
-      const row = canvases.get(id);
-      if (!row?.yjsImportedAt || row.yjsImportStartedAt || row.deletedAt) {
-        return null;
-      }
-      const updates = yjsUpdates.get(id) ?? [];
-      return row.yjsState ? [row.yjsState, ...updates] : updates;
     },
     findAppendAccess: async (scope, id) => {
       const row = read(scope, id);
@@ -485,19 +405,11 @@ function setup(
     repository,
     rooms as Partial<RoomsRepository> as RoomsRepository,
     workspaceMembers,
-    liveblocks,
     versions
   );
-  const createLegacyCanvas: typeof service.create = async (viewer, input) => {
-    const canvas = await service.create(viewer, input);
-    canvases.get(canvas.id)!.yjsImportedAt = null;
-    return canvas;
-  };
   return {
     service,
-    createLegacyCanvas,
     canvases,
-    liveblocks,
     repository,
     rooms,
     versions,
@@ -842,11 +754,12 @@ describe('CanvasesService', () => {
     await expect(service.get(bob, created.id)).resolves.toEqual(updated);
   });
 
-  it('uses metadata for load, Liveblocks auth, and comment lists', async () => {
-    const { service, repository, rooms, liveblocks, createLegacyCanvas } =
-      setup(roomFor({ kind: 'dm', visibility: 'private' }));
+  it('uses metadata for load and comment lists', async () => {
+    const { service, repository, rooms } = setup(
+      roomFor({ kind: 'dm', visibility: 'private' })
+    );
     const content = { snapshotJson: { root: {} }, markdown: '# Draft' };
-    const canvas = await createLegacyCanvas(alice, {
+    const canvas = await service.create(alice, {
       ...content,
       roomId: 'general',
     });
@@ -863,19 +776,14 @@ describe('CanvasesService', () => {
     const loaded = await service.load(bob, canvas.id, 'view');
     expect(loaded.canvas).not.toHaveProperty('snapshotJson');
     expect(loaded.canvas).not.toHaveProperty('markdown');
-    await service.liveblocksAuth(bob, canvas.id, { name: 'Bob' });
-    expect(liveblocks.grants[0]?.permissions).toEqual(['room:write']);
 
     await expect(comments.list(bob, canvas.id)).resolves.toEqual([]);
     await expect(comments.list(carol, canvas.id)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
     expect(list).toHaveBeenCalledExactlyOnceWith(canvas.id);
-    await expect(
-      service.liveblocksAuth(carol, canvas.id, { name: 'Carol' })
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
-    expect(repository.findMeta).toHaveBeenCalledTimes(6);
+    expect(repository.findMeta).toHaveBeenCalledTimes(3);
     expect(repository.findDocument).not.toHaveBeenCalled();
     expect(rooms.find).not.toHaveBeenCalled();
 
@@ -884,7 +792,7 @@ describe('CanvasesService', () => {
       bob,
       canvas.id
     );
-    expect(repository.findMeta).toHaveBeenCalledTimes(6);
+    expect(repository.findMeta).toHaveBeenCalledTimes(3);
     expect(rooms.find).not.toHaveBeenCalled();
   });
 
@@ -1184,24 +1092,6 @@ describe('CanvasesService', () => {
     });
     expect(await service.listRoomCanvases(alice, 'general')).toEqual([]);
   });
-
-  it('deletes the live room with the canvas', async () => {
-    const { service, liveblocks } = setup();
-    const canvas = await service.create(alice, { roomId: 'general' });
-    await service.delete(alice, canvas.id);
-    expect(liveblocks.deletedRooms).toEqual([`canvas:org:${canvas.id}`]);
-  });
-
-  it('deletes the canvas even when its live room cannot be removed', async () => {
-    const liveblocks = new FakeLiveblocksGateway();
-    liveblocks.deleteRoom = () => Promise.reject(new Error('down'));
-    const { service } = setup(roomFor(), ['alice', 'bob'], liveblocks);
-    const canvas = await service.create(alice, {});
-    await service.delete(alice, canvas.id);
-    await expect(service.get(alice, canvas.id)).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-    });
-  });
 });
 
 describe('CanvasesService AI drafts', () => {
@@ -1221,7 +1111,6 @@ describe('CanvasesService AI drafts', () => {
     const { service, canvases, repository, versions } = setup(
       roomFor(),
       ['alice', 'bob'],
-      undefined,
       thread()
     );
 
@@ -1275,7 +1164,6 @@ describe('CanvasesService AI drafts', () => {
     const { service, repository } = setup(
       roomFor(),
       ['alice', 'bob'],
-      undefined,
       thread()
     );
 
@@ -1299,12 +1187,7 @@ describe('CanvasesService AI drafts', () => {
   });
 
   it('refuses source messages the creator cannot read', async () => {
-    const { service, canvases } = setup(
-      roomFor(),
-      ['alice', 'bob'],
-      undefined,
-      thread()
-    );
+    const { service, canvases } = setup(roomFor(), ['alice', 'bob'], thread());
 
     await expect(service.create(bob, draft)).rejects.toMatchObject({
       code: 'NOT_FOUND',
@@ -1331,7 +1214,7 @@ describe('CanvasesService embedded messages', () => {
   ];
 
   async function sharedCanvas() {
-    const context = setup(roomFor(), ['alice', 'bob'], undefined, embeds);
+    const context = setup(roomFor(), ['alice', 'bob'], embeds);
     const canvas = await context.service.create(alice, {});
     await context.service.share(alice, {
       canvasId: canvas.id,
@@ -1397,7 +1280,6 @@ describe('CanvasesService embedded messages', () => {
     const { service, repository, rooms } = setup(
       roomFor(),
       ['alice', 'bob'],
-      undefined,
       embeds
     );
     const canvas = await service.create(alice, {});
@@ -1684,111 +1566,11 @@ describe('CanvasesService link cards', () => {
 });
 
 describe('CanvasesService live collaboration', () => {
-  const user = { name: 'Alice', image: null };
-  const write = ['room:write'];
-  const read = ['room:read', 'room:presence:write'];
   const shareWithBob = async (
     service: CanvasesService,
     canvasId: string,
     role: CanvasRole
   ) => service.share(alice, { canvasId, userIds: ['bob'], role });
-
-  it('grants an editor write access to the canvas room alone', async () => {
-    const { service, liveblocks, createLegacyCanvas } = setup();
-    const canvas = await createLegacyCanvas(alice, { roomId: 'general' });
-
-    const auth = await service.liveblocksAuth(alice, canvas.id, user);
-
-    const roomId = `canvas:org:${canvas.id}`;
-    expect(auth).toEqual({
-      enabled: true,
-      token: 'token-1',
-      roomId,
-      color: expect.stringMatching(/^#[0-9a-f]{6}$/),
-    });
-    expect(liveblocks.grants).toEqual([
-      {
-        userId: 'alice',
-        userInfo: { ...user, color: auth.enabled && auth.color },
-        roomId,
-        permissions: write,
-      },
-    ]);
-  });
-
-  it('gives a person the same cursor color on every canvas', async () => {
-    const { service, createLegacyCanvas } = setup();
-    const a = await createLegacyCanvas(alice, {});
-    const b = await createLegacyCanvas(alice, {});
-    const first = await service.liveblocksAuth(alice, a.id, user);
-    const second = await service.liveblocksAuth(alice, b.id, user);
-    expect(first.enabled && first.color).toBe(second.enabled && second.color);
-  });
-
-  it('grants a viewer read access and cursors only', async () => {
-    const { service, liveblocks, createLegacyCanvas } = setup();
-    const canvas = await createLegacyCanvas(alice, {});
-    await shareWithBob(service, canvas.id, 'viewer');
-
-    await service.liveblocksAuth(bob, canvas.id, user);
-
-    expect(liveblocks.grants[0]?.permissions).toEqual(read);
-  });
-
-  it('leaves an archived channel canvas read-only in its room', async () => {
-    const room = roomFor();
-    const { service, liveblocks, createLegacyCanvas } = setup(room);
-    const canvas = await createLegacyCanvas(alice, { roomId: 'general' });
-    room.archivedAt = new Date();
-
-    await service.liveblocksAuth(alice, canvas.id, user);
-
-    expect(liveblocks.grants[0]?.permissions).toEqual(read);
-  });
-
-  it('refuses a token to anyone who cannot read the canvas', async () => {
-    const { service, liveblocks, createLegacyCanvas } = setup(
-      roomFor({ visibility: 'private' }),
-      ['alice']
-    );
-    const channel = await createLegacyCanvas(alice, { roomId: 'general' });
-    const standalone = await createLegacyCanvas(alice, {});
-
-    for (const canvasId of [channel.id, standalone.id, 'missing']) {
-      await expect(
-        service.liveblocksAuth(carol, canvasId, user)
-      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    }
-    expect(liveblocks.grants).toEqual([]);
-  });
-
-  it('refuses a token once someone is removed from the canvas', async () => {
-    const { service, liveblocks, createLegacyCanvas } = setup();
-    const canvas = await createLegacyCanvas(alice, {});
-    await shareWithBob(service, canvas.id, 'editor');
-    await service.removeMember(alice, { canvasId: canvas.id, userId: 'bob' });
-
-    await expect(
-      service.liveblocksAuth(bob, canvas.id, user)
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    expect(liveblocks.grants).toEqual([]);
-  });
-
-  it('answers enabled: false without a Liveblocks key, after checking access', async () => {
-    const { service, createLegacyCanvas } = setup(
-      roomFor(),
-      ['alice', 'bob'],
-      new FakeLiveblocksGateway(false)
-    );
-    const canvas = await createLegacyCanvas(alice, {});
-
-    expect(await service.liveblocksAuth(alice, canvas.id, user)).toEqual({
-      enabled: false,
-    });
-    await expect(
-      service.liveblocksAuth(carol, canvas.id, user)
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  });
 
   it('lets editors read the first seed until it is persisted', async () => {
     const { service, canvases } = setup();
@@ -1860,217 +1642,12 @@ describe('CanvasesService live collaboration', () => {
 
 const connectionString = process.env.TEST_DATABASE_URL;
 
-describe('Liveblocks import', () => {
-  it('returns a domain error for an unconfigured legacy import without taking a claim', async () => {
-    const { service, canvases, liveblocks, createLegacyCanvas } = setup(
-      roomFor(),
-      ['alice'],
-      new FakeLiveblocksGateway(false)
-    );
-    const canvas = await createLegacyCanvas(alice, {});
-    const exportYjs = vi.spyOn(liveblocks, 'exportYjs');
-    await expect(service.openYjs(alice, canvas.id)).rejects.toMatchObject({
-      code: 'CANVAS_IMPORT_UNAVAILABLE',
-    });
-    expect(canvases.get(canvas.id)?.yjsImportStartedAt).toBeNull();
-    expect(exportYjs).not.toHaveBeenCalled();
-  });
-
-  it('withholds a token when the import claims the canvas during authorization', async () => {
-    const { service, liveblocks, createLegacyCanvas } = setup();
-    const canvas = await createLegacyCanvas(alice, {});
-    const authorized = gate();
-    vi.spyOn(liveblocks, 'authorize').mockImplementationOnce(async () => {
-      await authorized.promise;
-      return 'legacy-token';
-    });
-    const authorization = service.liveblocksAuth(alice, canvas.id, {
-      name: 'Alice',
-    });
-    await vi.waitFor(() => expect(liveblocks.authorize).toHaveBeenCalledOnce());
-    await service.openYjs(alice, canvas.id);
-    authorized.open();
-    await expect(authorization).resolves.toEqual({ enabled: false });
-  });
-
-  it('retries the fence from the saved checkpoint after a deletion failure', async () => {
-    const { service, liveblocks, canvases, createLegacyCanvas } = setup();
-    const canvas = await createLegacyCanvas(alice, {});
-    const roomId = liveblocksRoomId(alice.organizationId, canvas.id);
-    const update = textUpdates(1).updates[0]!;
-    liveblocks.rooms.set(roomId, update);
-    const read = vi.spyOn(liveblocks, 'exportYjs');
-    vi.spyOn(liveblocks, 'deleteRoom').mockRejectedValueOnce(
-      new Error('Unavailable')
-    );
-
-    await expect(service.openYjs(alice, canvas.id)).rejects.toThrow(
-      'Unavailable'
-    );
-    await expect(
-      service.liveblocksAuth(alice, canvas.id, { name: 'Alice' })
-    ).resolves.toEqual({ enabled: false });
-    await expect(service.openYjs(alice, canvas.id)).resolves.toEqual({
-      importing: true,
-    });
-
-    canvases.get(canvas.id)!.yjsImportStartedAt = new Date(0);
-    await expect(service.openYjs(alice, canvas.id)).resolves.toEqual({
-      yjsState: Buffer.from(update).toString('base64'),
-      yjsWatermark: '0',
-    });
-    expect(read).toHaveBeenCalledExactlyOnceWith(roomId);
-    expect(liveblocks.disconnectedRooms).toEqual([roomId]);
-    expect(liveblocks.deletedRooms).toEqual([roomId]);
-  });
-});
-
-describe('Liveblocks sweep', () => {
-  it('recovers edits from a recreated room whose export exceeds the append limit', async () => {
-    const { service, liveblocks, repository, createLegacyCanvas } = setup();
-    const canvas = await createLegacyCanvas(alice, {});
-    const roomId = liveblocksRoomId(alice.organizationId, canvas.id);
-    const doc = new Doc();
-    const original = 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES);
-    doc.getText().insert(0, original);
-    liveblocks.rooms.set(roomId, Uint8Array.from(encodeStateAsUpdate(doc)));
-    await service.openYjs(alice, canvas.id);
-    expect(await liveblocks.roomExists(roomId)).toBe(false);
-
-    doc.getText().insert(original.length, 'recovered');
-    const exported = Uint8Array.from(encodeStateAsUpdate(doc));
-    doc.destroy();
-    expect(exported.byteLength).toBeGreaterThan(CANVAS_YJS_UPDATE_MAX_BYTES);
-    liveblocks.rooms.set(roomId, exported);
-    liveblocks.connectedRooms.add(roomId);
-
-    const result = await sweepLiveblocksRoom(repository, liveblocks, canvas);
-    expect(result.status).toBe('deleted');
-    expect(await liveblocks.roomExists(roomId)).toBe(false);
-    expect(liveblocks.disconnectedRooms).toEqual([roomId, roomId]);
-    expect(repository.appendYjs).toHaveBeenCalledOnce();
-    const recovered = new Doc();
-    for (const update of (await repository.readImportedYjsUpdates(canvas.id)) ??
-      []) {
-      applyUpdate(recovered, update);
-    }
-    expect(recovered.getText().toString()).toBe(original + 'recovered');
-    recovered.destroy();
-
-    await expect(
-      sweepLiveblocksRoom(repository, liveblocks, canvas)
-    ).resolves.toEqual({
-      status: 'missing',
-    });
-    expect(repository.appendYjs).toHaveBeenCalledOnce();
-  });
-
-  it('recovers a delete-only edit once when room deletion needs a retry', async () => {
-    const { service, liveblocks, repository, createLegacyCanvas } = setup();
-    const canvas = await createLegacyCanvas(alice, {});
-    const roomId = liveblocksRoomId(alice.organizationId, canvas.id);
-    const doc = new Doc();
-    doc.getText().insert(0, 'keep remove');
-    liveblocks.rooms.set(roomId, Uint8Array.from(encodeStateAsUpdate(doc)));
-    await service.openYjs(alice, canvas.id);
-    doc.getText().delete(4, 7);
-    liveblocks.rooms.set(roomId, Uint8Array.from(encodeStateAsUpdate(doc)));
-    doc.destroy();
-    vi.spyOn(liveblocks, 'deleteRoom').mockRejectedValueOnce(
-      new Error('Unavailable')
-    );
-
-    await expect(
-      sweepLiveblocksRoom(repository, liveblocks, canvas)
-    ).resolves.toMatchObject({
-      status: 'remaining',
-      recoveredBytes: expect.any(Number),
-    });
-    expect(await liveblocks.roomExists(roomId)).toBe(true);
-    expect(repository.appendYjs).toHaveBeenCalledOnce();
-
-    await expect(
-      sweepLiveblocksRoom(repository, liveblocks, canvas)
-    ).resolves.toEqual({
-      status: 'deleted',
-      recoveredBytes: 0,
-    });
-    expect(await liveblocks.roomExists(roomId)).toBe(false);
-    expect(repository.appendYjs).toHaveBeenCalledOnce();
-    const recovered = new Doc();
-    for (const update of (await repository.readImportedYjsUpdates(canvas.id)) ??
-      []) {
-      applyUpdate(recovered, update);
-    }
-    expect(recovered.getText().toString()).toBe('keep');
-    recovered.destroy();
-  });
-
-  it('skips a missing room without disconnecting it or writing an update', async () => {
-    const { service, liveblocks, repository } = setup();
-    const canvas = await service.create(alice, {});
-    await expect(
-      sweepLiveblocksRoom(repository, liveblocks, canvas)
-    ).resolves.toEqual({
-      status: 'missing',
-    });
-    expect(liveblocks.disconnectedRooms).toEqual([]);
-    expect(liveblocks.deletedRooms).toEqual([]);
-    expect(repository.appendYjs).not.toHaveBeenCalled();
-  });
-
-  it('keeps the room if the append fails', async () => {
-    const { service, liveblocks, repository } = setup();
-    const canvas = await service.create(alice, {});
-    const roomId = liveblocksRoomId(alice.organizationId, canvas.id);
-    const update = textUpdates(1).updates[0]!;
-    liveblocks.rooms.set(roomId, update);
-    const error = new Error('Append failed');
-    repository.appendYjs.mockRejectedValueOnce(error);
-
-    await expect(
-      sweepLiveblocksRoom(repository, liveblocks, canvas)
-    ).resolves.toEqual({
-      status: 'remaining',
-      recoveredBytes: 0,
-      deltaBytes: update.byteLength,
-      error,
-    });
-    expect(await liveblocks.exportYjs(roomId)).toEqual(update);
-    expect(liveblocks.deletedRooms).toEqual([]);
-  });
-
-  it('reports an oversized delta and keeps the room', async () => {
-    const { service, liveblocks, repository } = setup();
-    const canvas = await service.create(alice, {});
-    const roomId = liveblocksRoomId(alice.organizationId, canvas.id);
-    const doc = new Doc();
-    doc.getText().insert(0, 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES));
-    const update = Uint8Array.from(encodeStateAsUpdate(doc));
-    doc.destroy();
-    liveblocks.rooms.set(roomId, update);
-
-    await expect(
-      sweepLiveblocksRoom(repository, liveblocks, canvas)
-    ).resolves.toMatchObject({
-      status: 'remaining',
-      recoveredBytes: 0,
-      deltaBytes: update.byteLength,
-      error: { code: 'INVALID_YJS_UPDATE' },
-    });
-    expect(await liveblocks.exportYjs(roomId)).toBe(update);
-    expect(repository.appendYjs).not.toHaveBeenCalled();
-  });
-});
-
 describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
   const repository = new PrismaCanvasesRepository(prisma);
-  const liveblocks = new FakeLiveblocksGateway();
   const service = new CanvasesService(
     repository,
     new PrismaRoomsRepository(prisma),
     new PrismaWorkspaceMembersRepository(prisma),
-    liveblocks,
     new PrismaCanvasVersionsRepository(prisma)
   );
   const run = crypto.randomUUID();
@@ -2084,15 +1661,6 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
   const member = scope(users.member);
   const roomId = `${run}-room`;
   const old = () => new Date(Date.now() - 6 * 60_000);
-
-  const createLegacyCanvas = async () => {
-    const canvas = await service.create(owner, {});
-    await prisma.canvas.update({
-      where: { id: canvas.id },
-      data: { yjsImportedAt: null },
-    });
-    return canvas;
-  };
 
   async function seedOldUpdates(
     canvasId: string,
@@ -2128,65 +1696,6 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
       ...query.parameters
     );
   }
-
-  it('sweeps into the live stream and skips the same export after compaction prunes its row', async () => {
-    const canvas = await createLegacyCanvas();
-    const roomId = liveblocksRoomId(owner.organizationId, canvas.id);
-    const staleTab = new Doc();
-    staleTab.getText().insert(0, 'original');
-    liveblocks.rooms.set(
-      roomId,
-      Uint8Array.from(encodeStateAsUpdate(staleTab))
-    );
-    await service.openYjs(owner, canvas.id);
-
-    staleTab.getText().insert(8, ' recovered');
-    liveblocks.rooms.set(
-      roomId,
-      Uint8Array.from(encodeStateAsUpdate(staleTab))
-    );
-    staleTab.destroy();
-    vi.spyOn(liveblocks, 'deleteRoom').mockRejectedValueOnce(
-      new Error('Unavailable')
-    );
-
-    const result = await sweepLiveblocksRoom(repository, liveblocks, canvas);
-    expect(result.status).toBe('remaining');
-    const beforeFold = openedCheckpoint(
-      await service.openYjs(owner, canvas.id)
-    );
-    const rows = await readYjsStream(canvas.id, beforeFold.yjsWatermark);
-    expect(rows).toHaveLength(1);
-    const reconstructed = new Doc();
-    applyUpdate(
-      reconstructed,
-      Buffer.from(beforeFold.yjsState ?? '', 'base64')
-    );
-    for (const row of rows) applyUpdate(reconstructed, row.update);
-    expect(reconstructed.getText().toString()).toBe('original recovered');
-    reconstructed.destroy();
-
-    await prisma.canvasYjsUpdate.updateMany({
-      where: { canvasId: canvas.id },
-      data: { createdAt: old() },
-    });
-    await repository.compactCanvasYjs(canvas.id, { atSizeLimit: true });
-    await prisma.canvas.update({
-      where: { id: canvas.id },
-      data: { yjsPruneAfter: old() },
-    });
-    await repository.compactCanvasYjs(canvas.id);
-    expect(await readYjsStream(canvas.id, '0')).toEqual([]);
-
-    await expect(
-      sweepLiveblocksRoom(repository, liveblocks, canvas)
-    ).resolves.toEqual({
-      status: 'deleted',
-      recoveredBytes: 0,
-    });
-    expect(await readYjsStream(canvas.id, '0')).toEqual([]);
-    expect(await liveblocks.roomExists(roomId)).toBe(false);
-  });
 
   beforeAll(async () => {
     await prisma.user.createMany({
@@ -2232,212 +1741,15 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     await prisma.$disconnect();
   });
 
-  it('exports and fences an existing room once across two simultaneous opens', async () => {
-    const canvas = await createLegacyCanvas();
-    const id = liveblocksRoomId(owner.organizationId, canvas.id);
-    const update = textUpdates(1).updates[0]!;
-    liveblocks.rooms.set(id, update);
-    liveblocks.connectedRooms.add(id);
-    liveblocks.storageDocuments.add(id);
-    const auth = await service.liveblocksAuth(owner, canvas.id, {
-      name: 'Owner',
-    });
-    expect(auth.enabled).toBe(true);
-
-    let releaseExport = () => {};
-    const release = new Promise<void>((resolve) => {
-      releaseExport = resolve;
-    });
-    let markExportStarted = () => {};
-    const started = new Promise<void>((resolve) => {
-      markExportStarted = resolve;
-    });
-    const read = vi
-      .spyOn(liveblocks, 'exportYjs')
-      .mockImplementationOnce(async () => {
-        markExportStarted();
-        await release;
-        return liveblocks.rooms.get(id) ?? null;
-      });
-    const first = service.openYjs(owner, canvas.id);
-    try {
-      await Promise.race([started, first]);
-      expect(liveblocks.connectedRooms.has(id)).toBe(false);
-      expect(liveblocks.storageDocuments.has(id)).toBe(false);
-      expect(liveblocks.rooms.get(id)).toEqual(update);
-      await expect(
-        service.liveblocksAuth(owner, canvas.id, { name: 'Owner' })
-      ).resolves.toEqual({ enabled: false });
-      expect(
-        liveblocks.grants.filter((grant) => grant.roomId === id)
-      ).toHaveLength(1);
-      await expect(service.openYjs(owner, canvas.id)).resolves.toEqual({
-        importing: true,
-      });
-      expect(read).toHaveBeenCalledExactlyOnceWith(id);
-    } finally {
-      releaseExport();
-      read.mockRestore();
-      await first;
-    }
-    await expect(first).resolves.toEqual({
-      yjsState: Buffer.from(update).toString('base64'),
-      yjsWatermark: '0',
-    });
-    expect(liveblocks.disconnectedRooms.filter((room) => room === id)).toEqual([
-      id,
-    ]);
-    expect(liveblocks.deletedRooms.filter((room) => room === id)).toEqual([id]);
-    await expect(
-      service.liveblocksAuth(owner, canvas.id, { name: 'Owner' })
-    ).resolves.toEqual({ enabled: false });
-    expect(await service.claimBootstrap(owner, canvas.id)).toMatchObject({
-      claimed: false,
-    });
-  });
-
-  it.each([false, true])(
-    'imports a missing room with legacy seed set to %s',
-    async (seeded) => {
-      const canvas = await createLegacyCanvas();
-      const snapshotJson = { root: { children: [] } };
-      await prisma.canvas.update({
-        where: { id: canvas.id },
-        data: { seededAt: seeded ? old() : null, snapshotJson },
-      });
-      await expect(
-        importLiveblocksRoom(repository, liveblocks, canvas)
-      ).resolves.toBe(seeded ? 'reseeded' : 'empty');
+  it('opens new standalone and channel canvases', async () => {
+    for (const input of [{}, { roomId }]) {
+      const canvas = await service.create(owner, input);
       await expect(service.openYjs(owner, canvas.id)).resolves.toEqual({
         yjsState: null,
         yjsWatermark: '0',
       });
-      expect(
-        await prisma.canvas.findUniqueOrThrow({ where: { id: canvas.id } })
-      ).toMatchObject({
-        yjsImportedAt: expect.any(Date),
-        yjsImportStartedAt: null,
-        seededAt: null,
-      });
-      await expect(
-        service.claimBootstrap(owner, canvas.id)
-      ).resolves.toMatchObject({
-        claimed: true,
-        snapshotJson: JSON.stringify(snapshotJson),
-      });
-      expect(liveblocks.deletedRooms).not.toContain(
-        liveblocksRoomId(owner.organizationId, canvas.id)
-      );
-    }
-  );
-
-  it('leaves a failed export unimported and retries after the claim expires', async () => {
-    const canvas = await createLegacyCanvas();
-    const read = vi
-      .spyOn(liveblocks, 'exportYjs')
-      .mockRejectedValueOnce(new Error('Unavailable'));
-    try {
-      await expect(service.openYjs(owner, canvas.id)).rejects.toThrow(
-        'Unavailable'
-      );
-      expect(
-        await prisma.canvas.findUniqueOrThrow({ where: { id: canvas.id } })
-      ).toMatchObject({
-        yjsImportedAt: null,
-        yjsImportStartedAt: expect.any(Date),
-      });
-      await expect(service.openYjs(owner, canvas.id)).resolves.toEqual({
-        importing: true,
-      });
-      await prisma.canvas.update({
-        where: { id: canvas.id },
-        data: { yjsImportStartedAt: old() },
-      });
-      await expect(service.openYjs(owner, canvas.id)).resolves.toEqual({
-        yjsState: null,
-        yjsWatermark: '0',
-      });
-      expect(read).toHaveBeenCalledTimes(2);
-    } finally {
-      read.mockRestore();
     }
   });
-
-  it('opens new standalone and channel canvases without contacting Liveblocks', async () => {
-    const exportYjs = vi.spyOn(liveblocks, 'exportYjs');
-    try {
-      for (const input of [{}, { roomId }]) {
-        const canvas = await service.create(owner, input);
-        await expect(service.openYjs(owner, canvas.id)).resolves.toEqual({
-          yjsState: null,
-          yjsWatermark: '0',
-        });
-        await expect(
-          service.liveblocksAuth(owner, canvas.id, { name: 'Owner' })
-        ).resolves.toEqual({ enabled: false });
-      }
-      expect(exportYjs).not.toHaveBeenCalled();
-    } finally {
-      exportYjs.mockRestore();
-    }
-  });
-
-  it('imports a near-ceiling checkpoint when another writer holds the lock beyond five seconds', async () => {
-    const canvas = await createLegacyCanvas();
-    const local = new Doc();
-    const remote = new Doc();
-    const restored = new Doc();
-    const localText = 'a'.repeat(1_440_000);
-    const remoteText = 'b'.repeat(1_440_000);
-    local.getText('local').insert(0, localText);
-    remote.getText('remote').insert(0, remoteText);
-    await prisma.canvas.update({
-      where: { id: canvas.id },
-      data: { yjsState: Uint8Array.from(encodeStateAsUpdate(local)) },
-    });
-    const room = liveblocksRoomId(owner.organizationId, canvas.id);
-    liveblocks.rooms.set(room, Uint8Array.from(encodeStateAsUpdate(remote)));
-    const held = gate();
-    const release = gate();
-    const blocker = prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`canvas-yjs:${canvas.id}`}, 0))`;
-        held.open();
-        await release.promise;
-      },
-      { timeout: 30_000 }
-    );
-    try {
-      await Promise.race([held.promise, blocker]);
-      const exported = gate();
-      const read = vi
-        .spyOn(liveblocks, 'exportYjs')
-        .mockImplementationOnce(async () => {
-          exported.open();
-          return liveblocks.rooms.get(room) ?? null;
-        });
-      const opening = service.openYjs(owner, canvas.id);
-      try {
-        await Promise.race([exported.promise, opening]);
-        await delay(6_500);
-      } finally {
-        release.open();
-        await blocker;
-        read.mockRestore();
-      }
-      const { yjsState } = openedCheckpoint(await opening);
-      if (!yjsState) throw new Error('Missing merged checkpoint.');
-      applyUpdate(restored, Buffer.from(yjsState, 'base64'));
-      expect(restored.getText('local').toString()).toBe(localText);
-      expect(restored.getText('remote').toString()).toBe(remoteText);
-      expect(liveblocks.rooms.has(room)).toBe(false);
-    } finally {
-      release.open();
-      local.destroy();
-      remote.destroy();
-      restored.destroy();
-    }
-  }, 30_000);
 
   it('rejects viewer appends and stores an editor batch once across retries', async () => {
     const canvas = await service.create(owner, {});
@@ -2482,14 +1794,14 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     const canvas = await service.create(owner, {});
     const { clientId, updates, text } = textUpdates(502);
     await seedOldUpdates(canvas.id, clientId, updates);
-    const opening = openedCheckpoint(await service.openYjs(owner, canvas.id));
+    const opening = await service.openYjs(owner, canvas.id);
     const before = await readYjsStream(canvas.id, opening.yjsWatermark);
     const ids = before
       .map(({ id }) => id)
       .sort((a, b) => Number(BigInt(a) - BigInt(b)));
     await repository.compactCanvasYjs(canvas.id);
 
-    const opened = openedCheckpoint(await service.openYjs(owner, canvas.id));
+    const opened = await service.openYjs(owner, canvas.id);
     expect(opened.yjsWatermark).toBe(ids[499]);
     if (!opened.yjsState) throw new Error('Missing compacted Yjs state.');
     const { yjsPruneAfter } = await prisma.canvas.findUniqueOrThrow({
@@ -2576,9 +1888,7 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
         code: 'CANVAS_YJS_SIZE_LIMIT',
       });
       await Promise.all(defer.mock.calls.map(([work]) => work));
-      const checkpoint = openedCheckpoint(
-        await service.openYjs(owner, canvas.id)
-      );
+      const checkpoint = await service.openYjs(owner, canvas.id);
       expect(BigInt(checkpoint.yjsWatermark)).toBeGreaterThan(0n);
 
       defer.mockClear();
@@ -2613,9 +1923,9 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
       take: 6,
     });
     await repository.compactCanvasYjs(canvas.id);
-    expect(
-      openedCheckpoint(await service.openYjs(owner, canvas.id)).yjsWatermark
-    ).toBe(rows[4]?.id.toString());
+    expect((await service.openYjs(owner, canvas.id)).yjsWatermark).toBe(
+      rows[4]?.id.toString()
+    );
   });
 
   it('accepts only one concurrent append at the stored size ceiling and honors its retry', async () => {
@@ -2669,9 +1979,7 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     const { clientId, updates } = textUpdates(2);
     const [fill, next] = updates;
     if (!fill || !next) throw new Error('Missing test updates.');
-    const { yjsWatermark } = openedCheckpoint(
-      await service.openYjs(owner, canvas.id)
-    );
+    const { yjsWatermark } = await service.openYjs(owner, canvas.id);
     let announceInsert: (id: bigint) => void = () => {};
     const inserted = new Promise<bigint>((resolve) => {
       announceInsert = resolve;
@@ -2757,9 +2065,9 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
       higherId = high.id.toString();
       expect(high.id).toBeGreaterThan(low);
       await repository.compactCanvasYjs(canvas.id);
-      expect(
-        openedCheckpoint(await service.openYjs(owner, canvas.id)).yjsWatermark
-      ).toBe(yjsWatermark);
+      expect((await service.openYjs(owner, canvas.id)).yjsWatermark).toBe(
+        yjsWatermark
+      );
       const ids = (await readYjsStream(canvas.id, yjsWatermark)).map(
         ({ id }) => id
       );
@@ -2779,9 +2087,7 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     });
     await repository.compactCanvasYjs(canvas.id);
     expect(
-      BigInt(
-        openedCheckpoint(await service.openYjs(owner, canvas.id)).yjsWatermark
-      )
+      BigInt((await service.openYjs(owner, canvas.id)).yjsWatermark)
     ).toBeGreaterThan(await inserted);
   }, 25_000);
 
@@ -2819,6 +2125,28 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     expect(
       await prisma.canvasAwareness.count({ where: { canvasId: canvas.id } })
     ).toBe(0);
+  });
+
+  it('removes awareness rows and keeps Yjs updates when deleting a canvas', async () => {
+    const canvas = await service.create(owner, {});
+    const { clientId, updates } = textUpdates(1);
+    await seedOldUpdates(canvas.id, clientId, updates);
+    await service.setAwareness(
+      owner,
+      {
+        canvasId: canvas.id,
+        clientId: '1',
+        update: awarenessUpdateOf(1),
+      },
+      'Owner'
+    );
+    const where = { canvasId: canvas.id };
+    expect(await prisma.canvasAwareness.count({ where })).toBe(1);
+
+    await service.delete(owner, canvas.id);
+
+    expect(await prisma.canvasAwareness.count({ where })).toBe(0);
+    expect(await prisma.canvasYjsUpdate.count({ where })).toBe(1);
   });
 
   it('limits each user to eight live tabs even when tabs join concurrently', async () => {

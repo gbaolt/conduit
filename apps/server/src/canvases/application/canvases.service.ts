@@ -47,16 +47,10 @@ import {
   type StoredCanvas,
   type StoredCanvasDocument,
 } from '@/canvases/domain/canvases.repository';
-import {
-  type LiveblocksPermission,
-  LiveblocksPort,
-  liveblocksRoomId,
-} from '@/canvases/domain/liveblocks.port';
 import { RoomsRepository } from '@/rooms/domain/rooms.repository';
 import { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
 
 import { appendCanvasYjs } from './append-canvas-yjs';
-import { importLiveblocksRoom } from './import-liveblocks-room';
 
 export type CanvasViewerScope = {
   userId: string;
@@ -73,10 +67,6 @@ export function contentHashOf(snapshotJson: Record<string, unknown>) {
     .digest('hex');
 }
 
-// Liveblocks rejects passing both room:read and room:write; room:write implies read and presence.
-const READ: LiveblocksPermission[] = ['room:read', 'room:presence:write'];
-const WRITE: LiveblocksPermission[] = ['room:write'];
-
 @Injectable()
 export class CanvasesService {
   private readonly logger = new Logger(CanvasesService.name);
@@ -86,7 +76,6 @@ export class CanvasesService {
     @Inject(RoomsRepository) private readonly rooms: RoomsRepository,
     @Inject(WorkspaceMembersRepository)
     private readonly workspaceMembers: WorkspaceMembersRepository,
-    @Inject(LiveblocksPort) private readonly liveblocks: LiveblocksPort,
     @Inject(CanvasVersionsRepository)
     private readonly versions: CanvasVersionsRepository
   ) {}
@@ -185,24 +174,11 @@ export class CanvasesService {
     canvasId: string,
     defer?: Defer
   ): Promise<OpenCanvasYjsResult> {
-    let { canvas } = this.authorizedCanvas(
+    const { canvas } = this.authorizedCanvas(
       viewer,
       await this.canvases.findYjsCheckpoint(viewer, canvasId),
       'view'
     );
-    if (!canvas.yjsImportedAt || canvas.yjsImportStartedAt) {
-      const result = await importLiveblocksRoom(
-        this.canvases,
-        this.liveblocks,
-        canvas
-      );
-      if (result === 'importing') return { importing: true };
-      ({ canvas } = this.authorizedCanvas(
-        viewer,
-        await this.canvases.findYjsCheckpoint(viewer, canvasId),
-        'view'
-      ));
-    }
     defer?.(
       this.canvases.sweepYjsPrunes().catch((error: unknown) => {
         this.logger.warn(`Could not sweep folded Yjs updates: ${error}`);
@@ -430,41 +406,6 @@ export class CanvasesService {
   async delete(viewer: CanvasViewerScope, canvasId: string) {
     await this.load(viewer, canvasId, 'delete');
     await this.canvases.softDelete(canvasId);
-    const roomId = liveblocksRoomId(viewer.organizationId, canvasId);
-    // Postgres already refuses the canvas, so a room left behind holds content nobody can open.
-    await this.liveblocks.deleteRoom(roomId).catch((error: unknown) => {
-      this.logger.warn(`Could not delete Liveblocks room ${roomId}: ${error}`);
-    });
-  }
-
-  /** A token for the canvas's room alone: write access for editors, read and cursors for everyone else. */
-  async liveblocksAuth(
-    viewer: CanvasViewerScope,
-    canvasId: string,
-    user: { name: string; image?: string | null }
-  ) {
-    const { canvas, room } = await this.load(viewer, canvasId, 'view');
-    if (
-      !this.liveblocks.enabled ||
-      canvas.yjsImportStartedAt ||
-      canvas.yjsImportedAt
-    ) {
-      return { enabled: false as const };
-    }
-    const canEdit = canCanvas('edit', viewer, this.policyCanvas(canvas, room));
-    const roomId = liveblocksRoomId(viewer.organizationId, canvasId);
-    const color = cursorColorOf(viewer.userId);
-    const token = await this.liveblocks.authorize(
-      viewer.userId,
-      { name: user.name, image: user.image ?? null, color },
-      roomId,
-      canEdit ? WRITE : READ
-    );
-    const { canvas: current } = await this.load(viewer, canvasId, 'view');
-    if (current.yjsImportStartedAt || current.yjsImportedAt) {
-      return { enabled: false as const };
-    }
-    return { enabled: true as const, token, roomId, color };
   }
 
   async claimBootstrap(viewer: CanvasViewerScope, canvasId: string) {
