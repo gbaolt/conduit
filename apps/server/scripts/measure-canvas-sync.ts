@@ -238,7 +238,7 @@ async function measure({
 
       for (const writer of writers) {
         writer.edit('x', performance.now());
-        writer.flush(performance.now());
+        writer.flush(startedAt + elapsed);
       }
     }
 
