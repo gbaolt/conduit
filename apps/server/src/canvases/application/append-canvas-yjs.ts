@@ -1,0 +1,47 @@
+import { CANVAS_YJS_UPDATE_MAX_BYTES } from '@conduit/contract';
+import { Logger } from '@nestjs/common';
+import { decodeUpdate } from 'yjs';
+
+import { canvasError } from '@/canvases/domain/canvas-errors';
+import type {
+  CanvasesRepository,
+  CanvasYjsBatch,
+} from '@/canvases/domain/canvases.repository';
+import { DomainError } from '@/shared/domain/domain-error';
+
+const logger = new Logger(appendCanvasYjs.name);
+
+export async function appendCanvasYjs(
+  canvases: CanvasesRepository,
+  batch: CanvasYjsBatch,
+  defer?: (work: Promise<void>) => void
+) {
+  if (batch.update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
+    throw canvasError('INVALID_YJS_UPDATE');
+  }
+  try {
+    decodeUpdate(batch.update);
+  } catch {
+    throw canvasError('INVALID_YJS_UPDATE');
+  }
+
+  const refusal = await canvases.appendYjs(batch).catch((error: unknown) => {
+    if (
+      error instanceof DomainError &&
+      error.code === 'CANVAS_YJS_SIZE_LIMIT'
+    ) {
+      return error;
+    }
+    throw error;
+  });
+  const compaction = canvases
+    .compactCanvasYjs(batch.canvasId, { atSizeLimit: Boolean(refusal) })
+    .catch((error: unknown) => {
+      logger.warn(
+        `Could not compact Yjs updates for ${batch.canvasId}: ${error}`
+      );
+    });
+  if (defer) defer(compaction);
+  else await compaction;
+  if (refusal) throw refusal;
+}

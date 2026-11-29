@@ -27,6 +27,7 @@ export abstract class LiveblocksPort {
     permissions: LiveblocksPermission[]
   ): Promise<string>;
 
+  abstract roomExists(roomId: string): Promise<boolean>;
   abstract exportYjs(roomId: string): Promise<Uint8Array<ArrayBuffer> | null>;
   abstract disconnectRoom(roomId: string): Promise<void>;
 

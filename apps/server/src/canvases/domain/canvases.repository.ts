@@ -129,6 +129,9 @@ export abstract class CanvasesRepository {
     update: Uint8Array<ArrayBuffer> | null
   ): Promise<CanvasYjsImportResult>;
   abstract finishYjsImport(canvasId: string, startedAt: Date): Promise<boolean>;
+  abstract readImportedYjsUpdates(
+    canvasId: string
+  ): Promise<Uint8Array[] | null>;
 
   abstract appendYjs(batch: CanvasYjsBatch): Promise<void>;
   abstract compactCanvasYjs(

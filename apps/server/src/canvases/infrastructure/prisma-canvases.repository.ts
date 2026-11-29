@@ -359,6 +359,27 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
     return finished > 0;
   }
 
+  async readImportedYjsUpdates(canvasId: string) {
+    const rows = await this.db.$queryRaw<
+      { update: Uint8Array<ArrayBuffer> | null }[]
+    >`
+      WITH canvas AS (
+        SELECT "id", "yjsState", "yjsWatermark" FROM "Canvas"
+        WHERE "id" = ${canvasId} AND "deletedAt" IS NULL
+          AND "yjsImportedAt" IS NOT NULL AND "yjsImportStartedAt" IS NULL
+      )
+      SELECT "yjsWatermark" AS "id", "yjsState" AS "update" FROM canvas
+      UNION ALL
+      SELECT updates."id", updates."update"
+      FROM canvas JOIN "CanvasYjsUpdate" AS updates ON updates."canvasId" = canvas."id"
+        AND updates."id" > canvas."yjsWatermark"
+      ORDER BY "id"
+    `;
+    return rows.length > 0
+      ? rows.flatMap(({ update }) => (update ? [update] : []))
+      : null;
+  }
+
   async findAppendAccess(scope: CanvasScopeOf, canvasId: string) {
     const [row] = await this.db.$queryRaw<AppendAccessRow[]>`
       SELECT canvas."createdById", canvas."channelId" AS "roomId",

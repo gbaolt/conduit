@@ -4,7 +4,6 @@ import {
   type AppendCanvasYjsInput,
   canCanvas,
   CANVAS_UNTITLED,
-  CANVAS_YJS_UPDATE_MAX_BYTES,
   type CanvasAccess,
   type CanvasAction,
   CanvasAwarenessStateSchema,
@@ -33,7 +32,6 @@ import {
   writeVarString,
   writeVarUint,
 } from 'lib0/encoding';
-import { decodeUpdate } from 'yjs';
 
 import { canvasError } from '@/canvases/domain/canvas-errors';
 import { canvasExcerpt } from '@/canvases/domain/canvas-excerpt';
@@ -55,9 +53,9 @@ import {
   liveblocksRoomId,
 } from '@/canvases/domain/liveblocks.port';
 import { RoomsRepository } from '@/rooms/domain/rooms.repository';
-import { DomainError } from '@/shared/domain/domain-error';
 import { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
 
+import { appendCanvasYjs } from './append-canvas-yjs';
 import { importLiveblocksRoom } from './import-liveblocks-room';
 
 export type CanvasViewerScope = {
@@ -227,36 +225,15 @@ export class CanvasesService {
       await this.canvases.findAppendAccess(viewer, input.canvasId),
       'edit'
     );
-    const update = Buffer.from(input.update, 'base64');
-    if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
-      throw canvasError('INVALID_YJS_UPDATE');
-    }
-    try {
-      decodeUpdate(update);
-    } catch {
-      throw canvasError('INVALID_YJS_UPDATE');
-    }
-    const refusal = await this.canvases
-      .appendYjs({ ...input, clientId: BigInt(input.clientId), update })
-      .catch((error: unknown) => {
-        if (
-          error instanceof DomainError &&
-          error.code === 'CANVAS_YJS_SIZE_LIMIT'
-        ) {
-          return error;
-        }
-        throw error;
-      });
-    defer(
-      this.canvases
-        .compactCanvasYjs(input.canvasId, { atSizeLimit: Boolean(refusal) })
-        .catch((error: unknown) => {
-          this.logger.warn(
-            `Could not compact Yjs updates for ${input.canvasId}: ${error}`
-          );
-        })
+    await appendCanvasYjs(
+      this.canvases,
+      {
+        ...input,
+        clientId: BigInt(input.clientId),
+        update: Buffer.from(input.update, 'base64'),
+      },
+      defer
     );
-    if (refusal) throw refusal;
   }
 
   async setAwareness(

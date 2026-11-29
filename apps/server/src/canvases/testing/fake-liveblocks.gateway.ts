@@ -46,6 +46,14 @@ export class FakeLiveblocksGateway implements LiveblocksPort {
     return Promise.resolve();
   }
 
+  roomExists(roomId: string) {
+    return Promise.resolve(
+      this.rooms.has(roomId) ||
+        this.storageDocuments.has(roomId) ||
+        this.connectedRooms.has(roomId)
+    );
+  }
+
   exportYjs(roomId: string) {
     return Promise.resolve(this.rooms.get(roomId) ?? null);
   }

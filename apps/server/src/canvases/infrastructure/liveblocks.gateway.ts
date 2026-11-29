@@ -41,6 +41,18 @@ export class LiveblocksGateway implements LiveblocksPort {
     }
   }
 
+  async roomExists(roomId: string) {
+    if (!this.client) throw new Error('Liveblocks is not configured.');
+    try {
+      await this.client.getRoom(roomId);
+      return true;
+    } catch (error) {
+      if (error instanceof LiveblocksError && error.status === 404)
+        return false;
+      throw error;
+    }
+  }
+
   async exportYjs(roomId: string) {
     if (!this.client) throw new Error('Liveblocks is not configured.');
     try {
