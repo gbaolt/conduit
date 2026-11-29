@@ -37,8 +37,16 @@ export const LiveStreamSchema = z.discriminatedUnion('kind', [
     after: CanvasYjsWatermarkSchema,
   }),
   CanvasIdInputSchema.extend({ kind: z.literal('canvasAwareness') }),
+  CanvasIdInputSchema.extend({ kind: z.literal('canvasActivity') }),
 ]);
 export type LiveStream = z.infer<typeof LiveStreamSchema>;
+
+/** The one row of the `canvasActivity` stream. Each counter rises on every comment or version write. */
+export const CanvasActivityRowSchema = z.object({
+  commentsRevision: z.number(),
+  versionsRevision: z.number(),
+});
+export type CanvasActivityRow = z.infer<typeof CanvasActivityRowSchema>;
 
 export const SealInputSchema = z.object({ stream: LiveStreamSchema });
 

@@ -679,6 +679,8 @@ model Canvas {
   yjsPruneThrough  BigInt                @default(0)
   yjsPruneAfter    DateTime?
   yjsCompactions   Int                   @default(0)
+  commentsRevision Int                   @default(0)
+  versionsRevision Int                   @default(0)
   /// The same content as Markdown, for search and AI.
   markdown         String                @default("")
   /// Markdown to seed the live Yjs document from on first open, such as an AI draft.

@@ -52,6 +52,11 @@ export function queryFor(stream: LiveStream, viewer: StreamViewer): LiveQuery {
         sql: 'SELECT "canvasId", "clientId"::text AS "clientId", "userId", "canWrite", update, "seenAt" FROM "CanvasAwareness" WHERE "canvasId" = $1',
         parameters: [stream.canvasId],
       };
+    case 'canvasActivity':
+      return {
+        sql: 'SELECT "commentsRevision", "versionsRevision" FROM "Canvas" WHERE "id" = $1',
+        parameters: [stream.canvasId],
+      };
     case 'conversation':
       return {
         sql: `SELECT ${MESSAGE_COLUMNS} FROM "Message" WHERE "channelId" = $1 AND ("parentId" IS NULL OR "alsoSentToChannel") AND "updatedAt" >= $2`,

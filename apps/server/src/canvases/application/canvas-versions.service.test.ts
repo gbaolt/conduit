@@ -437,6 +437,14 @@ describe.skipIf(!connectionString)(
       return canvas;
     }
 
+    async function revision(canvasId: string) {
+      const canvas = await prisma.canvas.findUniqueOrThrow({
+        where: { id: canvasId },
+        select: { versionsRevision: true },
+      });
+      return canvas.versionsRevision;
+    }
+
     it('dedupes autosaves by hash and throttles them to one per 5 minutes', async () => {
       const canvas = await sharedCanvas();
       const snapshot = (text: string) => ({
@@ -444,9 +452,13 @@ describe.skipIf(!connectionString)(
         ...content(text),
       });
 
+      expect(await revision(canvas.id)).toBe(0);
       await canvases.saveSnapshot(owner, snapshot('Draft 1'));
+      expect(await revision(canvas.id)).toBe(1);
       await canvases.saveSnapshot(owner, snapshot('Draft 1'));
+      expect(await revision(canvas.id)).toBe(1);
       await canvases.saveSnapshot(owner, snapshot('Draft 2'));
+      expect(await revision(canvas.id)).toBe(1);
       expect(
         await prisma.canvasVersion.count({ where: { canvasId: canvas.id } })
       ).toBe(1);
@@ -456,6 +468,7 @@ describe.skipIf(!connectionString)(
         data: { createdAt: agoMs(AUTO_VERSION_INTERVAL_MS + 1000) },
       });
       await canvases.saveSnapshot(owner, snapshot('Draft 3'));
+      expect(await revision(canvas.id)).toBe(2);
       expect(
         (
           await service.list(viewer, { canvasId: canvas.id, limit: 50 })
@@ -469,11 +482,13 @@ describe.skipIf(!connectionString)(
         canvasId: canvas.id,
         ...content('Draft 1'),
       });
+      expect(await revision(canvas.id)).toBe(1);
       const named = await service.create(owner, {
         canvasId: canvas.id,
         label: 'v1 spec',
         ...content('Draft 1'),
       });
+      expect(await revision(canvas.id)).toBe(2);
       const current = content('Draft 2');
 
       const result = await service.restore(owner, {
@@ -482,6 +497,7 @@ describe.skipIf(!connectionString)(
         currentSnapshotJson: current.snapshotJson,
         currentMarkdown: current.markdown,
       });
+      expect(await revision(canvas.id)).toBe(4);
 
       expect(result.canvas).toMatchObject({
         markdown: 'Draft 1',
@@ -518,6 +534,55 @@ describe.skipIf(!connectionString)(
           })
         ).markdown
       ).toBe('Draft 2');
+    });
+
+    it('advances once when restoring without a safety version', async () => {
+      const canvas = await sharedCanvas();
+      const named = await service.create(owner, {
+        canvasId: canvas.id,
+        ...content('Draft 1'),
+      });
+
+      await service.restore(owner, {
+        canvasId: canvas.id,
+        versionId: named.id,
+      });
+
+      expect(await revision(canvas.id)).toBe(2);
+    });
+
+    it('advances once when updating a canvas with a due AUTO version', async () => {
+      const canvas = await sharedCanvas();
+      const { snapshotJson, markdown } = content('Draft 1');
+
+      await canvases.update(owner, {
+        canvasId: canvas.id,
+        snapshotJson,
+        markdown,
+      });
+
+      expect(await revision(canvas.id)).toBe(1);
+      const { items } = await service.list(viewer, {
+        canvasId: canvas.id,
+        limit: 1,
+      });
+      expect(items.map((item) => item.trigger)).toEqual(['auto']);
+    });
+
+    it('advances once when creating a canvas with an AI draft version', async () => {
+      const { snapshotJson, markdown } = content('Draft');
+      const canvas = await canvases.create(owner, {
+        snapshotJson,
+        markdown,
+        versionTrigger: 'ai_draft',
+      });
+
+      expect(await revision(canvas.id)).toBe(1);
+      const { items } = await service.list(owner, {
+        canvasId: canvas.id,
+        limit: 1,
+      });
+      expect(items.map((item) => item.trigger)).toEqual(['ai_draft']);
     });
 
     it('pages versions that share a timestamp without gaps or repeats', async () => {

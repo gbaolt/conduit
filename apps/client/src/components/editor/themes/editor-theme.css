@@ -45,11 +45,38 @@
   }
 }
 
+/* Text that two threads comment on. A step above one thread, still below the open one. */
+.editor-mark.editor-mark-overlap {
+  background-color: color-mix(
+    in oklab,
+    var(--color-amber-300) 40%,
+    transparent
+  );
+  text-decoration-color: color-mix(
+    in oklab,
+    var(--color-amber-500) 70%,
+    transparent
+  );
+}
+
+.dark .editor-mark.editor-mark-overlap {
+  background-color: color-mix(
+    in oklab,
+    var(--color-amber-400) 22%,
+    transparent
+  );
+  text-decoration-color: color-mix(
+    in oklab,
+    var(--color-amber-400) 65%,
+    transparent
+  );
+}
+
 /* The commented passage whose thread is open. Instant, so clicking a passage answers at once. */
 .editor-mark.editor-mark-active {
   background-color: color-mix(
     in oklab,
-    var(--color-amber-300) 70%,
+    var(--color-amber-300) 55%,
     transparent
   );
   text-decoration-color: var(--color-amber-600);
@@ -58,10 +85,10 @@
 .dark .editor-mark.editor-mark-active {
   background-color: color-mix(
     in oklab,
-    var(--color-amber-300) 30%,
+    var(--color-amber-400) 28%,
     transparent
   );
-  text-decoration-color: var(--color-amber-300);
+  text-decoration-color: var(--color-amber-400);
 }
 
 @layer components {

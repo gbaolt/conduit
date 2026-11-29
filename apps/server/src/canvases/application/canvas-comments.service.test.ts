@@ -400,5 +400,46 @@ describe.skipIf(!connectionString)(
         await prisma.canvasCommentThread.count({ where: { id: thread.id } })
       ).toBe(0);
     });
+
+    it('advances the canvas comment revision once per comment write', async () => {
+      const { id: canvasId } = await canvases.create(owner, {});
+      const revision = async () =>
+        (
+          await prisma.canvas.findUniqueOrThrow({
+            where: { id: canvasId },
+            select: { commentsRevision: true },
+          })
+        ).commentsRevision;
+
+      expect(await revision()).toBe(0);
+      const { id: threadId } = await service.createThread(owner, {
+        canvasId,
+        quote: 'Ship it',
+        body: 'Is this right?',
+      });
+      expect(await revision()).toBe(1);
+
+      const { id: commentId } = await service.reply(owner, {
+        canvasId,
+        threadId,
+        body: 'Yes',
+      });
+      expect(await revision()).toBe(2);
+
+      await service.edit(owner, { canvasId, commentId, body: 'Yes, ship it' });
+      expect(await revision()).toBe(3);
+
+      await service.delete(owner, { canvasId, commentId });
+      expect(await revision()).toBe(4);
+
+      await service.resolve(owner, { canvasId, threadId, resolved: true });
+      expect(await revision()).toBe(5);
+
+      await service.resolve(owner, { canvasId, threadId, resolved: false });
+      expect(await revision()).toBe(6);
+
+      await service.resolve(owner, { canvasId, threadId, resolved: false });
+      expect(await revision()).toBe(6);
+    });
   }
 );
