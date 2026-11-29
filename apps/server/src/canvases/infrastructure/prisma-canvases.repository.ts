@@ -119,6 +119,16 @@ type CanvasRow = Prisma.CanvasGetPayload<{
 type CanvasMetaRow = Prisma.CanvasGetPayload<{
   select: ReturnType<typeof metaSelect>;
 }>;
+type RoomPolicyRow = Omit<
+  NonNullable<CanvasMetaRow['room']>,
+  'name' | 'organizationId'
+>;
+type RoomMemberRow = RoomPolicyRow['members'][number];
+type AppendAccessRow = Pick<CanvasMetaRow, 'createdById' | 'roomId'> & {
+  shareRole: CanvasRoleRow | null;
+  roomMemberRole: RoomMemberRow['role'] | null;
+} & Omit<RoomMemberRow, 'role'> &
+  ({ kind: null } | Omit<RoomPolicyRow, 'members'>);
 type CanvasDocumentRow = Prisma.CanvasGetPayload<{
   select: ReturnType<typeof documentSelect>;
 }>;
@@ -151,7 +161,7 @@ function toCanvas(row: CanvasRow): StoredCanvas {
 const toAudience = (audience: ChannelAudienceRow): ChannelAudience =>
   audience === 'MANAGERS' ? 'managers' : 'everyone';
 
-function toRoomPolicy(room: NonNullable<CanvasMetaRow['room']>): PolicyChannel {
+function toRoomPolicy(room: RoomPolicyRow): PolicyChannel {
   const member = room.members[0];
   return {
     kind: toRoomKind(room.kind),
@@ -325,6 +335,60 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
     return finished > 0;
   }
 
+  async findAppendAccess(scope: CanvasScopeOf, canvasId: string) {
+    const [row] = await this.db.$queryRaw<AppendAccessRow[]>`
+      SELECT canvas."createdById", canvas."channelId" AS "roomId",
+        share."role" AS "shareRole", room."kind", room."visibility", room."postAudience",
+        room."replyAudience", room."mentionEveryoneAudience", room."defaultForOrganizationId",
+        room."archivedAt", room_member."role" AS "roomMemberRole", room_member."starredAt",
+        room_member."sectionId", room_member."notify", room_member."mutedAt", room_member."closedAt"
+      FROM "Canvas" AS canvas
+      LEFT JOIN "CanvasMember" AS share
+        ON share."canvasId" = canvas."id" AND share."userId" = ${scope.userId}
+      LEFT JOIN "Channel" AS room
+        ON room."id" = canvas."channelId" AND room."organizationId" = canvas."organizationId"
+      LEFT JOIN "ChannelMember" AS room_member
+        ON room_member."channelId" = room."id" AND room_member."userId" = ${scope.userId}
+      WHERE canvas."id" = ${canvasId} AND canvas."organizationId" = ${scope.organizationId}
+        AND canvas."deletedAt" IS NULL
+    `;
+    if (!row) return null;
+    const {
+      createdById,
+      roomId,
+      shareRole,
+      roomMemberRole,
+      starredAt,
+      sectionId,
+      notify,
+      mutedAt,
+      closedAt,
+    } = row;
+    return {
+      createdById,
+      roomId,
+      viewerRole: shareRole ? toRole(shareRole) : null,
+      roomPolicy:
+        row.kind === null
+          ? null
+          : toRoomPolicy({
+              ...row,
+              members: roomMemberRole
+                ? [
+                    {
+                      role: roomMemberRole,
+                      starredAt,
+                      sectionId,
+                      notify,
+                      mutedAt,
+                      closedAt,
+                    },
+                  ]
+                : [],
+            }),
+    };
+  }
+
   async appendYjs({
     canvasId,
     clientId,
@@ -333,10 +397,10 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
     seed,
   }: CanvasYjsBatch) {
     await this.db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`canvas-yjs:${canvasId}`}, 0))`;
       const inserted = await tx.$executeRaw`
         INSERT INTO "CanvasYjsUpdate" ("canvasId", "clientId", "batchId", "update")
-        VALUES (${canvasId}, ${clientId}, ${batchId}, ${update})
+        SELECT ${canvasId}, ${clientId}, ${batchId}, ${update}
+        FROM (SELECT pg_advisory_xact_lock_shared(hashtextextended(${`canvas-yjs:${canvasId}`}, 0))) AS locked
         ON CONFLICT ("canvasId", "batchId") DO NOTHING
       `;
       if (!inserted) return;

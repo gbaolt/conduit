@@ -314,6 +314,10 @@ function setup(
       row.yjsImportStartedAt = null;
       return true;
     },
+    findAppendAccess: async (scope, id) => {
+      const row = read(scope, id);
+      return row && metaOf(row, scope.userId);
+    },
     appendYjs: vi.fn<CanvasesRepository['appendYjs']>(async () => {}),
     compactCanvasYjs: vi.fn<CanvasesRepository['compactCanvasYjs']>(
       async () => {}

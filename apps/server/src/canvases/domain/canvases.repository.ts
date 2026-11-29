@@ -18,6 +18,11 @@ export type StoredCanvas = Omit<Canvas, 'access'> & {
 
 export type CanvasMeta = StoredCanvas & { roomPolicy: PolicyChannel | null };
 
+export type CanvasPolicyFields = Pick<
+  CanvasMeta,
+  'createdById' | 'roomId' | 'roomPolicy' | 'viewerRole'
+>;
+
 export type StoredCanvasDocument = CanvasMeta &
   Pick<CanvasDocument, 'snapshotJson' | 'markdown'>;
 
@@ -106,6 +111,11 @@ export abstract class CanvasesRepository {
     scope: CanvasScopeOf,
     canvasId: string
   ): Promise<StoredCanvasYjsCheckpoint | null>;
+
+  abstract findAppendAccess(
+    scope: CanvasScopeOf,
+    canvasId: string
+  ): Promise<CanvasPolicyFields | null>;
 
   abstract claimYjsImport(
     canvasId: string

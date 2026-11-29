@@ -37,7 +37,7 @@ import {
 } from '@/canvases/domain/canvas-versions.repository';
 import {
   CanvasesRepository,
-  type CanvasMeta,
+  type CanvasPolicyFields,
   type CanvasSeed,
   type StoredCanvas,
   type StoredCanvasDocument,
@@ -87,7 +87,7 @@ export class CanvasesService {
   ) {}
 
   private policyCanvas(
-    canvas: StoredCanvas,
+    canvas: Pick<CanvasPolicyFields, 'createdById' | 'viewerRole'>,
     room: PolicyChannel | null
   ): PolicyCanvas {
     return {
@@ -97,7 +97,7 @@ export class CanvasesService {
     };
   }
 
-  private authorizedCanvas<T extends CanvasMeta>(
+  private authorizedCanvas<T extends CanvasPolicyFields>(
     viewer: CanvasViewerScope,
     stored: T | null,
     action: CanvasAction
@@ -215,7 +215,11 @@ export class CanvasesService {
     input: AppendCanvasYjsInput,
     defer: Defer
   ) {
-    await this.load(viewer, input.canvasId, 'edit');
+    this.authorizedCanvas(
+      viewer,
+      await this.canvases.findAppendAccess(viewer, input.canvasId),
+      'edit'
+    );
     const update = Buffer.from(input.update, 'base64');
     if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
       throw canvasError('INVALID_YJS_UPDATE');
