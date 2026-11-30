@@ -13,8 +13,8 @@ UI taste for Conduit, written from corrections the owner made. Every rule here i
 - **Tabs directly under a page header have no top border.** The header and its tabs read as one block. Only the line under the tabs stays.
   Why: a line between them cuts the header off from its own tabs.
   <!-- 2026-11-13: "I don't like the top border of the view tabs, remove it" -->
-- **Overflowing horizontal `TabsList` (`variant="line"`) strips wrap in a `min-w-0 overflow-x-auto overflow-y-hidden no-scrollbar` container with no fixed height (`h-*`), and scroll with flanking `Button` chevrons (`variant="ghost"`, `size="icon-xs"`), never a visible `ScrollBar`.**
-  Why: a fixed height on the wrapper offsets the active underline from the bar's `border-b`; a visible horizontal scrollbar looks like the active-tab underline; omitting `min-w-0` stretches the page column.
+- **Overflowing horizontal `TabsList` (`variant="line"`) strips wrap in a `min-w-0 scroll-px-8 overflow-x-auto overflow-y-hidden no-scrollbar` container with no fixed height (`h-*`), edge-fade `mask-image` driven by `data-overflow-start`/`data-overflow-end`, and overlaid `Button` chevrons (`variant="ghost"`, `size="icon-xs"`) that transition `opacity`, `transform`, and `visibility` in 150ms `ease-out`, never a visible `ScrollBar` or inline-mounted chevrons.**
+  Why: a fixed height offsets the active underline from `border-b`; a visible scrollbar looks like the active-tab underline; inline mounting shifts the strip mid-scroll; omitting `min-w-0` stretches the page column.
   <!-- 2026-11-30: "I want to use chevrons for room-tabs.tsx instead of scrollbar"; "there's a weird gap from the tab triggers to the bottom border. I removed the gap by removing h-10 from the div." -->
 - **Every empty, no-results and error state uses the `Empty` parts from `@conduit/ui/components/empty`, centred in the area the content would fill.** Give it an icon, a title, one sentence and at most one action. Let the scroll area stretch so it centres vertically.
   Why: a centred empty state reads as deliberate, not as a broken list.

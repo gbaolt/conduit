@@ -40,13 +40,11 @@ import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
 import {
-  EMPTY_TAB_STRIP_OVERFLOW,
   prefetchTargetCanvasId,
   readTabStripOverflow,
   resolveRoomTab,
   type RoomCanvasIds,
   roomTabParam,
-  type TabStripOverflow,
   tabStripScrollDelta,
   updateMountedCanvasTabs,
 } from '../lib/room-tab';
@@ -155,9 +153,6 @@ export function RoomTabs({
   const prefetchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scrollViewport = useRef<HTMLDivElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
-  const [overflow, setOverflow] = useState<TabStripOverflow>(
-    EMPTY_TAB_STRIP_OVERFLOW
-  );
   const canvases = useQuery(roomCanvasesQuery(roomId));
   // A failed refresh keeps the tabs it already had.
   let ids: RoomCanvasIds = canvases.isError ? 'failed' : 'pending';
@@ -174,6 +169,13 @@ export function RoomTabs({
     active,
     validIds
   );
+  const selectTab = (next: string) => {
+    setMountedState({
+      roomId,
+      ids: updateMountedCanvasTabs(mountedCanvases, next, validIds),
+    });
+    void setTab(next === 'messages' ? null : next);
+  };
   const handleDeleted = (deletedId: string) => {
     if (
       activeRoomRef.current !== roomId ||
@@ -195,70 +197,43 @@ export function RoomTabs({
       void queryClient.prefetchQuery(canvasQuery(canvasId));
     }, PREFETCH_DWELL_MS);
   };
-
-  useEffect(() => {
+  const attachRoomRoot = (node: HTMLDivElement | null) => {
+    if (!node) return;
     activeRoomRef.current = roomId;
     return () => {
       activeRoomRef.current = null;
+      clearTimeout(prefetchTimer.current);
     };
-  }, [roomId]);
-
-  useEffect(() => cancelPrefetch, []);
-
-  useEffect(() => {
-    setMountedState((current) => {
-      const prev = current.roomId === roomId ? current.ids : [];
-      const next = updateMountedCanvasTabs(
-        prev,
-        active,
-        canvases.data ? canvases.data.map((canvas) => canvas.id) : null
-      );
-      if (
-        current.roomId === roomId &&
-        next.length === prev.length &&
-        next.every((id, index) => id === prev[index])
-      ) {
-        return current;
-      }
-      return { roomId, ids: next };
-    });
-  }, [roomId, active, canvases.data]);
-
-  const syncOverflow = () => {
-    const viewport = scrollViewport.current;
-    if (!viewport) return;
-
-    const next = readTabStripOverflow({
-      scrollLeft: viewport.scrollLeft,
-      clientWidth: viewport.clientWidth,
-      scrollWidth: viewport.scrollWidth,
-    });
-
-    setOverflow((current) =>
-      current.canScrollStart === next.canScrollStart &&
-      current.canScrollEnd === next.canScrollEnd
-        ? current
-        : next
-    );
   };
-
-  const scrollTabs = (direction: 'prev' | 'next') => {
-    const viewport = scrollViewport.current;
-    if (!viewport) return;
-    viewport.scrollBy({
-      left: tabStripScrollDelta(viewport.clientWidth, direction),
-      behavior: 'smooth',
-    });
-  };
-
-  useEffect(() => {
+  const attachTabStrip = (strip: HTMLDivElement | null) => {
+    if (!strip) return;
     const viewport = scrollViewport.current;
     const list = tabList.current;
     if (!viewport || !list) return;
 
-    const bar = viewport.parentElement;
+    const bar = strip.parentElement;
+    const sync = () => {
+      const next = readTabStripOverflow({
+        scrollLeft: viewport.scrollLeft,
+        clientWidth: viewport.clientWidth,
+        scrollWidth: viewport.scrollWidth,
+      });
+      strip.dataset.overflowStart = String(next.canScrollStart);
+      strip.dataset.overflowEnd = String(next.canScrollEnd);
+    };
+    const handleWheel = (event: WheelEvent) => {
+      if (
+        event.deltaY === 0 ||
+        event.deltaX !== 0 ||
+        viewport.scrollWidth <= viewport.clientWidth
+      ) {
+        return;
+      }
+      event.preventDefault();
+      viewport.scrollLeft += event.deltaY;
+    };
 
-    syncOverflow();
+    sync();
 
     const observer = new ResizeObserver((entries) => {
       if (bar && entries.some((entry) => entry.target === bar)) {
@@ -266,15 +241,32 @@ export function RoomTabs({
           .querySelector('[data-active]')
           ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
-      syncOverflow();
+      sync();
     });
 
     if (bar) observer.observe(bar);
     observer.observe(viewport);
     observer.observe(list);
+    viewport.addEventListener('scroll', sync, { passive: true });
+    viewport.addEventListener('wheel', handleWheel, { passive: false });
 
-    return () => observer.disconnect();
-  }, [active, canvases.data]);
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener('scroll', sync);
+      viewport.removeEventListener('wheel', handleWheel);
+    };
+  };
+  const scrollTabs = (direction: 'prev' | 'next') => {
+    const viewport = scrollViewport.current;
+    if (!viewport) return;
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
+    viewport.scrollBy({
+      left: tabStripScrollDelta(viewport.clientWidth, direction),
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
+  };
 
   useEffect(() => {
     if (!prefetchTarget) return;
@@ -284,74 +276,73 @@ export function RoomTabs({
 
   return (
     <Tabs
+      ref={attachRoomRoot}
       value={active ?? tab}
-      onValueChange={(next) => void setTab(next === 'messages' ? null : next)}
+      onValueChange={selectTab}
       className="min-h-0 flex-1 gap-0"
     >
       <div className="flex shrink-0 items-center gap-1 border-b px-4">
-        {overflow.canScrollStart && (
+        <div
+          ref={attachTabStrip}
+          data-overflow-start="false"
+          data-overflow-end="false"
+          className="group/tab-strip relative flex min-w-0 items-center"
+        >
+          <div
+            ref={scrollViewport}
+            className="no-scrollbar min-w-0 scroll-px-8 overflow-x-auto overflow-y-hidden [mask-image:linear-gradient(to_right,transparent_var(--tab-fade-start-clear),black_var(--tab-fade-start),black_calc(100%-var(--tab-fade-end)),transparent_calc(100%-var(--tab-fade-end-clear)))] [--tab-fade-end-clear:0px] [--tab-fade-end:0px] [--tab-fade-start-clear:0px] [--tab-fade-start:0px] group-data-[overflow-end=true]/tab-strip:[--tab-fade-end-clear:1.75rem] group-data-[overflow-end=true]/tab-strip:[--tab-fade-end:3.25rem] group-data-[overflow-start=true]/tab-strip:[--tab-fade-start-clear:1.75rem] group-data-[overflow-start=true]/tab-strip:[--tab-fade-start:3.25rem] [&::-webkit-scrollbar]:hidden"
+          >
+            <TabsList
+              ref={tabList}
+              variant="line"
+              aria-label="Conversation views"
+              className="h-full"
+            >
+              <TabsTrigger
+                value="messages"
+                className="h-10 shrink-0 px-2 after:bottom-1!"
+              >
+                <IconMessageCircle />
+                Messages
+              </TabsTrigger>
+              {canvases.data?.map((canvas) => (
+                <TabsTrigger
+                  key={canvas.id}
+                  value={canvas.id}
+                  onPointerEnter={() => prefetchCanvas(canvas.id)}
+                  onPointerLeave={cancelPrefetch}
+                  onFocus={() => prefetchCanvas(canvas.id)}
+                  onBlur={cancelPrefetch}
+                  className="h-10 max-w-48 shrink-0 px-2 after:bottom-1!"
+                >
+                  <RoomTabCanvasIcon canvas={canvas} />
+                  <span className="truncate">{canvas.title}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
             aria-label="Scroll tabs left"
             onClick={() => scrollTabs('prev')}
-            className="text-muted-foreground hover:text-foreground shrink-0 rounded-full"
+            className="text-muted-foreground hover:text-foreground pointer-events-none invisible absolute left-0 z-10 scale-95 rounded-full opacity-0 transition-[opacity,transform,visibility] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-data-[overflow-start=true]/tab-strip:pointer-events-auto group-data-[overflow-start=true]/tab-strip:visible group-data-[overflow-start=true]/tab-strip:scale-100 group-data-[overflow-start=true]/tab-strip:opacity-100"
           >
             <IconChevronLeft />
           </Button>
-        )}
-
-        <div
-          ref={scrollViewport}
-          onScroll={syncOverflow}
-          className="no-scrollbar min-w-0 overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:hidden"
-        >
-          <TabsList
-            ref={tabList}
-            variant="line"
-            aria-label="Conversation views"
-            className="h-full"
-          >
-            <TabsTrigger
-              value="messages"
-              className="h-10 shrink-0 px-2 after:bottom-1!"
-            >
-              <IconMessageCircle />
-              Messages
-            </TabsTrigger>
-            {canvases.data?.map((canvas) => (
-              <TabsTrigger
-                key={canvas.id}
-                value={canvas.id}
-                onPointerEnter={() => prefetchCanvas(canvas.id)}
-                onPointerLeave={cancelPrefetch}
-                onFocus={() => prefetchCanvas(canvas.id)}
-                onBlur={cancelPrefetch}
-                className="h-10 max-w-48 shrink-0 px-2 after:bottom-1!"
-              >
-                <RoomTabCanvasIcon canvas={canvas} />
-                <span className="truncate">{canvas.title}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
-        {overflow.canScrollEnd && (
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
             aria-label="Scroll tabs right"
             onClick={() => scrollTabs('next')}
-            className="text-muted-foreground hover:text-foreground shrink-0 rounded-full"
+            className="text-muted-foreground hover:text-foreground pointer-events-none invisible absolute right-0 z-10 scale-95 rounded-full opacity-0 transition-[opacity,transform,visibility] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-data-[overflow-end=true]/tab-strip:pointer-events-auto group-data-[overflow-end=true]/tab-strip:visible group-data-[overflow-end=true]/tab-strip:scale-100 group-data-[overflow-end=true]/tab-strip:opacity-100"
           >
             <IconChevronRight />
           </Button>
-        )}
-        <RoomTabsAddMenu
-          roomId={roomId}
-          onCreated={(canvasId) => void setTab(canvasId)}
-        />
+        </div>
+        <RoomTabsAddMenu roomId={roomId} onCreated={selectTab} />
       </div>
 
       {banner}

@@ -66,11 +66,6 @@ export interface TabStripOverflow {
   canScrollEnd: boolean;
 }
 
-export const EMPTY_TAB_STRIP_OVERFLOW: TabStripOverflow = {
-  canScrollStart: false,
-  canScrollEnd: false,
-};
-
 export function readTabStripOverflow(metrics: {
   scrollLeft: number;
   clientWidth: number;
