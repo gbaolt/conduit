@@ -71,7 +71,11 @@ function WorkspaceMenu() {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button size="sm" variant="ghost" className="text-lg font-bold" />
+            <Button
+              size="sm"
+              variant="ghost"
+              className="min-w-0 shrink text-lg font-bold"
+            />
           }
         >
           <span className="truncate">{name}</span>

@@ -8,7 +8,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
-import { ScrollArea, ScrollBar } from '@conduit/ui/components/scroll-area';
 import {
   Tabs,
   TabsContent,
@@ -22,6 +21,8 @@ import {
 } from '@conduit/ui/components/tooltip';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import {
+  IconChevronLeft,
+  IconChevronRight,
   IconLayoutBoard,
   IconMessageCircle,
   IconPlus,
@@ -39,10 +40,14 @@ import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
 import {
+  EMPTY_TAB_STRIP_OVERFLOW,
   prefetchTargetCanvasId,
+  readTabStripOverflow,
   resolveRoomTab,
   type RoomCanvasIds,
   roomTabParam,
+  type TabStripOverflow,
+  tabStripScrollDelta,
   updateMountedCanvasTabs,
 } from '../lib/room-tab';
 
@@ -92,7 +97,7 @@ function RoomTabsAddMenu({
                   size="icon-xs"
                   aria-label={label}
                   disabled={create.isPending}
-                  className="group text-muted-foreground hover:text-foreground mb-1 shrink-0 translate-y-0.5 rounded-full"
+                  className="group text-muted-foreground hover:text-foreground shrink-0 rounded-full"
                 />
               }
             />
@@ -148,7 +153,11 @@ export function RoomTabs({
   const queryClient = useQueryClient();
   const activeRoomRef = useRef<string | null>(roomId);
   const prefetchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const scrollViewport = useRef<HTMLDivElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState<TabStripOverflow>(
+    EMPTY_TAB_STRIP_OVERFLOW
+  );
   const canvases = useQuery(roomCanvasesQuery(roomId));
   // A failed refresh keeps the tabs it already had.
   let ids: RoomCanvasIds = canvases.isError ? 'failed' : 'pending';
@@ -166,7 +175,6 @@ export function RoomTabs({
     validIds
   );
   const handleDeleted = (deletedId: string) => {
-    // Guard against both unmount/room change and pre-effect URL navigation before touching `?tab=`.
     if (
       activeRoomRef.current !== roomId ||
       window.location.pathname.split('/').at(-1) !== roomId
@@ -216,21 +224,59 @@ export function RoomTabs({
     });
   }, [roomId, active, canvases.data]);
 
-  useEffect(() => {
-    const list = tabList.current;
-    if (!list) return;
-    // Opening a side panel narrows the strip, which can push the active tab out of view.
-    const observer = new ResizeObserver(() =>
-      list
-        .querySelector('[data-active]')
-        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  const syncOverflow = () => {
+    const viewport = scrollViewport.current;
+    if (!viewport) return;
+
+    const next = readTabStripOverflow({
+      scrollLeft: viewport.scrollLeft,
+      clientWidth: viewport.clientWidth,
+      scrollWidth: viewport.scrollWidth,
+    });
+
+    setOverflow((current) =>
+      current.canScrollStart === next.canScrollStart &&
+      current.canScrollEnd === next.canScrollEnd
+        ? current
+        : next
     );
-    observer.observe(list.parentElement ?? list);
+  };
+
+  const scrollTabs = (direction: 'prev' | 'next') => {
+    const viewport = scrollViewport.current;
+    if (!viewport) return;
+    viewport.scrollBy({
+      left: tabStripScrollDelta(viewport.clientWidth, direction),
+      behavior: 'smooth',
+    });
+  };
+
+  useEffect(() => {
+    const viewport = scrollViewport.current;
+    const list = tabList.current;
+    if (!viewport || !list) return;
+
+    const bar = viewport.parentElement;
+
+    syncOverflow();
+
+    const observer = new ResizeObserver((entries) => {
+      if (bar && entries.some((entry) => entry.target === bar)) {
+        list
+          .querySelector('[data-active]')
+          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      syncOverflow();
+    });
+
+    if (bar) observer.observe(bar);
+    observer.observe(viewport);
+    observer.observe(list);
+
     return () => observer.disconnect();
   }, [active, canvases.data]);
 
   useEffect(() => {
-    // Start canvases.get and warm the canvas chunks alongside roomCanvasesQuery on direct ?tab=<canvasId> links.
     if (!prefetchTarget) return;
     warmCanvasChunks();
     void queryClient.prefetchQuery(canvasQuery(prefetchTarget));
@@ -243,7 +289,24 @@ export function RoomTabs({
       className="min-h-0 flex-1 gap-0"
     >
       <div className="flex shrink-0 items-center gap-1 border-b px-4">
-        <ScrollArea className="-mb-2 h-10 min-w-0 overflow-y-hidden">
+        {overflow.canScrollStart && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Scroll tabs left"
+            onClick={() => scrollTabs('prev')}
+            className="text-muted-foreground hover:text-foreground shrink-0 rounded-full"
+          >
+            <IconChevronLeft />
+          </Button>
+        )}
+
+        <div
+          ref={scrollViewport}
+          onScroll={syncOverflow}
+          className="no-scrollbar min-w-0 overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:hidden"
+        >
           <TabsList
             ref={tabList}
             variant="line"
@@ -272,11 +335,19 @@ export function RoomTabs({
               </TabsTrigger>
             ))}
           </TabsList>
-          <ScrollBar
-            orientation="horizontal"
-            className="-translate-y-2 opacity-0 transition-opacity data-hovering:opacity-100 data-scrolling:opacity-100"
-          />
-        </ScrollArea>
+        </div>
+        {overflow.canScrollEnd && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Scroll tabs right"
+            onClick={() => scrollTabs('next')}
+            className="text-muted-foreground hover:text-foreground shrink-0 rounded-full"
+          >
+            <IconChevronRight />
+          </Button>
+        )}
         <RoomTabsAddMenu
           roomId={roomId}
           onCreated={(canvasId) => void setTab(canvasId)}

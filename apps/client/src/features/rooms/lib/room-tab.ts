@@ -56,3 +56,41 @@ export function updateMountedCanvasTabs(
   next.push(active);
   return next.length > maxMounted ? next.slice(next.length - maxMounted) : next;
 }
+
+const SCROLL_EPSILON = 1;
+const MIN_TAB_SCROLL_STEP = 120;
+const TAB_SCROLL_STEP_RATIO = 0.75;
+
+export interface TabStripOverflow {
+  canScrollStart: boolean;
+  canScrollEnd: boolean;
+}
+
+export const EMPTY_TAB_STRIP_OVERFLOW: TabStripOverflow = {
+  canScrollStart: false,
+  canScrollEnd: false,
+};
+
+export function readTabStripOverflow(metrics: {
+  scrollLeft: number;
+  clientWidth: number;
+  scrollWidth: number;
+}): TabStripOverflow {
+  return {
+    canScrollStart: metrics.scrollLeft > SCROLL_EPSILON,
+    canScrollEnd:
+      metrics.scrollLeft + metrics.clientWidth <
+      metrics.scrollWidth - SCROLL_EPSILON,
+  };
+}
+
+export function tabStripScrollDelta(
+  clientWidth: number,
+  direction: 'prev' | 'next'
+): number {
+  const step = Math.max(
+    MIN_TAB_SCROLL_STEP,
+    Math.round(clientWidth * TAB_SCROLL_STEP_RATIO)
+  );
+  return direction === 'prev' ? -step : step;
+}

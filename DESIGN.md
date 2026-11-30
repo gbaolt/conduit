@@ -13,13 +13,20 @@ UI taste for Conduit, written from corrections the owner made. Every rule here i
 - **Tabs directly under a page header have no top border.** The header and its tabs read as one block. Only the line under the tabs stays.
   Why: a line between them cuts the header off from its own tabs.
   <!-- 2026-11-13: "I don't like the top border of the view tabs, remove it" -->
+- **Overflowing horizontal `TabsList` (`variant="line"`) strips wrap in a `min-w-0 overflow-x-auto overflow-y-hidden no-scrollbar` container with no fixed height (`h-*`), and scroll with flanking `Button` chevrons (`variant="ghost"`, `size="icon-xs"`), never a visible `ScrollBar`.**
+  Why: a fixed height on the wrapper offsets the active underline from the bar's `border-b`; a visible horizontal scrollbar looks like the active-tab underline; omitting `min-w-0` stretches the page column.
+  <!-- 2026-11-30: "I want to use chevrons for room-tabs.tsx instead of scrollbar"; "there's a weird gap from the tab triggers to the bottom border. I removed the gap by removing h-10 from the div." -->
 - **Every empty, no-results and error state uses the `Empty` parts from `@conduit/ui/components/empty`, centred in the area the content would fill.** Give it an icon, a title, one sentence and at most one action. Let the scroll area stretch so it centres vertically.
   Why: a centred empty state reads as deliberate, not as a broken list.
   In a chat, a turn the AI couldn't answer, or one that failed, shows inside the transcript under its question, so the earlier turns stay in view. A chat with no turns is still a centred `Empty`.
   <!-- 2026-11-13: "render the empty states at the center of the page using empty.tsx" -->
-- **Grouped controls (button groups, toggle groups) and popups (select, dropdown, combobox content) use `rounded-md`. Items inside a menu use `rounded-sm`.** Never `rounded-lg` on these.
-  Why: a radius nested inside another must be smaller than its container.
+- **Modals and popovers (`Dialog`, `Popover`) use `rounded-lg`, never `rounded-xl`. Form fields (`Input`, `Textarea`), grouped controls (button groups, toggle groups), and menus (`Select`, `DropdownMenu`, `Combobox`) use `rounded-md`, never `rounded-lg`. Items inside a menu use `rounded-sm`.**
+  Why: a radius nested inside another must be smaller than its container, keeping one consistent three-tier radius hierarchy.
   <!-- 2026-11-13: owner changed rounded-lg → rounded-md in button-group, toggle-group, select; rounded-md → rounded-sm on menu items -->
+  <!-- 2026-11-30: commit 5b8ecfe changed dialog rounded-xl → rounded-lg, textarea rounded-lg → rounded-md -->
+- **Popover forms with action buttons place those buttons in a full-bleed tinted footer (`bg-muted/50 -mx-2 -mb-2 border-t p-2 rounded-b-lg`), matching `DialogFooter`.**
+  Why: gives popover forms the same visual separation between body and actions as dialogs instead of floating buttons inside the form padding.
+  <!-- 2026-11-30: commit 5b8ecfe updated popover.tsx p-2.5 → p-2 and canvas-comment-popover.tsx footer to bg-muted/50 -mx-2 -mb-2 border-t p-2 rounded-b-lg -->
 
 - **Every AI feature a person starts (thread, channel and DM summaries, Catch me up, and any new one) opens in a `Dialog`. Never render its output inline in the page.** Passive AI labels, such as the urgency note on an Activity row, stay inline. Ask Conduit is the one exception: it is a chat, so it opens in the side card from xl and in a right `Sheet` below it, where it stays open beside the message it cites.
   Why: the output is temporary and must not push the conversation or the feed around.
@@ -31,6 +38,9 @@ UI taste for Conduit, written from corrections the owner made. Every rule here i
 - **Link-style text and mention pills use `text-link` (the `--color-link` token), never `text-primary`.**
   Why: the primary color is for actions, so links get their own color.
   <!-- 2026-11-09: owner replaced text-primary / --color-primary with text-link / --color-link in message-row and typeset.css -->
+- **Inline text highlights (`<mark>` and editor comment marks) always set `text-inherit` or `text-foreground` and maintain readable contrast in both light and dark themes.** Never rely on the browser's default `<mark>` text color.
+  Why: the browser default `<mark>` uses black text, which becomes unreadable on dark-theme translucent highlights.
+  <!-- 2026-11-30: "the texts that got commented are really hard to read"; "None focused comments are still very hard to read" -->
 
 ## Typography
 
@@ -53,6 +63,18 @@ UI taste for Conduit, written from corrections the owner made. Every rule here i
 - **Form layouts use the `Field` parts (`FieldSet`, `FieldLegend`, `FieldGroup`, `Field`, `FieldLabel`, `FieldDescription`). Never a raw `<fieldset>`, `<legend>` or `<label>`.**
   Why: form spacing and the label-to-input link stay the same everywhere. Lint enforces it.
   <!-- 2026-11-13: "Why not use field.tsx components for feed-filter-popover.tsx?" -->
+- **Panel headers (`h-12` / `min-h-12`) with a `size="icon-sm"` (32px) button on the right use `pl-4 pr-2`, never symmetric `px-4`.**
+  Why: top and bottom inset around a 32px button in a 48px header is 8px (`2`), so `pr-2` keeps the right inset equal to the top and bottom insets instead of leaving 16px on the right.
+  <!-- 2026-11-30: "the canvas-history-panel.tsx header so that the top and left padding to the close button are the same"; commit 5b8ecfe in canvas-comments-panel.tsx -->
+- **Corner-anchored overlay buttons inside a media or banner container use equal inset on both edges (`right-2 bottom-2`), never asymmetric offsets.**
+  Why: asymmetric corner offsets (such as `right-4 bottom-3`) make the button look misaligned against the container's corner.
+  <!-- 2026-11-30: owner changed Change cover button in canvas-heading.tsx from right-4 bottom-3 to right-2 bottom-2 -->
+- **Compact count `Badge`s inside menu items sit next to the label (`ml-1 px-1 py-0`), never pushed to the far edge with `ml-auto`.**
+  Why: keeps the count visually attached to its label and reserves the far-right column of a menu row for shortcuts or submenu chevrons.
+  <!-- 2026-11-30: owner changed Badge in canvas-action-menu.tsx from ml-auto to ml-1 px-1 py-0 -->
+- **A `Button` holding truncating text (`<span className="truncate">`) inside a flex row always sets `min-w-0 shrink` (overriding `buttonVariants`'s default `shrink-0`), and every flex ancestor between it and the bounded container sets `min-w-0`.**
+  Why: `Button` ships with `shrink-0`, so a long name refuses to shrink and pushes sibling action buttons out of the header.
+  <!-- 2026-11-30: "the workspace name is too long that makes the settings and new message buttons overflown. Fix that using truncate an add a rule too." -->
 
 ## Motion
 

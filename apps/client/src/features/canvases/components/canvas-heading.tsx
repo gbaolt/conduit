@@ -109,7 +109,7 @@ export function CanvasCover({ canvas }: { canvas: CanvasDocument }) {
             <Button
               variant="secondary"
               size="sm"
-              className="absolute right-4 bottom-3 opacity-0 transition-opacity group-hover/cover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 [@media(hover:none)]:opacity-100"
+              className="absolute right-2 bottom-2 opacity-0 transition-opacity group-hover/cover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <IconPhoto data-icon="inline-start" />
               Change cover
