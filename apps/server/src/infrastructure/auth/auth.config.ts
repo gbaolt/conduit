@@ -28,6 +28,7 @@ function getCookieAdvanced(baseURL: string) {
   const domain = process.env.AUTH_COOKIE_DOMAIN;
 
   return {
+    database: { joins: true },
     useSecureCookies: baseURL.startsWith('https://'),
     // Cloudflare sets cf-connecting-ip itself; elsewhere a client could forge it.
     ipAddress: {

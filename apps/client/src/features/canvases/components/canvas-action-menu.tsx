@@ -189,7 +189,7 @@ export function CanvasActionMenu({
               <IconMessage2 data-slot="icon" />
               Comments
               {openThreads > 0 && (
-                <Badge variant="secondary" className="ml-auto">
+                <Badge variant="secondary" className="ml-1 px-1 py-0">
                   {openThreads}
                 </Badge>
               )}

@@ -549,4 +549,43 @@ describe('createNeonYjsProvider', () => {
     expect(text(a.doc)).toBe(text(b.doc));
     expect(text(a.doc)).toHaveLength(8);
   });
+
+  it('keeps at most one awareness request in flight and coalesces intermediate updates', async () => {
+    const { provider, api, open } = setup();
+    let resolveInFlight!: () => void;
+    api.setAwareness.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveInFlight = resolve;
+        })
+    );
+    await open();
+
+    const cursor = (offset: number) => ({
+      name: 'User A',
+      color: '#2563eb',
+      focusing: true,
+      anchorPos: {
+        item: { client: 1, clock: offset },
+        type: null,
+        tname: null,
+        assoc: 0,
+      },
+      focusPos: null,
+      awarenessData: {},
+    });
+
+    provider.awareness.setLocalState(cursor(1));
+    expect(api.setAwareness).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(150);
+    provider.awareness.setLocalState(cursor(2));
+    await vi.advanceTimersByTimeAsync(150);
+    provider.awareness.setLocalState(cursor(3));
+    expect(api.setAwareness).toHaveBeenCalledTimes(1);
+
+    resolveInFlight();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.setAwareness).toHaveBeenCalledTimes(2);
+  });
 });

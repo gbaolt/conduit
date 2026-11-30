@@ -393,14 +393,14 @@ function CanvasEditorLive({
         <CanvasLiveOpenError reason={deniedReason} onRetry={onReopen} />
       )}
       {deniedReason !== null && loaded && (
-        <Alert role="alert" className="animate-canvas-pop-in mb-4">
+        <Alert role="alert" className="animate-canvas-pop-in mb-4 ml-8 w-auto">
           <IconPlugConnectedX />
           <AlertTitle>Live editing paused</AlertTitle>
           <AlertDescription>{deniedReason}</AlertDescription>
         </Alert>
       )}
       {deniedReason === null && offline && (
-        <Alert role="status" className="animate-canvas-pop-in mb-4">
+        <Alert role="status" className="animate-canvas-pop-in mb-4 ml-8 w-auto">
           <IconPlugConnectedX />
           <AlertTitle>Reconnecting to live collaboration…</AlertTitle>
           <AlertDescription>

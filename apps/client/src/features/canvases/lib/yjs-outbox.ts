@@ -124,8 +124,8 @@ export function createYjsOutbox({
         }
         queue.shift();
         if (queue.length > 0) sendHead();
+        else if (pending.length > 0) flush();
         else if (closed) stop();
-        else schedule();
       },
       () => {
         sending = false;
@@ -158,7 +158,10 @@ export function createYjsOutbox({
   const onUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === remoteOrigin) return;
     pending.push({ update, seed: seeding });
-    if (!sending && queue.length === 0) schedule();
+    if (!sending && queue.length === 0) {
+      if (seeding) schedule();
+      else flush();
+    }
   };
 
   /**

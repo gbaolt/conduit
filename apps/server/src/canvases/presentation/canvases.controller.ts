@@ -1,3 +1,5 @@
+import { performance } from 'node:perf_hooks';
+
 import { contract } from '@conduit/contract';
 import { Controller, Inject } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
@@ -11,7 +13,10 @@ import {
   CanvasesService,
   type CanvasViewerScope,
 } from '@/canvases/application/canvases.service';
-import { authorized } from '@/infrastructure/orpc/authorized';
+import {
+  appendServerTiming,
+  authorized,
+} from '@/infrastructure/orpc/authorized';
 import { translateStreamErrors } from '@/infrastructure/orpc/errors';
 import { workspaceMember } from '@/infrastructure/orpc/workspace-member';
 import { arcjet } from '@/infrastructure/security/procedure.middleware';
@@ -169,34 +174,53 @@ export class CanvasesController {
   appendYjs() {
     return implement(contract.canvases.appendYjs)
       .use(authorized)
-      .use(arcjet.collaboration)
-      .use(workspaceMember)
-      .handler(({ context, input }) =>
-        this.canvasesService.appendYjs(viewerOf(context), input, waitUntil)
-      );
+      .use(arcjet.collaborationWithWorkspace)
+      .handler(async ({ context, input }) => {
+        const start = performance.now();
+        try {
+          return await this.canvasesService.appendYjs(
+            viewerOf(context),
+            input,
+            waitUntil
+          );
+        } finally {
+          appendServerTiming(
+            context.response,
+            'append',
+            performance.now() - start
+          );
+        }
+      });
   }
 
   @Implement(contract.canvases.setAwareness)
   setAwareness() {
     return implement(contract.canvases.setAwareness)
       .use(authorized)
-      .use(arcjet.collaboration)
-      .use(workspaceMember)
-      .handler(({ context, input }) =>
-        this.canvasesService.setAwareness(
-          viewerOf(context),
-          input,
-          context.user.name
-        )
-      );
+      .use(arcjet.collaborationWithWorkspace)
+      .handler(async ({ context, input }) => {
+        const start = performance.now();
+        try {
+          return await this.canvasesService.setAwareness(
+            viewerOf(context),
+            input,
+            context.user.name
+          );
+        } finally {
+          appendServerTiming(
+            context.response,
+            'awareness',
+            performance.now() - start
+          );
+        }
+      });
   }
 
   @Implement(contract.canvases.clearAwareness)
   clearAwareness() {
     return implement(contract.canvases.clearAwareness)
       .use(authorized)
-      .use(arcjet.collaboration)
-      .use(workspaceMember)
+      .use(arcjet.collaborationWithWorkspace)
       .handler(({ context, input }) =>
         this.canvasesService.clearAwareness(viewerOf(context), input)
       );

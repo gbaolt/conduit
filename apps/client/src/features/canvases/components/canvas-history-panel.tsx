@@ -211,7 +211,7 @@ function CanvasHistoryPanelList({
 function CanvasHistoryPanelContent(props: CanvasHistoryPanelProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 border-b pr-2 pl-4">
         <h2 className="text-base font-semibold">History</h2>
         {props.canEdit && (
           <Button

@@ -25,23 +25,32 @@ export async function appendCanvasYjs(
     throw canvasError('INVALID_YJS_UPDATE');
   }
 
-  const refusal = await canvases.appendYjs(batch).catch((error: unknown) => {
-    if (
-      error instanceof DomainError &&
-      error.code === 'CANVAS_YJS_SIZE_LIMIT'
-    ) {
-      return error;
-    }
-    throw error;
-  });
-  const compaction = canvases
-    .compactCanvasYjs(batch.canvasId, { atSizeLimit: Boolean(refusal) })
+  let checkCompaction = true;
+  const refusal = await canvases
+    .appendYjs(batch)
+    .then((shouldCheck) => {
+      checkCompaction = shouldCheck;
+      return undefined;
+    })
     .catch((error: unknown) => {
-      logger.warn(
-        `Could not compact Yjs updates for ${batch.canvasId}: ${error}`
-      );
+      if (
+        error instanceof DomainError &&
+        error.code === 'CANVAS_YJS_SIZE_LIMIT'
+      ) {
+        return error;
+      }
+      throw error;
     });
-  if (defer) defer(compaction);
-  else await compaction;
+  if (checkCompaction || refusal) {
+    const compaction = canvases
+      .compactCanvasYjs(batch.canvasId, { atSizeLimit: Boolean(refusal) })
+      .catch((error: unknown) => {
+        logger.warn(
+          `Could not compact Yjs updates for ${batch.canvasId}: ${error}`
+        );
+      });
+    if (defer) defer(compaction);
+    else await compaction;
+  }
   if (refusal) throw refusal;
 }

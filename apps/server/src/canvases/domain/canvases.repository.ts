@@ -104,7 +104,7 @@ export abstract class CanvasesRepository {
     canvasId: string
   ): Promise<CanvasPolicyFields | null>;
 
-  abstract appendYjs(batch: CanvasYjsBatch): Promise<void>;
+  abstract appendYjs(batch: CanvasYjsBatch): Promise<boolean>;
   abstract compactCanvasYjs(
     canvasId: string,
     options?: { atSizeLimit: boolean }

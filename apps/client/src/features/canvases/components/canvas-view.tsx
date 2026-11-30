@@ -74,6 +74,9 @@ export function CanvasView({
   const shareOpened = useOpenedOnce(sharing);
   // Comments and History share the side card, so opening one closes the other.
   const [panel, setPanel] = useState<'comments' | 'history' | null>(null);
+  // Close the side card when this tab hides, so it does not linger beside the next tab.
+  if (!active && panel !== null) setPanel(null);
+  useEffect(() => () => setPanel(null), []);
   const [savingVersion, setSavingVersion] = useState(false);
   const panelSetter = (name: 'comments' | 'history') => (open: boolean) =>
     setPanel((current) => {

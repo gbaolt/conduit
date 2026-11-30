@@ -1,9 +1,13 @@
+import { performance } from 'node:perf_hooks';
+
 import { type ArcjetNest, detectBot, slidingWindow } from '@arcjet/nest';
 import { CanvasIdInputSchema } from '@conduit/contract';
 import { ORPCError, os } from '@orpc/server';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 
-import type { User } from '@/infrastructure/auth/auth.config';
+import type { Session, User } from '@/infrastructure/auth/auth.config';
+import { appendServerTiming } from '@/infrastructure/orpc/authorized';
+import type { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
 
 const bots = detectBot({
   mode: 'LIVE',
@@ -46,6 +50,46 @@ function rateLimit(maxPerMinute: number, subject: Subject) {
   });
 }
 
+async function enforceArcjet(
+  limits: ReturnType<typeof rateLimit>[number][],
+  subject: Subject,
+  context: {
+    request: Request;
+    response?: Response;
+    arcjet: ArcjetNest;
+    user?: User;
+    organizationId?: string;
+  },
+  input: unknown
+) {
+  const start = performance.now();
+  const client = context.arcjet.withRule(bots).withRule(limits);
+  const decision = await client.protect(
+    context.request,
+    // Arcjet's type combines the characteristics of every possible rule.
+    characteristicsOf(subject, context, input) as Parameters<
+      typeof client.protect
+    >[1]
+  );
+  appendServerTiming(context.response, 'arcjet', performance.now() - start);
+
+  if (decision.isErrored()) {
+    console.warn('[arcjet] procedure decision errored', decision.reason);
+  }
+
+  if (decision.isDenied()) {
+    if (decision.reason.isRateLimit()) {
+      throw new ORPCError('TOO_MANY_REQUESTS', {
+        message: 'Too many requests. Please try again later.',
+      });
+    }
+
+    throw new ORPCError('FORBIDDEN', {
+      message: 'Request blocked by security policy.',
+    });
+  }
+}
+
 function security(
   maxPerMinute: number,
   subject: Subject = 'user',
@@ -59,37 +103,58 @@ function security(
   return os
     .$context<{
       request: Request;
+      response?: Response;
       arcjet: ArcjetNest;
       user?: User;
       organizationId?: string;
     }>()
     .middleware(async ({ context, next }, input) => {
-      const client = context.arcjet.withRule(bots).withRule(limits);
-      const decision = await client.protect(
-        context.request,
-        // Arcjet's type combines the characteristics of every possible rule.
-        characteristicsOf(subject, context, input) as Parameters<
-          typeof client.protect
-        >[1]
-      );
+      await enforceArcjet(limits, subject, context, input);
+      return next();
+    });
+}
 
-      if (decision.isErrored()) {
-        console.warn('[arcjet] procedure decision errored', decision.reason);
-      }
+function collaborationWithWorkspace() {
+  const limits = [...rateLimit(2_400, 'canvas'), ...rateLimit(7_200, 'user')];
 
-      if (decision.isDenied()) {
-        if (decision.reason.isRateLimit()) {
-          throw new ORPCError('TOO_MANY_REQUESTS', {
-            message: 'Too many requests. Please try again later.',
-          });
-        }
+  return os
+    .$context<{
+      request: Request;
+      response?: Response;
+      arcjet: ArcjetNest;
+      user: User;
+      session: Session['session'];
+      workspaceMembers: WorkspaceMembersRepository;
+    }>()
+    .middleware(async ({ context, next }, input) => {
+      const organizationId = context.session.activeOrganizationId;
+      const memberStart = performance.now();
+      const [arcjetOutcome, workspaceRole] = await Promise.all([
+        enforceArcjet(limits, 'canvas', context, input).then(
+          () => null,
+          (error: unknown) => error
+        ),
+        organizationId
+          ? context.workspaceMembers
+              .findRole(organizationId, context.user.id)
+              .finally(() => {
+                appendServerTiming(
+                  context.response,
+                  'member',
+                  performance.now() - memberStart
+                );
+              })
+          : Promise.resolve(null),
+      ]);
 
+      if (arcjetOutcome) throw arcjetOutcome;
+      if (!organizationId || !workspaceRole) {
         throw new ORPCError('FORBIDDEN', {
-          message: 'Request blocked by security policy.',
+          message: 'Choose a workspace you belong to.',
         });
       }
 
-      return next();
+      return next({ context: { organizationId, workspaceRole } });
     });
 }
 
@@ -99,6 +164,8 @@ export const arcjet = {
   write: security(40),
   // Three tabs at 20 appends and 10 awareness updates per second use 5,400/minute.
   collaboration: security(2_400, 'canvas', 7_200),
+  /** Runs `collaboration` and `workspaceMember` in parallel, cutting one DB RTT off hot canvas writes. */
+  collaborationWithWorkspace: collaborationWithWorkspace(),
   heavyWrite: security(5),
   /** Chain after `workspaceMember`. For work that spends a shared provider quota, so it limits the workspace, not the member. */
   heavyWriteByWorkspace: security(10, 'workspace'),

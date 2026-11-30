@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   prefetchTargetCanvasId,
+  readTabStripOverflow,
   resolveRoomTab,
+  tabStripScrollDelta,
   updateMountedCanvasTabs,
 } from '../room-tab';
 
@@ -107,5 +109,76 @@ describe('updateMountedCanvasTabs', () => {
     expect(updateMountedCanvasTabs(['c1', 'c2'], 'messages', ['c2'])).toEqual([
       'c2',
     ]);
+  });
+});
+
+describe('readTabStripOverflow', () => {
+  it('reports no overflow when tabs fit inside the viewport', () => {
+    expect(
+      readTabStripOverflow({
+        scrollLeft: 0,
+        clientWidth: 400,
+        scrollWidth: 400,
+      })
+    ).toEqual({ canScrollStart: false, canScrollEnd: false });
+    expect(
+      readTabStripOverflow({
+        scrollLeft: 0,
+        clientWidth: 400,
+        scrollWidth: 320,
+      })
+    ).toEqual({ canScrollStart: false, canScrollEnd: false });
+  });
+
+  it('reports only end overflow at the start edge', () => {
+    expect(
+      readTabStripOverflow({
+        scrollLeft: 0,
+        clientWidth: 400,
+        scrollWidth: 700,
+      })
+    ).toEqual({ canScrollStart: false, canScrollEnd: true });
+  });
+
+  it('reports both edges when scrolled into the middle', () => {
+    expect(
+      readTabStripOverflow({
+        scrollLeft: 120,
+        clientWidth: 400,
+        scrollWidth: 700,
+      })
+    ).toEqual({ canScrollStart: true, canScrollEnd: true });
+  });
+
+  it('reports only start overflow at the end edge', () => {
+    expect(
+      readTabStripOverflow({
+        scrollLeft: 300,
+        clientWidth: 400,
+        scrollWidth: 700,
+      })
+    ).toEqual({ canScrollStart: true, canScrollEnd: false });
+  });
+
+  it('ignores subpixel rounding within 1px of either edge', () => {
+    expect(
+      readTabStripOverflow({
+        scrollLeft: 0.75,
+        clientWidth: 400,
+        scrollWidth: 401.5,
+      })
+    ).toEqual({ canScrollStart: false, canScrollEnd: false });
+  });
+});
+
+describe('tabStripScrollDelta', () => {
+  it('scrolls by 75% of the viewport width in the requested direction', () => {
+    expect(tabStripScrollDelta(400, 'next')).toBe(300);
+    expect(tabStripScrollDelta(400, 'prev')).toBe(-300);
+  });
+
+  it('enforces a 120px minimum step on narrow viewports', () => {
+    expect(tabStripScrollDelta(100, 'next')).toBe(120);
+    expect(tabStripScrollDelta(100, 'prev')).toBe(-120);
   });
 });

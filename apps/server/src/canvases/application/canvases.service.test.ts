@@ -6,7 +6,6 @@ import {
   cursorColorOf,
   type Room,
 } from '@conduit/contract';
-import type { Prisma } from '@generated/prisma/client';
 import { createProcedureClient, implement, os } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -291,6 +290,7 @@ function setup(
       async ({ canvasId, update }) => {
         const updates = yjsUpdates.get(canvasId) ?? [];
         yjsUpdates.set(canvasId, [...updates, update]);
+        return true;
       }
     ),
     compactCanvasYjs: vi.fn<CanvasesRepository['compactCanvasYjs']>(
@@ -1956,7 +1956,7 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     expect(accepted).toBeDefined();
     expect(results).toEqual(
       expect.arrayContaining([
-        { status: 'fulfilled', value: undefined },
+        { status: 'fulfilled', value: expect.any(Boolean) },
         {
           status: 'rejected',
           reason: expect.objectContaining({ code: 'CANVAS_YJS_SIZE_LIMIT' }),
@@ -1965,7 +1965,7 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     );
     const retry = batches.find(({ batchId }) => batchId === accepted?.batchId);
     if (!retry) throw new Error('Missing accepted batch.');
-    await expect(repository.appendYjs(retry)).resolves.toBeUndefined();
+    await expect(repository.appendYjs(retry)).resolves.toBe(false);
     expect(
       await prisma.canvasYjsUpdate.count({ where: { canvasId: canvas.id } })
     ).toBe(1);
@@ -1988,57 +1988,20 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     const released = new Promise<void>((resolve) => {
       releaseAppend = resolve;
     });
-    function holdAfterInsert<T>(
-      work: (tx: Prisma.TransactionClient) => Promise<T>
-    ) {
-      return prisma.$transaction(
-        (tx) => {
-          const execute = async (
-            query: TemplateStringsArray | Prisma.Sql,
-            ...values: unknown[]
-          ) => {
-            const result = await tx.$executeRaw(query, ...values);
-            if (
-              Array.isArray(query) &&
-              query[0]?.includes('INSERT INTO "CanvasYjsUpdate"')
-            ) {
-              const row = await tx.canvasYjsUpdate.findUniqueOrThrow({
-                where: {
-                  canvasId_batchId: { canvasId: canvas.id, batchId: 'lower' },
-                },
-                select: { id: true },
-              });
-              announceInsert(row.id);
-              await released;
-            }
-            return result;
-          };
-          return work(
-            new Proxy(tx, {
-              get(target, property, receiver) {
-                if (property === '$executeRaw') return execute;
-                return Reflect.get(target, property, receiver);
-              },
-            })
-          );
-        },
-        { timeout: 15_000 }
-      );
-    }
-    const heldRepository = new PrismaCanvasesRepository(
-      new Proxy(prisma, {
-        get(target, property, receiver) {
-          if (property === '$transaction') return holdAfterInsert;
-          return Reflect.get(target, property, receiver);
-        },
-      })
+    const openAppend = prisma.$transaction(
+      async (tx) => {
+        const [row] = await tx.$queryRaw<{ id: bigint }[]>`
+          INSERT INTO "CanvasYjsUpdate" ("canvasId", "clientId", "batchId", "update")
+          SELECT ${canvas.id}, ${BigInt(clientId)}, ${'lower'}, ${fill}
+          FROM (SELECT pg_advisory_xact_lock_shared(hashtextextended(${`canvas-yjs:${canvas.id}`}, 0))) AS locked
+          RETURNING "id"
+        `;
+        if (!row) throw new Error('Missing inserted row id.');
+        announceInsert(row.id);
+        await released;
+      },
+      { timeout: 15_000 }
     );
-    const openAppend = heldRepository.appendYjs({
-      canvasId: canvas.id,
-      clientId: BigInt(clientId),
-      batchId: 'lower',
-      update: fill,
-    });
 
     let higherId: string;
     try {
