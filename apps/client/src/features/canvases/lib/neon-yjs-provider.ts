@@ -334,6 +334,8 @@ export function createNeonYjsProvider({
     let openTimer: ReturnType<typeof setTimeout> | undefined;
     let awarenessTimer: ReturnType<typeof setTimeout> | undefined;
     let lastAwarenessAt = 0;
+    let awarenessInFlight = false;
+    let awarenessPending = false;
 
     const wait = (ms: number) =>
       new Promise((resolve) => {
@@ -417,10 +419,23 @@ export function createNeonYjsProvider({
       }
     };
 
+    const scheduleAwareness = () => {
+      if (stopped || awarenessTimer) return;
+      const delay = lastAwarenessAt + AWARENESS_THROTTLE_MS - Date.now();
+      if (delay <= 0) sendAwareness();
+      else awarenessTimer = setTimeout(sendAwareness, delay);
+    };
+
     const sendAwareness = () => {
       clearTimeout(awarenessTimer);
       awarenessTimer = undefined;
       if (stopped || awareness.getLocalState() === null) return;
+      if (awarenessInFlight) {
+        awarenessPending = true;
+        return;
+      }
+      awarenessInFlight = true;
+      awarenessPending = false;
       lastAwarenessAt = Date.now();
       void api
         .setAwareness({
@@ -428,7 +443,14 @@ export function createNeonYjsProvider({
           clientId,
           update: toBase64(encodeAwarenessUpdate(awareness, [doc.clientID])),
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          awarenessInFlight = false;
+          if (awarenessPending && !stopped) {
+            awarenessPending = false;
+            scheduleAwareness();
+          }
+        });
     };
 
     const onLocalAwareness = (
@@ -437,10 +459,12 @@ export function createNeonYjsProvider({
     ) => {
       if (origin === provider) return;
       const ids = [...changes.added, ...changes.updated, ...changes.removed];
-      if (!ids.includes(doc.clientID) || awarenessTimer) return;
-      const delay = lastAwarenessAt + AWARENESS_THROTTLE_MS - Date.now();
-      if (delay <= 0) sendAwareness();
-      else awarenessTimer = setTimeout(sendAwareness, delay);
+      if (!ids.includes(doc.clientID)) return;
+      if (awarenessInFlight) {
+        awarenessPending = true;
+        return;
+      }
+      scheduleAwareness();
     };
 
     // Renewing the local state bumps its clock, so peers keep it past their 30-second timeout.

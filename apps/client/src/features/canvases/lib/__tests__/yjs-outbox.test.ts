@@ -78,4 +78,37 @@ describe('createYjsOutbox', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(send).toHaveBeenCalledTimes(4);
   });
+
+  it('flushes an idle edit immediately and drains pending edits as soon as the in-flight batch settles', async () => {
+    const doc = new Doc();
+    let resolveFirst!: (result: YjsBatchResult) => void;
+    const send = vi
+      .fn<() => Promise<YjsBatchResult>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<YjsBatchResult>((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockResolvedValue('sent');
+    createYjsOutbox({
+      doc,
+      remoteOrigin: 'remote',
+      send,
+      onStatus: () => undefined,
+      onSeedRejected: () => undefined,
+      onRefused: () => undefined,
+    });
+
+    doc.getText('t').insert(0, 'a');
+    expect(send).toHaveBeenCalledTimes(1);
+
+    doc.getText('t').insert(1, 'b');
+    doc.getText('t').insert(2, 'c');
+    expect(send).toHaveBeenCalledTimes(1);
+
+    resolveFirst('sent');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
 });
