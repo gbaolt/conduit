@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nestjs",
+  "regions": ["sin1"],
   "buildCommand": "turbo run build --filter=server",
   "outputDirectory": "dist"
 }

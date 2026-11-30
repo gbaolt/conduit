@@ -84,7 +84,7 @@ export function CanvasLiveOpenError({
   onRetry: () => void;
 }) {
   return (
-    <Alert role="alert">
+    <Alert role="alert" className="ml-8 w-auto">
       <IconAlertTriangle />
       <AlertTitle>Couldn&apos;t open live editing</AlertTitle>
       <AlertDescription>{reason}</AlertDescription>

@@ -42,6 +42,8 @@ export async function createApp() {
   app.enableCors({
     origin: getTrustedOrigins(),
     credentials: true,
+    maxAge: 7200,
+    exposedHeaders: ['Server-Timing'],
   });
 
   app.use((req: Request, res: Response, next: NextFunction) => {
