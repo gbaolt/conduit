@@ -8,7 +8,7 @@ function sameKeys(a: ReadonlySet<NodeKey>, b: ReadonlySet<NodeKey>) {
 }
 
 /** How far a heading must rise past the bottom of the canvas before its section counts as on screen. */
-const HEADING_ENTER_MARGIN = 32;
+const HEADING_ENTER_MARGIN = 64;
 
 /** Headings whose section, from the heading down to the next one shown, is on screen in the canvas. */
 export function useActiveHeadings(
