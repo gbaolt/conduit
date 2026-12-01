@@ -13,7 +13,9 @@ import { SummaryChannelItems } from '@/features/messages/components/summary/summ
 import { RoomGate } from '@/features/rooms/components/room-gate';
 import { RoomPageSkeleton } from '@/features/rooms/components/room-skeletons';
 import { RoomTabs } from '@/features/rooms/components/room-tabs';
+import { prefetchRoom } from '@/features/rooms/lib/prefetch-room';
 import { ThreadLayout } from '@/features/threads/components/thread-layout';
+import { Prefetch } from '@/lib/query/hydration';
 
 export default function DmPage({ params }: PageProps<'/dms/[roomId]'>) {
   return (
@@ -29,23 +31,25 @@ async function Dm({
   const { roomId } = await params;
 
   return (
-    <RoomGate roomId={roomId} kind="dm" title={<DmName roomId={roomId} />}>
-      <CanvasDraftProvider>
-        <ThreadLayout roomId={roomId} threadMenu={<CanvasDraftMenuItem />}>
-          <div className="flex h-full min-h-0 flex-col">
-            <DmHeader roomId={roomId} menu={<SummaryChannelItems isDm />}>
-              <PinnedButton roomId={roomId} />
-            </DmHeader>
-            <RoomTabs roomId={roomId}>
-              <Conversation
-                key={roomId}
-                roomId={roomId}
-                start={<DmIntro roomId={roomId} />}
-              />
-            </RoomTabs>
-          </div>
-        </ThreadLayout>
-      </CanvasDraftProvider>
-    </RoomGate>
+    <Prefetch load={(client) => prefetchRoom(client, roomId)}>
+      <RoomGate roomId={roomId} kind="dm" title={<DmName roomId={roomId} />}>
+        <CanvasDraftProvider>
+          <ThreadLayout roomId={roomId} threadMenu={<CanvasDraftMenuItem />}>
+            <div className="flex h-full min-h-0 flex-col">
+              <DmHeader roomId={roomId} menu={<SummaryChannelItems isDm />}>
+                <PinnedButton roomId={roomId} />
+              </DmHeader>
+              <RoomTabs roomId={roomId}>
+                <Conversation
+                  key={roomId}
+                  roomId={roomId}
+                  start={<DmIntro roomId={roomId} />}
+                />
+              </RoomTabs>
+            </div>
+          </ThreadLayout>
+        </CanvasDraftProvider>
+      </RoomGate>
+    </Prefetch>
   );
 }
