@@ -6,7 +6,10 @@ import {
 } from '@conduit/contract';
 import { Inject, Injectable } from '@nestjs/common';
 
-import { ActivityRepository } from '@/activity/domain/activity.repository';
+import {
+  ActivityRepository,
+  type DraftSave,
+} from '@/activity/domain/activity.repository';
 import { activityError } from '@/activity/domain/activity-errors';
 import { FeedRepository } from '@/feed/domain/feed.repository';
 import { RoomsRepository } from '@/rooms/domain/rooms.repository';
@@ -58,12 +61,16 @@ export class ActivityService {
 
   async getDraft(viewer: ActivityViewer, key: ConversationKey) {
     await this.authorize(viewer, key.roomId, 'view');
-    return { body: await this.activity.getDraft(this.scope(viewer, key)) };
+    return this.activity.getDraft(this.scope(viewer, key));
   }
 
-  async saveDraft(viewer: ActivityViewer, key: ConversationKey, body: string) {
+  async saveDraft(
+    viewer: ActivityViewer,
+    key: ConversationKey,
+    save: DraftSave
+  ) {
     await this.authorize(viewer, key.roomId, 'post');
-    await this.activity.saveDraft(this.scope(viewer, key), body);
+    await this.activity.saveDraft(this.scope(viewer, key), save);
   }
 
   async ping(viewer: ActivityViewer, key: ConversationKey) {

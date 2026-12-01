@@ -69,7 +69,11 @@ export class ActivityController {
       .use(arcjet.write)
       .use(workspaceMember)
       .handler(({ context, input }) =>
-        this.activityService.saveDraft(viewerOf(context), input, input.body)
+        this.activityService.saveDraft(viewerOf(context), input, {
+          body: input.body,
+          deviceId: input.deviceId,
+          revision: input.revision,
+        })
       );
   }
 

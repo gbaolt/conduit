@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
 import { withCallbackURL } from '@/lib/callback-url';
+import { clearDraftCopies } from '@/services/activity/draft-saves';
 
 import { authClient } from './client';
 
@@ -24,6 +25,7 @@ export function useSignOut(returnTo?: string) {
     },
     onSuccess: () => {
       queryClient.clear();
+      clearDraftCopies();
       router.push(withCallbackURL('/sign-in', returnTo) as Route);
       router.refresh();
     },

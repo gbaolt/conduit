@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type {
-  ActivityRepository,
-  ConversationScope,
+import {
+  type ActivityRepository,
+  type ConversationScope,
+  type DraftSave,
+  NO_DRAFT,
 } from '@/activity/domain/activity.repository';
 import { PrismaService } from '@/infrastructure/database/prisma.service';
 
@@ -89,21 +91,21 @@ export class PrismaActivityRepository implements ActivityRepository {
   async getDraft(scope: ConversationScope) {
     const draft = await this.db.draft.findUnique({
       where: keyOf(scope),
-      select: { body: true },
+      select: { body: true, deviceId: true, revision: true },
     });
-    return draft?.body ?? '';
+    return draft ? { ...draft, revision: Number(draft.revision) } : NO_DRAFT;
   }
 
-  async saveDraft(scope: ConversationScope, body: string) {
-    if (body === '') {
-      await this.db.draft.deleteMany({ where: scope });
-      return;
-    }
-    await this.db.draft.upsert({
-      where: keyOf(scope),
-      create: { ...scope, body },
-      update: { body },
-    });
+  async saveDraft(
+    { roomId, userId, parentId }: ConversationScope,
+    { body, deviceId, revision }: DraftSave
+  ) {
+    await this.db.$executeRaw`
+      INSERT INTO "Draft" ("channelId", "userId", "parentId", "body", "deviceId", "revision", "updatedAt")
+      VALUES (${roomId}, ${userId}, ${parentId}, ${body}, ${deviceId}, ${BigInt(revision)}, (now() AT TIME ZONE 'UTC'))
+      ON CONFLICT ("channelId", "userId", "parentId") DO UPDATE
+      SET "body" = EXCLUDED."body", "deviceId" = EXCLUDED."deviceId", "revision" = EXCLUDED."revision", "updatedAt" = (now() AT TIME ZONE 'UTC')
+      WHERE "Draft"."deviceId" <> EXCLUDED."deviceId" OR "Draft"."revision" <= EXCLUDED."revision"`;
   }
 
   async setTyping(scope: ConversationScope, until: Date) {

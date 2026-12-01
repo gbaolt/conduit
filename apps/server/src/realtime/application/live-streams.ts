@@ -82,7 +82,7 @@ export function queryFor(stream: LiveStream, viewer: StreamViewer): LiveQuery {
 FROM "ChannelMember" cm
 JOIN "Channel" c ON c."id" = cm."channelId"
 LEFT JOIN "ReadState" rs ON rs."channelId" = cm."channelId" AND rs."userId" = cm."userId"
-LEFT JOIN "Draft" d ON d."channelId" = cm."channelId" AND d."userId" = cm."userId" AND d."parentId" = ''
+LEFT JOIN "Draft" d ON d."channelId" = cm."channelId" AND d."userId" = cm."userId" AND d."parentId" = '' AND d."body" <> ''
 LEFT JOIN "Message" m ON c."kind" = 'DM' AND m."channelId" = c."id" AND m."createdAt" = c."lastMessageAt" AND m."deletedAt" IS NULL AND (m."parentId" IS NULL OR m."alsoSentToChannel")
 WHERE cm."userId" = $1 AND c."organizationId" = $2`,
         parameters: [viewer.userId, viewer.organizationId],

@@ -124,40 +124,98 @@ describe('ActivityService', () => {
   });
 
   describe('drafts', () => {
+    const save = (body: string, revision = 1, deviceId = 'laptop') => ({
+      body,
+      deviceId,
+      revision,
+    });
+
     it('keeps a thread draft apart from the channel draft', async () => {
       const { service } = setup();
 
-      await service.saveDraft(viewer, { roomId: 'c1' }, 'channel text');
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('channel text'));
       await service.saveDraft(
         viewer,
         { roomId: 'c1', parentId: 'root' },
-        'thread text'
+        save('thread text')
       );
 
-      await expect(service.getDraft(viewer, { roomId: 'c1' })).resolves.toEqual(
-        { body: 'channel text' }
-      );
+      await expect(
+        service.getDraft(viewer, { roomId: 'c1' })
+      ).resolves.toMatchObject({ body: 'channel text' });
       await expect(
         service.getDraft(viewer, { roomId: 'c1', parentId: 'root' })
-      ).resolves.toEqual({ body: 'thread text' });
+      ).resolves.toMatchObject({ body: 'thread text' });
     });
 
-    it('deletes the draft when the body is empty', async () => {
+    it('clears the draft when the body is empty', async () => {
       const { service } = setup();
 
-      await service.saveDraft(viewer, { roomId: 'c1' }, 'text');
-      await service.saveDraft(viewer, { roomId: 'c1' }, '');
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('text', 1));
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('', 2));
+
+      await expect(
+        service.getDraft(viewer, { roomId: 'c1' })
+      ).resolves.toMatchObject({ body: '' });
+    });
+
+    it('ignores a save that lands after a newer one from the same device', async () => {
+      const { service } = setup();
+
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('newer', 2));
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('older', 1));
+
+      await expect(
+        service.getDraft(viewer, { roomId: 'c1' })
+      ).resolves.toMatchObject({ body: 'newer' });
+    });
+
+    it('keeps a cleared draft cleared when a save from before the clear lands late', async () => {
+      const { service } = setup();
+
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('', 2));
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('old text', 1));
+
+      await expect(
+        service.getDraft(viewer, { roomId: 'c1' })
+      ).resolves.toMatchObject({ body: '' });
+    });
+
+    it('stores a repeated save at the same revision, as a retry sends', async () => {
+      const { service } = setup();
+
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('first', 5));
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('second', 5));
 
       await expect(service.getDraft(viewer, { roomId: 'c1' })).resolves.toEqual(
-        { body: '' }
+        {
+          body: 'second',
+          deviceId: 'laptop',
+          revision: 5,
+        }
       );
+    });
+
+    it('takes a save from another device whatever its clock says', async () => {
+      const { service } = setup();
+
+      await service.saveDraft(viewer, { roomId: 'c1' }, save('laptop', 9000));
+      await service.saveDraft(
+        viewer,
+        { roomId: 'c1' },
+        save('phone', 1, 'phone')
+      );
+
+      await expect(
+        service.getDraft(viewer, { roomId: 'c1' })
+      ).resolves.toMatchObject({ body: 'phone' });
     });
 
     it('refuses a draft in an archived channel', async () => {
       const { service } = setup({ archivedAt: new Date() });
 
       await expect(
-        service.saveDraft(viewer, { roomId: 'c1' }, 'text')
+        service.saveDraft(viewer, { roomId: 'c1' }, save('text'))
       ).rejects.toMatchObject({ code: 'CHANNEL_ARCHIVED' });
     });
   });

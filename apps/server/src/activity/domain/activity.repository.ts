@@ -5,6 +5,12 @@ export type ConversationScope = {
   parentId: string;
 };
 
+/** One save of a draft: the text, and the device and revision that order it among that device's saves. */
+export type DraftSave = { body: string; deviceId: string; revision: number };
+
+/** No draft: an empty body, saved by no device. */
+export const NO_DRAFT: DraftSave = { body: '', deviceId: '', revision: 0 };
+
 /** What members are doing: reading, drafting, typing, and being online. Callers check channel access first. */
 export abstract class ActivityRepository {
   /**
@@ -27,11 +33,15 @@ export abstract class ActivityRepository {
     roomIds: string[];
   }): Promise<void>;
 
-  /** The draft's body, or an empty string when there is none. */
-  abstract getDraft(scope: ConversationScope): Promise<string>;
+  /** The draft and the save that wrote it, or `NO_DRAFT`. */
+  abstract getDraft(scope: ConversationScope): Promise<DraftSave>;
 
-  /** Stores the draft, or deletes it when the body is empty. */
-  abstract saveDraft(scope: ConversationScope, body: string): Promise<void>;
+  /**
+   * Stores the draft unless the stored one came from the same device at a later revision. A repeat of the
+   * same revision stores again, so a retried save is harmless. An empty body
+   * stays stored as an empty draft, so a late save from before it cannot bring the text back.
+   */
+  abstract saveDraft(scope: ConversationScope, save: DraftSave): Promise<void>;
 
   abstract setTyping(scope: ConversationScope, until: Date): Promise<void>;
 

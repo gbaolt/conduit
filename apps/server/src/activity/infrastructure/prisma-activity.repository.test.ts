@@ -136,21 +136,68 @@ describe.skipIf(!connectionString)('PrismaActivityRepository', () => {
     ]);
   });
 
-  it('keeps a thread draft apart from the channel draft and deletes on an empty body', async () => {
+  it('keeps a thread draft apart from the channel draft and clears on an empty body', async () => {
     const thread = { ...scope, parentId: 'root' };
+    const save = (body: string, revision: number) => ({
+      body,
+      deviceId: 'laptop',
+      revision,
+    });
 
-    await repository.saveDraft(scope, 'channel text');
-    await repository.saveDraft(thread, 'thread text');
-    await repository.saveDraft(scope, 'channel text, edited');
+    await repository.saveDraft(scope, save('channel text', 1));
+    await repository.saveDraft(thread, save('thread text', 1));
+    await repository.saveDraft(scope, save('channel text, edited', 2));
 
-    await expect(repository.getDraft(scope)).resolves.toBe(
+    expect((await repository.getDraft(scope)).body).toBe(
       'channel text, edited'
     );
-    await expect(repository.getDraft(thread)).resolves.toBe('thread text');
+    expect((await repository.getDraft(thread)).body).toBe('thread text');
 
-    await repository.saveDraft(scope, '');
-    await expect(repository.getDraft(scope)).resolves.toBe('');
-    await expect(repository.getDraft(thread)).resolves.toBe('thread text');
+    await repository.saveDraft(scope, save('', 3));
+    expect((await repository.getDraft(scope)).body).toBe('');
+    expect((await repository.getDraft(thread)).body).toBe('thread text');
+  });
+
+  it('stores a repeated save at the same revision', async () => {
+    await repository.saveDraft(scope, {
+      body: 'first',
+      deviceId: 'laptop',
+      revision: 7,
+    });
+    await repository.saveDraft(scope, {
+      body: 'again',
+      deviceId: 'laptop',
+      revision: 7,
+    });
+
+    expect((await repository.getDraft(scope)).body).toBe('again');
+  });
+
+  it('orders draft saves per device, by revision', async () => {
+    const at = Date.now();
+
+    await repository.saveDraft(scope, {
+      body: '',
+      deviceId: 'laptop',
+      revision: at + 2,
+    });
+    await repository.saveDraft(scope, {
+      body: 'before the clear',
+      deviceId: 'laptop',
+      revision: at + 1,
+    });
+    expect((await repository.getDraft(scope)).body).toBe('');
+
+    await repository.saveDraft(scope, {
+      body: 'from the phone',
+      deviceId: 'phone',
+      revision: 1,
+    });
+    await expect(repository.getDraft(scope)).resolves.toEqual({
+      body: 'from the phone',
+      deviceId: 'phone',
+      revision: 1,
+    });
   });
 
   it('upserts typing and presence rows', async () => {
