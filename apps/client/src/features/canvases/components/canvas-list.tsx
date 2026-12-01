@@ -263,7 +263,7 @@ function CanvasListRow({ canvas }: { canvas: Canvas }) {
     clearTimeout(prefetchTimer.current);
   };
   const prefetch = () => {
-    void import('./canvas-editor').catch(() => {});
+    void import('./canvas-editor/canvas-editor').catch(() => {});
     clearTimeout(prefetchTimer.current);
     prefetchTimer.current = setTimeout(() => {
       void queryClient.prefetchQuery(canvasQuery(canvas.id));

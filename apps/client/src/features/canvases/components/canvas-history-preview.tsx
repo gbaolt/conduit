@@ -17,17 +17,10 @@ import { LexicalExtensionComposer } from '@lexical/react/LexicalExtensionCompose
 import { IconArrowBackUp, IconX } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { defineExtension, type LexicalEditor } from 'lexical';
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
-import { MessageEmbedRenderer } from '@/components/editor/nodes/message-embed-node';
 import { CalloutPlugin } from '@/components/editor/plugins/callout-plugin';
 import { TogglePlugin } from '@/components/editor/plugins/toggle-plugin';
 import { useRestoreCanvasVersion } from '@/services/canvases/hooks';
@@ -38,7 +31,7 @@ import {
   canvasMarkdownOf,
   createCanvasExtension,
 } from '../lib/canvas-extension';
-import { CanvasMessageEmbed } from './canvas-message-embed';
+import { CanvasMessageEmbedRenderer } from './canvas-message-embed';
 import { CANVAS_DIALOG_MOTION } from './canvas-save-version-dialog';
 
 const savedFormat = new Intl.DateTimeFormat(undefined, {
@@ -82,16 +75,10 @@ function CanvasHistoryPreviewDocument({
       }),
     [version]
   );
-  const renderEmbed = useCallback(
-    (messageId: string) => (
-      <CanvasMessageEmbed canvasId={version.canvasId} messageId={messageId} />
-    ),
-    [version.canvasId]
-  );
 
   // The renderer wraps the composer, so embed cards rendered through Lexical's decorator portals can read it.
   return (
-    <MessageEmbedRenderer value={renderEmbed}>
+    <CanvasMessageEmbedRenderer canvasId={version.canvasId}>
       <LexicalExtensionComposer extension={extension} contentEditable={null}>
         <CanvasHistoryPreviewEditorBridge onChange={onPreviewEditorChange} />
         <ContentEditable
@@ -102,7 +89,7 @@ function CanvasHistoryPreviewDocument({
         <CalloutPlugin />
         <TogglePlugin />
       </LexicalExtensionComposer>
-    </MessageEmbedRenderer>
+    </CanvasMessageEmbedRenderer>
   );
 }
 

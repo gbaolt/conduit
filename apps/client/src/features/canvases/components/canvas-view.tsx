@@ -33,7 +33,7 @@ import { useOpenedOnce } from '../hooks/use-opened-once';
 import { downloadMarkdownFile } from '../lib/canvas-markdown-export';
 import { CanvasActionMenu } from './canvas-action-menu';
 import type { CanvasYjsOpening } from './canvas-collab-provider';
-import type { CanvasSaveStatus } from './canvas-editor';
+import type { CanvasSaveStatus } from './canvas-editor/canvas-editor-snapshot';
 import { CanvasCover, CanvasHeading } from './canvas-heading';
 import {
   CanvasLayout,
@@ -47,7 +47,10 @@ import {
 
 // Loaded only when a canvas opens, so a channel's first load does not carry the editor's plugins.
 const CanvasEditor = dynamic(
-  () => import('./canvas-editor').then((module) => module.CanvasEditor),
+  () =>
+    import('./canvas-editor/canvas-editor').then(
+      (module) => module.CanvasEditor
+    ),
   { ssr: false, loading: () => <CanvasViewEditorSkeleton /> }
 );
 const CanvasShareDialog = dynamic(
@@ -302,7 +305,7 @@ export function CanvasViewById({
 
   useEffect(() => {
     // Warm the editor chunk alongside the canvas and live document fetches so it does not wait on them.
-    void import('./canvas-editor').catch(() => {});
+    void import('./canvas-editor/canvas-editor').catch(() => {});
   }, [canvasId]);
 
   useEffect(() => {

@@ -12,8 +12,9 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { type ReactNode, useCallback } from 'react';
 
+import { MessageEmbedRenderer } from '@/components/editor/nodes/message-embed-node';
 import { MessageExcerpt } from '@/features/messages/components/message/message-excerpt';
 import { MentionNames } from '@/features/messages/context/mention-names';
 import { useAuthors } from '@/features/messages/hooks/use-authors';
@@ -154,4 +155,23 @@ export function CanvasMessageEmbed({
     );
   }
   return <CanvasMessageEmbedCard message={embed.data.message} />;
+}
+
+/** Renders every message embed in the editor below it as a `CanvasMessageEmbed` of this canvas. */
+export function CanvasMessageEmbedRenderer({
+  canvasId,
+  children,
+}: {
+  canvasId: string;
+  children: ReactNode;
+}) {
+  const renderEmbed = useCallback(
+    (messageId: string) => (
+      <CanvasMessageEmbed canvasId={canvasId} messageId={messageId} />
+    ),
+    [canvasId]
+  );
+  return (
+    <MessageEmbedRenderer value={renderEmbed}>{children}</MessageEmbedRenderer>
+  );
 }
