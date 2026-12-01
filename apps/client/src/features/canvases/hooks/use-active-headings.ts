@@ -7,10 +7,10 @@ function sameKeys(a: ReadonlySet<NodeKey>, b: ReadonlySet<NodeKey>) {
   return a.size === b.size && [...a].every((key) => b.has(key));
 }
 
-/** How far a heading must rise past the bottom of the canvas before its section counts as on screen. */
+/** How far a heading must rise past the bottom of the canvas before it counts as on screen. */
 const HEADING_ENTER_MARGIN = 64;
 
-/** Headings whose section, from the heading down to the next one shown, is on screen in the canvas. */
+/** Headings shown in the canvas: at least half of each above the bottom margin and below the top edge. */
 export function useActiveHeadings(
   editor: LexicalEditor,
   headings: CanvasHeading[]
@@ -30,25 +30,18 @@ export function useActiveHeadings(
     const update = () => {
       frame = 0;
       const view = scroller.getBoundingClientRect();
-      // A heading inside a collapsed toggle has no box, so the section above it runs on to the next shown one.
-      const shown = headings.flatMap((heading) => {
-        const element = editor.getElementByKey(heading.key);
-        return element && element.getClientRects().length > 0
-          ? [{ key: heading.key, top: element.getBoundingClientRect().top }]
-          : [];
-      });
-
-      const end = root.getBoundingClientRect().bottom;
       const next = new Set<NodeKey>();
-      shown.forEach((heading, index) => {
-        const bottom = shown[index + 1]?.top ?? end;
-        if (
-          heading.top < view.bottom - HEADING_ENTER_MARGIN &&
-          bottom > view.top
-        ) {
+      for (const heading of headings) {
+        // A heading inside a collapsed toggle has no box.
+        const rect = editor
+          .getElementByKey(heading.key)
+          ?.getBoundingClientRect();
+        if (!rect || rect.height === 0) continue;
+        const middle = (rect.top + rect.bottom) / 2;
+        if (middle > view.top && middle < view.bottom - HEADING_ENTER_MARGIN) {
           next.add(heading.key);
         }
-      });
+      }
 
       setActiveKeys((current) => (sameKeys(current, next) ? current : next));
     };
