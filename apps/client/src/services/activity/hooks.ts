@@ -4,6 +4,8 @@ import {
   activeTypers,
   createComposerActivity,
   createTrailingWriter,
+  type Draft,
+  DRAFT_BODY_MAX,
   HEARTBEAT_INTERVAL_MS,
   PresenceRowSchema,
   presenceStatus,
@@ -21,14 +23,37 @@ import { client, orpc } from '@/lib/orpc';
 import { useLiveRows } from '@/services/messages/live';
 import { messagesQuery } from '@/services/messages/queries';
 
+import { nextRevision, saveDraft, startingDraftFor } from './draft-saves';
 import {
   draftQuery,
   isUnread,
   presenceQuery,
   sidebarStateQuery,
 } from './queries';
+import { sendKeepalive } from './send-keepalive';
 
 const ignore = () => undefined;
+
+const NO_DRAFT: Draft = { body: '', deviceId: '', revision: 0 };
+
+/**
+ * Sends a pending write when the component unmounts, and also when the page hides or closes, since a
+ * reload or a closed tab never runs React's cleanup.
+ */
+function useFlushWhenLeaving(flush: () => void) {
+  useEffect(() => {
+    const flushWhenHidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', flushWhenHidden);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', flushWhenHidden);
+      flush();
+    };
+  }, [flush]);
+}
 
 const sameIds = (
   a: ReadonlyMap<string, unknown>,
@@ -124,20 +149,25 @@ export function useHasDraft(roomId: string) {
 
 /**
  * Records how far the viewer has read, at most once every few seconds. Push the newest message the viewer
- * has seen. The write for a conversation the viewer leaves goes out when the component unmounts.
+ * has seen. The write for a conversation the viewer leaves goes out as they leave it or close the page.
  */
 export function useMarkRead(roomId: string) {
   const writer = useMemo(
     () =>
       createTrailingWriter(
         (messageId: string) =>
-          void client.readState.mark({ roomId, messageId }).catch(ignore),
+          sendKeepalive((keepalive) =>
+            client.readState.mark(
+              { roomId, messageId },
+              { context: { keepalive } }
+            )
+          ),
         { debounceMs: READ_DEBOUNCE_MS, minIntervalMs: READ_MIN_INTERVAL_MS }
       ),
     [roomId]
   );
 
-  useEffect(() => () => writer.flush(), [writer]);
+  useFlushWhenLeaving(writer.flush);
 
   return writer.push;
 }
@@ -148,13 +178,22 @@ export function useMarkRead(roomId: string) {
  */
 export function useDraft(roomId: string, parentId?: string) {
   const { data, isError } = useQuery(draftQuery(roomId, parentId));
-  // A draft that fails to load starts the composer empty.
-  const loaded = data?.body ?? (isError ? '' : undefined);
-  const [initial, setInitial] = useState(loaded);
+  // A draft that fails to load starts the composer from this tab's copy, or empty.
+  const loaded = data ?? (isError ? NO_DRAFT : undefined);
+  const start = () =>
+    loaded ? startingDraftFor(roomId, parentId, loaded) : undefined;
+  const [initial, setInitial] = useState(start);
 
-  if (initial === undefined && loaded !== undefined) setInitial(loaded);
+  if (initial === undefined && loaded !== undefined) setInitial(start());
 
-  return initial;
+  // The copy the composer starts from may never have reached the server. It goes again at its own revision,
+  // so a newer save from this device still wins.
+  const resend = initial?.resend;
+  useEffect(() => {
+    if (resend) saveDraft(roomId, parentId, resend.body, resend.revision);
+  }, [resend, roomId, parentId]);
+
+  return initial?.body;
 }
 
 /**
@@ -167,18 +206,30 @@ export function useComposerActivity(
   saved: string,
   parentId?: string
 ) {
-  const activity = useMemo(
-    () =>
-      createComposerActivity({
-        saved,
-        saveDraft: (body) =>
-          void client.drafts.save({ roomId, parentId, body }).catch(ignore),
-        ping: () => void client.typing.ping({ roomId, parentId }).catch(ignore),
-      }),
-    [roomId, parentId, saved]
-  );
+  const activity = useMemo(() => {
+    let revision = 0;
+    const composer = createComposerActivity({
+      saved,
+      // The server refuses a longer draft, so it keeps the last one that fit until this is cut down.
+      saveDraft: (body) => {
+        if (body.length <= DRAFT_BODY_MAX) {
+          saveDraft(roomId, parentId, body, revision);
+        }
+      },
+      ping: () => void client.typing.ping({ roomId, parentId }).catch(ignore),
+    });
+    return {
+      // Stamped when the edit happens, not when its save goes out, so an edit that waits out the pacing still
+      // orders before a later edit in another tab.
+      change: (markdown: string) => {
+        revision = nextRevision();
+        composer.change(markdown);
+      },
+      flush: composer.flush,
+    };
+  }, [roomId, parentId, saved]);
 
-  useEffect(() => () => activity.flush(), [activity]);
+  useFlushWhenLeaving(activity.flush);
 
   return activity.change;
 }

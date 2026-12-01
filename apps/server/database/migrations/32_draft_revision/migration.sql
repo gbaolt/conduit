@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Draft" ADD COLUMN     "deviceId" TEXT NOT NULL DEFAULT '',
+ADD COLUMN     "revision" BIGINT NOT NULL DEFAULT 0;

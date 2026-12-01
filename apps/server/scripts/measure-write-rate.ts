@@ -80,7 +80,12 @@ async function run(profile: keyof typeof PROFILES) {
     const key = { roomId: 'c1' };
     const activity = createComposerActivity({
       saved: '',
-      saveDraft: (body) => void service.saveDraft(viewer, key, body),
+      saveDraft: (body) =>
+        void service.saveDraft(viewer, key, {
+          body,
+          deviceId: viewer.userId,
+          revision: Date.now(),
+        }),
       ping: () => void service.ping(viewer, key),
     });
     const markRead = createTrailingWriter(
