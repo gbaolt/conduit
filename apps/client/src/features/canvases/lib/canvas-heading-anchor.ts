@@ -61,8 +61,10 @@ export function createHeadingAnchorId(used?: ReadonlySet<string>): string {
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID().replace(/-/g, '').slice(0, 8)
         : Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+
     if (!used?.has(raw)) return raw;
   }
+
   return Date.now().toString(36).slice(-8).padStart(8, '0');
 }
 
@@ -75,6 +77,7 @@ export function slugifyHeading(text: string): string {
     .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
+
   return slug || 'section';
 }
 
@@ -103,15 +106,19 @@ export function assignHeadingAnchors<
     const base = slugifyHeading(heading.text);
     let legacyAnchor = base;
     let suffix = 2;
+
     while (usedLegacy.has(legacyAnchor)) {
       legacyAnchor = `${base}-${suffix}`;
       suffix += 1;
     }
+
     usedLegacy.add(legacyAnchor);
+
     const anchor =
       heading.anchorId && isHeadingAnchorId(heading.anchorId)
         ? headingAnchorOf(heading.text, heading.anchorId)
         : legacyAnchor;
+
     return { ...heading, anchor, legacyAnchor };
   });
 }
