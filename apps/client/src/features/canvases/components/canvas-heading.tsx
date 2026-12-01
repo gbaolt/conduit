@@ -136,7 +136,7 @@ function CanvasTitle({
 
   if (!canvas.access.edit) {
     return (
-      <h1 className="text-4xl font-bold tracking-tight break-words">
+      <h1 className="text-4xl leading-snug font-bold tracking-tight break-words">
         {canvas.title}
       </h1>
     );
@@ -176,7 +176,7 @@ function CanvasTitle({
           event.currentTarget.blur();
         }
       }}
-      className="placeholder:text-muted-foreground/60 min-h-0 resize-none rounded-none border-0 bg-transparent px-0 py-0 text-4xl font-semibold tracking-tight shadow-none focus-visible:ring-0 md:text-4xl dark:bg-transparent"
+      className="placeholder:text-muted-foreground/60 min-h-0 resize-none overflow-hidden rounded-none border-0 bg-transparent px-0 py-0 text-4xl leading-snug font-semibold tracking-tight shadow-none focus-visible:ring-0 md:text-4xl dark:bg-transparent"
     />
   );
 }
