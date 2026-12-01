@@ -13,10 +13,11 @@ import { LayoutPlugin } from '@/components/editor/plugins/layout-plugin';
 import { LazyCodeHighlightPlugin } from '@/components/editor/plugins/lazy-code-highlight-plugin';
 import { TogglePlugin } from '@/components/editor/plugins/toggle-plugin';
 
+import { useCanvasHeadings } from '../../hooks/use-canvas-headings';
 import { tryBuildCanvasPreviewEditor } from '../../lib/canvas-snapshot-preview';
 import { disposedEditors } from '../../lib/disposed-editors';
 import { CanvasMessageEmbedRenderer } from '../canvas-message-embed';
-import { CanvasToc, useCanvasHeadings } from '../canvas-toc';
+import { CanvasToc } from '../canvas-toc';
 
 function CanvasSnapshotPreviewToc({
   tocSlot,

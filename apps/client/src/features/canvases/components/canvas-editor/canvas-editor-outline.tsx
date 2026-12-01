@@ -2,11 +2,8 @@
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 
-import {
-  CanvasToc,
-  CanvasTocHashScroll,
-  useCanvasHeadings,
-} from '../canvas-toc';
+import { useCanvasHeadings } from '../../hooks/use-canvas-headings';
+import { CanvasToc, CanvasTocHashScroll } from '../canvas-toc';
 
 /** One heading subscription for both the hash scroll and the outline. */
 export function CanvasEditorOutline({
