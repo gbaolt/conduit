@@ -41,9 +41,6 @@ import {
   sameHeadings,
 } from '../lib/canvas-heading-anchor';
 
-/** A heading counts as passed once its top scrolls within this distance of the top of the canvas. */
-const ACTIVE_OFFSET_PX = 96;
-
 function $collectHeadings(node: ElementNode, out: HeadingNode[]) {
   for (const child of node.getChildren()) {
     if ($isHeadingNode(child)) {
@@ -89,51 +86,60 @@ export function useCanvasHeadings(editor: LexicalEditor) {
   return headings;
 }
 
-/** The last heading scrolled past the top of the canvas, or the last one once the canvas is scrolled to its end. */
-function useActiveHeading(editor: LexicalEditor, headings: CanvasHeading[]) {
+function sameKeys(a: ReadonlySet<NodeKey>, b: ReadonlySet<NodeKey>) {
+  return a.size === b.size && [...a].every((key) => b.has(key));
+}
+
+/** Headings whose section, from the heading down to the next one shown, is on screen in the canvas. */
+function useActiveHeadings(editor: LexicalEditor, headings: CanvasHeading[]) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const [activeKey, setActiveKey] = useState<NodeKey | null>(null);
+  const [activeKeys, setActiveKeys] = useState<ReadonlySet<NodeKey>>(
+    () => new Set()
+  );
 
   useEffect(() => editor.registerRootListener(setRoot), [editor]);
 
   useEffect(() => {
     const scroller = root?.closest('[data-slot="canvas-layout"]');
-    if (!scroller || headings.length === 0) return;
+    if (!root || !scroller || headings.length === 0) return;
     let frame = 0;
     const update = () => {
       frame = 0;
-      const atEnd =
-        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
-      if (atEnd && scroller.scrollTop > 0) {
-        setActiveKey(headings.at(-1)!.key);
-        return;
-      }
-      const line = scroller.getBoundingClientRect().top + ACTIVE_OFFSET_PX;
-      let active = headings[0]!.key;
-      for (const heading of headings) {
+      const view = scroller.getBoundingClientRect();
+      // A heading inside a collapsed toggle has no box, so the section above it runs on to the next shown one.
+      const shown = headings.flatMap((heading) => {
         const element = editor.getElementByKey(heading.key);
-        if (
-          element &&
-          element.getClientRects().length > 0 &&
-          element.getBoundingClientRect().top <= line
-        ) {
-          active = heading.key;
+        return element && element.getClientRects().length > 0
+          ? [{ key: heading.key, top: element.getBoundingClientRect().top }]
+          : [];
+      });
+      const end = root.getBoundingClientRect().bottom;
+      const next = new Set<NodeKey>();
+      shown.forEach((heading, index) => {
+        const bottom = shown[index + 1]?.top ?? end;
+        if (heading.top < view.bottom && bottom > view.top) {
+          next.add(heading.key);
         }
-      }
-      setActiveKey(active);
+      });
+      setActiveKeys((current) => (sameKeys(current, next) ? current : next));
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
     update();
     scroller.addEventListener('scroll', schedule, { passive: true });
+    // Opening a toggle or resizing the window moves sections without a scroll or a heading edit.
+    const resize = new ResizeObserver(schedule);
+    resize.observe(root);
+    resize.observe(scroller);
     return () => {
       cancelAnimationFrame(frame);
       scroller.removeEventListener('scroll', schedule);
+      resize.disconnect();
     };
   }, [editor, root, headings]);
 
-  return activeKey;
+  return activeKeys;
 }
 
 /**
@@ -252,10 +258,6 @@ export function CanvasTocHashScroll({
 
   useEffect(() => editor.registerRootListener(setRoot), [editor]);
 
-  useEffect(() => {
-    settledHashRef.current = null;
-  }, [editor]);
-
   useEffect(
     () =>
       subscribeToHash((nextHash) => {
@@ -293,12 +295,12 @@ export function CanvasTocHashScroll({
 
 function CanvasTocList({
   headings,
-  activeKey,
+  activeKeys,
   onSelect,
   onCopyLink,
 }: {
   headings: CanvasHeading[];
-  activeKey: NodeKey | null;
+  activeKeys: ReadonlySet<NodeKey>;
   onSelect: (key: NodeKey) => void;
   onCopyLink: (heading: CanvasHeading) => void;
 }) {
@@ -315,7 +317,7 @@ function CanvasTocList({
               variant="ghost"
               size="sm"
               data-depth={heading.depth}
-              data-active={heading.key === activeKey || undefined}
+              data-active={activeKeys.has(heading.key) || undefined}
               className={cn(
                 'text-muted-foreground hover:text-foreground data-active:text-foreground h-auto min-w-0 flex-1 justify-start px-2 py-1 text-left font-normal whitespace-normal hover:bg-transparent dark:hover:bg-transparent',
                 'data-[depth=2]:pl-3 data-[depth=3]:pl-5'
@@ -357,7 +359,7 @@ export function CanvasToc({
   side: keyof typeof SIDES;
 }) {
   const [editor] = useLexicalComposerContext();
-  const activeKey = useActiveHeading(editor, headings);
+  const activeKeys = useActiveHeadings(editor, headings);
   const [wideOpen, setWideOpen] = useState(false);
   const [compactOpen, setCompactOpen] = useState(false);
   const { copy } = useCopy({
@@ -424,7 +426,7 @@ export function CanvasToc({
                   <span
                     key={heading.key}
                     data-depth={heading.depth}
-                    data-active={heading.key === activeKey || undefined}
+                    data-active={activeKeys.has(heading.key) || undefined}
                     aria-hidden
                     className={cn(
                       'bg-ring/50 pointer-events-none h-0.5 w-8 shrink-0 rounded-xs transition-[background-color] duration-200 ease-out',
@@ -445,7 +447,7 @@ export function CanvasToc({
               >
                 <CanvasTocList
                   headings={headings}
-                  activeKey={activeKey}
+                  activeKeys={activeKeys}
                   onSelect={(key) => {
                     setWideOpen(false);
                     scrollToHeading(editor, key);
@@ -484,7 +486,7 @@ export function CanvasToc({
             >
               <CanvasTocList
                 headings={headings}
-                activeKey={activeKey}
+                activeKeys={activeKeys}
                 onSelect={(key) => {
                   setCompactOpen(false);
                   scrollToHeading(editor, key);
