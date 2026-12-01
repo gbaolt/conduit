@@ -4,7 +4,7 @@ import { Button } from '@conduit/ui/components/button';
 import { IconX } from '@tabler/icons-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Composer } from '@/components/composer/composer';
@@ -19,12 +19,6 @@ function placeholderFor(to: To) {
   if (to.kind === 'channel') return `Message #${to.room.name}`;
   if (!to.people.length) return 'Start a new message';
   return `Message ${to.people.map((row) => row.person.name).join(', ')}`;
-}
-
-/** The main pane: New message while `?compose` is set, the route's page otherwise. */
-export function NewMessagePane({ children }: { children: ReactNode }) {
-  const [compose] = useCompose();
-  return compose ? <NewMessage /> : children;
 }
 
 /**
