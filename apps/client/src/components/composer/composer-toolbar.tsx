@@ -319,6 +319,7 @@ export function ComposerFormattingBar({
 /** Emoji and mentions on the left, the length and send on the right, along the bottom edge. */
 export function ComposerActionBar({
   length,
+  limitId,
   canSend,
   mode,
   formattingOpen,
@@ -330,6 +331,8 @@ export function ComposerActionBar({
   children,
 }: {
   length: number;
+  /** The id of the message that says the text is over the limit. */
+  limitId: string;
   canSend: boolean;
   mode: 'send' | 'save';
   formattingOpen: boolean;
@@ -388,15 +391,20 @@ export function ComposerActionBar({
         {length >= MESSAGE_BODY_MAX - 200 && (
           <span
             className={cn(
-              'text-xs tabular-nums',
+              'text-xs whitespace-nowrap tabular-nums',
               overLimit ? 'text-destructive' : 'text-muted-foreground'
             )}
-            aria-live="polite"
           >
-            {length.toLocaleString('en-US')} /{' '}
-            {MESSAGE_BODY_MAX.toLocaleString('en-US')}
+            {overLimit
+              ? `${(length - MESSAGE_BODY_MAX).toLocaleString('en-US')} over limit`
+              : `${length.toLocaleString('en-US')} / ${MESSAGE_BODY_MAX.toLocaleString('en-US')}`}
           </span>
         )}
+        {/* Mounted from the start and worded without the count, so a screen reader announces it once, on crossing the limit. */}
+        <span id={limitId} className="sr-only" aria-live="polite">
+          {overLimit &&
+            `Too long to send. The message is over the ${MESSAGE_BODY_MAX.toLocaleString('en-US')} character limit, and links and formatting count.`}
+        </span>
         {mode === 'save' ? (
           <>
             {onCancel && (
@@ -413,6 +421,7 @@ export function ComposerActionBar({
               type="button"
               size="sm"
               disabled={!canSend}
+              aria-describedby={overLimit ? limitId : undefined}
               onClick={onSubmit}
             >
               Save
@@ -424,6 +433,7 @@ export function ComposerActionBar({
             size="icon-sm"
             disabled={!canSend}
             aria-label="Send message"
+            aria-describedby={overLimit ? limitId : undefined}
             className="size-8 pointer-coarse:size-11"
             onMouseDown={(event) => event.preventDefault()}
             onClick={onSubmit}
