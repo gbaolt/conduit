@@ -12,10 +12,7 @@ import { $isHeadingNode, HeadingNode } from '@lexical/rich-text';
 import { IconLink, IconList } from '@tabler/icons-react';
 import {
   $getNodeByKey,
-  $getRoot,
-  $isElementNode,
   $nodesOfType,
-  type ElementNode,
   HISTORY_MERGE_TAG,
   type LexicalEditor,
   type NodeKey,
@@ -28,113 +25,18 @@ import { $isToggleNode } from '@/components/editor/nodes/toggle-node';
 import { OPEN_TOGGLE_ANCESTORS_COMMAND } from '@/components/editor/plugins/toggle-plugin';
 import { useCopy } from '@/hooks/use-copy';
 
+import { useActiveHeadings } from '../hooks/use-active-headings';
+import { $readHeadings } from '../hooks/use-canvas-headings';
 import {
   $getHeadingAnchorId,
   $setHeadingAnchorId,
-  assignHeadingAnchors,
   type CanvasHeading,
   createHeadingAnchorId,
   findHeadingByAnchor,
   headingAnchorFromHash,
   headingAnchorOf,
   headingUrlOf,
-  sameHeadings,
 } from '../lib/canvas-heading-anchor';
-
-/** A heading counts as passed once its top scrolls within this distance of the top of the canvas. */
-const ACTIVE_OFFSET_PX = 96;
-
-function $collectHeadings(node: ElementNode, out: HeadingNode[]) {
-  for (const child of node.getChildren()) {
-    if ($isHeadingNode(child)) {
-      out.push(child);
-    } else if ($isElementNode(child)) {
-      $collectHeadings(child, out);
-    }
-  }
-}
-
-function $readHeadings(): CanvasHeading[] {
-  const nodes: HeadingNode[] = [];
-  $collectHeadings($getRoot(), nodes);
-  return assignHeadingAnchors(
-    nodes.map((node) => ({
-      key: node.getKey(),
-      text: node.getTextContent(),
-      anchorId: $getHeadingAnchorId(node),
-      depth: Math.min(Number(node.getTag().slice(1)), 3),
-    }))
-  );
-}
-
-/** One walk of the document per edit, shared by the outline and the hash scroll. */
-export function useCanvasHeadings(editor: LexicalEditor) {
-  const [headings, setHeadings] = useState(() => editor.read($readHeadings));
-
-  useEffect(
-    () =>
-      editor.registerUpdateListener(
-        ({ editorState, dirtyElements, dirtyLeaves }) => {
-          if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-          const next = editorState.read($readHeadings);
-          // Most edits leave the outline as it was, so they must not re-render it.
-          setHeadings((current) =>
-            sameHeadings(current, next) ? current : next
-          );
-        }
-      ),
-    [editor]
-  );
-
-  return headings;
-}
-
-/** The last heading scrolled past the top of the canvas, or the last one once the canvas is scrolled to its end. */
-function useActiveHeading(editor: LexicalEditor, headings: CanvasHeading[]) {
-  const [root, setRoot] = useState<HTMLElement | null>(null);
-  const [activeKey, setActiveKey] = useState<NodeKey | null>(null);
-
-  useEffect(() => editor.registerRootListener(setRoot), [editor]);
-
-  useEffect(() => {
-    const scroller = root?.closest('[data-slot="canvas-layout"]');
-    if (!scroller || headings.length === 0) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const atEnd =
-        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
-      if (atEnd && scroller.scrollTop > 0) {
-        setActiveKey(headings.at(-1)!.key);
-        return;
-      }
-      const line = scroller.getBoundingClientRect().top + ACTIVE_OFFSET_PX;
-      let active = headings[0]!.key;
-      for (const heading of headings) {
-        const element = editor.getElementByKey(heading.key);
-        if (
-          element &&
-          element.getClientRects().length > 0 &&
-          element.getBoundingClientRect().top <= line
-        ) {
-          active = heading.key;
-        }
-      }
-      setActiveKey(active);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    scroller.addEventListener('scroll', schedule, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      scroller.removeEventListener('scroll', schedule);
-    };
-  }, [editor, root, headings]);
-
-  return activeKey;
-}
 
 /**
  * The column the outline sits in. It mirrors across the document: the dashes hug the document's edge, deeper
@@ -252,10 +154,6 @@ export function CanvasTocHashScroll({
 
   useEffect(() => editor.registerRootListener(setRoot), [editor]);
 
-  useEffect(() => {
-    settledHashRef.current = null;
-  }, [editor]);
-
   useEffect(
     () =>
       subscribeToHash((nextHash) => {
@@ -268,12 +166,16 @@ export function CanvasTocHashScroll({
   useEffect(() => {
     if (!ready || !visible || !root) return;
     if (settledHashRef.current === hash) return;
+
     const anchor = headingAnchorFromHash(hash);
+
     if (!anchor) {
       settledHashRef.current = hash;
       return;
     }
+
     const match = findHeadingByAnchor(headings, anchor);
+
     const frame = requestAnimationFrame(() => {
       const target =
         match ?? findHeadingByAnchor(editor.read($readHeadings), anchor);
@@ -285,6 +187,7 @@ export function CanvasTocHashScroll({
         settledHashRef.current = hash;
       }
     });
+
     return () => cancelAnimationFrame(frame);
   }, [editor, ready, visible, root, headings, hash]);
 
@@ -293,12 +196,12 @@ export function CanvasTocHashScroll({
 
 function CanvasTocList({
   headings,
-  activeKey,
+  activeKeys,
   onSelect,
   onCopyLink,
 }: {
   headings: CanvasHeading[];
-  activeKey: NodeKey | null;
+  activeKeys: ReadonlySet<NodeKey>;
   onSelect: (key: NodeKey) => void;
   onCopyLink: (heading: CanvasHeading) => void;
 }) {
@@ -306,6 +209,7 @@ function CanvasTocList({
     <ul className="flex max-h-[50dvh] flex-col overflow-y-auto overscroll-contain p-2">
       {headings.map((heading) => {
         const label = heading.text || 'Untitled heading';
+
         return (
           <li
             key={heading.key}
@@ -315,7 +219,7 @@ function CanvasTocList({
               variant="ghost"
               size="sm"
               data-depth={heading.depth}
-              data-active={heading.key === activeKey || undefined}
+              data-active={activeKeys.has(heading.key) || undefined}
               className={cn(
                 'text-muted-foreground hover:text-foreground data-active:text-foreground h-auto min-w-0 flex-1 justify-start px-2 py-1 text-left font-normal whitespace-normal hover:bg-transparent dark:hover:bg-transparent',
                 'data-[depth=2]:pl-3 data-[depth=3]:pl-5'
@@ -357,7 +261,7 @@ export function CanvasToc({
   side: keyof typeof SIDES;
 }) {
   const [editor] = useLexicalComposerContext();
-  const activeKey = useActiveHeading(editor, headings);
+  const activeKeys = useActiveHeadings(editor, headings);
   const [wideOpen, setWideOpen] = useState(false);
   const [compactOpen, setCompactOpen] = useState(false);
   const { copy } = useCopy({
@@ -367,6 +271,7 @@ export function CanvasToc({
 
   if (headings.length === 0) return null;
   const layout = SIDES[side];
+
   const copyLink = (heading: CanvasHeading) => {
     let anchor = heading.anchor;
     if (!heading.anchorId && editor.isEditable()) {
@@ -392,10 +297,12 @@ export function CanvasToc({
         },
         { discrete: true }
       );
+
       if (assignedId) {
         anchor = headingAnchorOf(heading.text, assignedId);
       }
     }
+
     void copy(() => headingUrlOf(window.location.href, anchor));
   };
 
@@ -409,12 +316,12 @@ export function CanvasToc({
                 delay={100}
                 closeDelay={100}
                 render={
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
                     aria-label="Outline"
                     className={cn(
-                      buttonVariants({ variant: 'ghost' }),
-                      'h-auto max-h-[50dvh] w-full flex-col gap-3 overflow-hidden rounded-md py-3 opacity-100 transition-opacity duration-200 hover:bg-transparent data-popup-open:opacity-0 dark:hover:bg-transparent',
+                      'h-auto max-h-[50dvh] w-full flex-col gap-3 rounded-md py-3 opacity-100 transition-opacity duration-200 hover:bg-transparent data-popup-open:opacity-0 dark:hover:bg-transparent',
                       layout.track
                     )}
                   />
@@ -424,7 +331,7 @@ export function CanvasToc({
                   <span
                     key={heading.key}
                     data-depth={heading.depth}
-                    data-active={heading.key === activeKey || undefined}
+                    data-active={activeKeys.has(heading.key) || undefined}
                     aria-hidden
                     className={cn(
                       'bg-ring/50 pointer-events-none h-0.5 w-8 shrink-0 rounded-xs transition-[background-color] duration-200 ease-out',
@@ -445,7 +352,7 @@ export function CanvasToc({
               >
                 <CanvasTocList
                   headings={headings}
-                  activeKey={activeKey}
+                  activeKeys={activeKeys}
                   onSelect={(key) => {
                     setWideOpen(false);
                     scrollToHeading(editor, key);
@@ -457,6 +364,7 @@ export function CanvasToc({
           </div>,
           slot
         )}
+
       {compactSlot &&
         createPortal(
           <HoverCard open={compactOpen} onOpenChange={setCompactOpen}>
@@ -484,7 +392,7 @@ export function CanvasToc({
             >
               <CanvasTocList
                 headings={headings}
-                activeKey={activeKey}
+                activeKeys={activeKeys}
                 onSelect={(key) => {
                   setCompactOpen(false);
                   scrollToHeading(editor, key);

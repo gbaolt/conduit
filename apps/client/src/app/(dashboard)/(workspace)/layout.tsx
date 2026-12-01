@@ -10,7 +10,7 @@ import {
   DmListSkeleton,
 } from '@/features/dms/components/dm-list/dm-list';
 import { DmDialogsProvider } from '@/features/dms/context/dm-dialogs-provider';
-import { NewMessagePane } from '@/features/messages/components/new-message/new-message';
+import { NewMessagePane } from '@/features/messages/components/new-message/new-message-pane';
 import { RoomPageSkeleton } from '@/features/rooms/components/room-skeletons';
 import {
   WorkspaceSidebar,

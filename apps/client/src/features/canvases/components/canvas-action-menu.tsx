@@ -41,7 +41,7 @@ import { StatusButton } from '@/components/async/status-button';
 import { useDeleteCanvas } from '@/services/canvases/hooks';
 import { canvasCommentsQuery } from '@/services/canvases/queries';
 
-import type { CanvasSaveStatus } from './canvas-editor';
+import type { CanvasSaveStatus } from './canvas-editor/canvas-editor-snapshot';
 
 const STATUS_LABELS: Record<CanvasSaveStatus, string> = {
   saved: 'Saved',

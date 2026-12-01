@@ -44,12 +44,12 @@ import { TogglePickerPlugin } from '@/components/editor/plugins/picker/toggle-pi
 import { sessionQuery } from '@/services/auth/queries';
 import { useWorkspaceMembers } from '@/services/workspaces/hooks';
 
-import { useOpenedOnce } from '../hooks/use-opened-once';
-import { CanvasCommentPopoverButton } from './canvas-comment-popover-button';
+import { useOpenedOnce } from '../../hooks/use-opened-once';
+import { CanvasCommentPopoverButton } from '../canvas-comment-popover-button';
 
 const CanvasMessagePickerDialog = dynamic(
   () =>
-    import('./canvas-message-picker-dialog').then(
+    import('../canvas-message-picker-dialog').then(
       (module) => module.CanvasMessagePickerDialog
     ),
   { ssr: false }

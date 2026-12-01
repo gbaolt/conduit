@@ -1,6 +1,8 @@
-import type {
-  ActivityRepository,
-  ConversationScope,
+import {
+  type ActivityRepository,
+  type ConversationScope,
+  type DraftSave,
+  NO_DRAFT,
 } from '@/activity/domain/activity.repository';
 
 const keyOf = ({ roomId, userId, parentId }: ConversationScope) =>
@@ -15,7 +17,7 @@ export class InMemoryActivityRepository implements ActivityRepository {
     recordHeartbeat: 0,
   };
   readonly reads = new Map<string, { at: Date; messageId: string }>();
-  readonly drafts = new Map<string, string>();
+  readonly drafts = new Map<string, DraftSave>();
   readonly typing = new Map<string, Date>();
   readonly presence = new Map<string, { at: Date; away: boolean }>();
 
@@ -72,13 +74,16 @@ export class InMemoryActivityRepository implements ActivityRepository {
   }
 
   async getDraft(scope: ConversationScope) {
-    return this.drafts.get(keyOf(scope)) ?? '';
+    return this.drafts.get(keyOf(scope)) ?? NO_DRAFT;
   }
 
-  async saveDraft(scope: ConversationScope, body: string) {
+  async saveDraft(scope: ConversationScope, save: DraftSave) {
     this.counts.saveDraft++;
-    if (body === '') this.drafts.delete(keyOf(scope));
-    else this.drafts.set(keyOf(scope), body);
+    const stored = this.drafts.get(keyOf(scope));
+    if (stored?.deviceId === save.deviceId && stored.revision > save.revision) {
+      return;
+    }
+    this.drafts.set(keyOf(scope), save);
   }
 
   async setTyping(scope: ConversationScope, until: Date) {

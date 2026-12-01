@@ -129,7 +129,9 @@ const PREFETCH_DWELL_MS = 120;
 
 function warmCanvasChunks() {
   void import('@/features/canvases/components/canvas-view').catch(() => {});
-  void import('@/features/canvases/components/canvas-editor').catch(() => {});
+  void import('@/features/canvases/components/canvas-editor/canvas-editor').catch(
+    () => {}
+  );
 }
 
 /**

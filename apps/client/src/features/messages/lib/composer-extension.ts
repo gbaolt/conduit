@@ -1,4 +1,3 @@
-import { MESSAGE_BODY_MAX } from '@conduit/contract';
 import { CodeExtension, CodeNode } from '@lexical/code';
 import { HistoryExtension } from '@lexical/history';
 import { LinkExtension } from '@lexical/link';
@@ -30,7 +29,6 @@ import {
 import { AutoLinkExtension } from '@/components/editor/extensions/auto-link-extension';
 import { EmojisExtension } from '@/components/editor/extensions/emojis-extension';
 import { MarkdownShortcutsExtension } from '@/components/editor/extensions/markdown-shortcuts-extension';
-import { MaxLengthExtension } from '@/components/editor/extensions/max-length-extension';
 import { CodeBlockNode } from '@/components/editor/nodes/code-block-node';
 import { MentionNode } from '@/components/editor/nodes/mention-node';
 import { editorTheme } from '@/components/editor/themes/editor-theme';
@@ -143,7 +141,6 @@ export function createComposerExtension(
         // A row typed so far already looks like a whole row, so typing never starts a table. Pasting one does.
         transformers: blockTransformers,
       }),
-      configExtension(MaxLengthExtension, { maxLength: MESSAGE_BODY_MAX }),
     ],
   });
 }

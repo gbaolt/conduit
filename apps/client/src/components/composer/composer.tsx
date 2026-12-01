@@ -35,6 +35,7 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -179,11 +180,15 @@ function ComposerBehavior({
   const suggestions = use(MentionSuggestions);
   const [markdown, setMarkdown] = useState(initialMarkdown ?? '');
   const [formattingOpen, setFormattingOpen] = useState(false);
+  // Send and Enter measure the same trimmed body the server checks.
+  const body = markdown.trim();
   const sendable = (text: string) =>
-    (text.trim().length > 0 || hasFiles) &&
+    (text.length > 0 || hasFiles) &&
     text.length <= MESSAGE_BODY_MAX &&
     !sendBlocked;
-  const canSend = sendable(markdown);
+  const canSend = sendable(body);
+  const limitId = useId();
+  const overLimit = body.length > MESSAGE_BODY_MAX;
 
   const handleChange = useEffectEvent((next: string) => onChange?.(next));
 
@@ -369,9 +374,13 @@ function ComposerBehavior({
         open={formattingOpen}
         setIsLinkEditMode={setIsLinkEditMode}
       />
-      <ComposerEditable placeholder={placeholder} />
+      <ComposerEditable
+        placeholder={placeholder}
+        describedBy={overLimit ? limitId : undefined}
+      />
       <ComposerActionBar
-        length={markdown.length}
+        length={body.length}
+        limitId={limitId}
         canSend={canSend}
         mode={mode}
         formattingOpen={formattingOpen}
@@ -387,12 +396,21 @@ function ComposerBehavior({
   );
 }
 
-function ComposerEditable({ placeholder }: { placeholder: string }) {
+/** `describedBy` names the message that explains why the text cannot be sent. */
+function ComposerEditable({
+  placeholder,
+  describedBy,
+}: {
+  placeholder: string;
+  describedBy?: string;
+}) {
   return (
     <div className="relative">
       <ContentEditable
         aria-label={placeholder}
         aria-placeholder={placeholder}
+        aria-invalid={describedBy ? true : undefined}
+        aria-describedby={describedBy}
         placeholder={
           <div className="text-muted-foreground pointer-events-none absolute top-[11px] left-3 text-sm leading-[23px] select-none">
             {placeholder}

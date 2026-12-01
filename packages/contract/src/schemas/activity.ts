@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-import { MESSAGE_BODY_MAX } from '@/lib/message-body';
-
 export const MarkReadInputSchema = z.object({
   roomId: z.string(),
   /** The newest message the member has seen. */
@@ -18,12 +16,28 @@ export const ConversationKeySchema = z.object({
   parentId: z.string().optional(),
 });
 
-export const DraftSchema = z.object({ body: z.string() });
+/** A saved draft, with the device and revision of the save that wrote it. An empty body is no draft. */
+export const DraftSchema = z.object({
+  body: z.string(),
+  deviceId: z.string(),
+  revision: z.number(),
+});
 export type Draft = z.infer<typeof DraftSchema>;
 
-/** An empty body deletes the draft. */
+/**
+ * The longest draft the server keeps. Above `MESSAGE_BODY_MAX`, so text pasted past the send limit is still
+ * saved while the member cuts it down.
+ */
+export const DRAFT_BODY_MAX = 16_000;
+
+/**
+ * An empty body clears the draft. `deviceId` names the browser that saved, and `revision` is its clock in ms
+ * when it did, never going backward. A save older than the last one from the same device changes nothing.
+ */
 export const SaveDraftInputSchema = ConversationKeySchema.extend({
-  body: z.string().max(MESSAGE_BODY_MAX),
+  body: z.string().max(DRAFT_BODY_MAX),
+  deviceId: z.string().min(1).max(64),
+  revision: z.number().int().nonnegative(),
 });
 
 export const HeartbeatInputSchema = z.object({

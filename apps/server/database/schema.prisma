@@ -557,7 +557,12 @@ model Draft {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// The thread root, or an empty string for the channel itself. Part of the key, so it cannot be null.
   parentId  String   @default("")
+  /// Empty once cleared. The row stays, so a late save from before the clear cannot bring the text back.
   body      String
+  /// The device that saved last, and its clock in ms when it did. A save that reaches the server after a newer
+  /// one from the same device changes nothing. Saves from different devices apply in the order they arrive.
+  deviceId  String   @default("")
+  revision  BigInt   @default(0)
   updatedAt DateTime @updatedAt
 
   @@id([roomId, userId, parentId])
