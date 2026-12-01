@@ -12,10 +12,7 @@ import { $isHeadingNode, HeadingNode } from '@lexical/rich-text';
 import { IconLink, IconList } from '@tabler/icons-react';
 import {
   $getNodeByKey,
-  $getRoot,
-  $isElementNode,
   $nodesOfType,
-  type ElementNode,
   HISTORY_MERGE_TAG,
   type LexicalEditor,
   type NodeKey,
@@ -28,119 +25,18 @@ import { $isToggleNode } from '@/components/editor/nodes/toggle-node';
 import { OPEN_TOGGLE_ANCESTORS_COMMAND } from '@/components/editor/plugins/toggle-plugin';
 import { useCopy } from '@/hooks/use-copy';
 
+import { useActiveHeadings } from '../hooks/use-active-headings';
+import { $readHeadings } from '../hooks/use-canvas-headings';
 import {
   $getHeadingAnchorId,
   $setHeadingAnchorId,
-  assignHeadingAnchors,
   type CanvasHeading,
   createHeadingAnchorId,
   findHeadingByAnchor,
   headingAnchorFromHash,
   headingAnchorOf,
   headingUrlOf,
-  sameHeadings,
 } from '../lib/canvas-heading-anchor';
-
-function $collectHeadings(node: ElementNode, out: HeadingNode[]) {
-  for (const child of node.getChildren()) {
-    if ($isHeadingNode(child)) {
-      out.push(child);
-    } else if ($isElementNode(child)) {
-      $collectHeadings(child, out);
-    }
-  }
-}
-
-function $readHeadings(): CanvasHeading[] {
-  const nodes: HeadingNode[] = [];
-  $collectHeadings($getRoot(), nodes);
-  return assignHeadingAnchors(
-    nodes.map((node) => ({
-      key: node.getKey(),
-      text: node.getTextContent(),
-      anchorId: $getHeadingAnchorId(node),
-      depth: Math.min(Number(node.getTag().slice(1)), 3),
-    }))
-  );
-}
-
-/** One walk of the document per edit, shared by the outline and the hash scroll. */
-export function useCanvasHeadings(editor: LexicalEditor) {
-  const [headings, setHeadings] = useState(() => editor.read($readHeadings));
-
-  useEffect(
-    () =>
-      editor.registerUpdateListener(
-        ({ editorState, dirtyElements, dirtyLeaves }) => {
-          if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-          const next = editorState.read($readHeadings);
-          // Most edits leave the outline as it was, so they must not re-render it.
-          setHeadings((current) =>
-            sameHeadings(current, next) ? current : next
-          );
-        }
-      ),
-    [editor]
-  );
-
-  return headings;
-}
-
-function sameKeys(a: ReadonlySet<NodeKey>, b: ReadonlySet<NodeKey>) {
-  return a.size === b.size && [...a].every((key) => b.has(key));
-}
-
-/** Headings whose section, from the heading down to the next one shown, is on screen in the canvas. */
-function useActiveHeadings(editor: LexicalEditor, headings: CanvasHeading[]) {
-  const [root, setRoot] = useState<HTMLElement | null>(null);
-  const [activeKeys, setActiveKeys] = useState<ReadonlySet<NodeKey>>(
-    () => new Set()
-  );
-
-  useEffect(() => editor.registerRootListener(setRoot), [editor]);
-
-  useEffect(() => {
-    const scroller = root?.closest('[data-slot="canvas-layout"]');
-    if (!root || !scroller || headings.length === 0) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const view = scroller.getBoundingClientRect();
-      // A heading inside a collapsed toggle has no box, so the section above it runs on to the next shown one.
-      const shown = headings.flatMap((heading) => {
-        const element = editor.getElementByKey(heading.key);
-        return element && element.getClientRects().length > 0
-          ? [{ key: heading.key, top: element.getBoundingClientRect().top }]
-          : [];
-      });
-      const end = root.getBoundingClientRect().bottom;
-      const next = new Set<NodeKey>();
-      shown.forEach((heading, index) => {
-        const bottom = shown[index + 1]?.top ?? end;
-        if (heading.top < view.bottom && bottom > view.top) {
-          next.add(heading.key);
-        }
-      });
-      setActiveKeys((current) => (sameKeys(current, next) ? current : next));
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    scroller.addEventListener('scroll', schedule, { passive: true });
-    // Opening a toggle or resizing the window moves sections without a scroll or a heading edit.
-    const resize = new ResizeObserver(schedule);
-    resize.observe(root);
-    resize.observe(scroller);
-    return () => {
-      cancelAnimationFrame(frame);
-      scroller.removeEventListener('scroll', schedule);
-      resize.disconnect();
-    };
-  }, [editor, root, headings]);
-
-  return activeKeys;
-}
 
 /**
  * The column the outline sits in. It mirrors across the document: the dashes hug the document's edge, deeper
@@ -270,12 +166,16 @@ export function CanvasTocHashScroll({
   useEffect(() => {
     if (!ready || !visible || !root) return;
     if (settledHashRef.current === hash) return;
+
     const anchor = headingAnchorFromHash(hash);
+
     if (!anchor) {
       settledHashRef.current = hash;
       return;
     }
+
     const match = findHeadingByAnchor(headings, anchor);
+
     const frame = requestAnimationFrame(() => {
       const target =
         match ?? findHeadingByAnchor(editor.read($readHeadings), anchor);
@@ -287,6 +187,7 @@ export function CanvasTocHashScroll({
         settledHashRef.current = hash;
       }
     });
+
     return () => cancelAnimationFrame(frame);
   }, [editor, ready, visible, root, headings, hash]);
 
@@ -308,6 +209,7 @@ function CanvasTocList({
     <ul className="flex max-h-[50dvh] flex-col overflow-y-auto overscroll-contain p-2">
       {headings.map((heading) => {
         const label = heading.text || 'Untitled heading';
+
         return (
           <li
             key={heading.key}
@@ -369,6 +271,7 @@ export function CanvasToc({
 
   if (headings.length === 0) return null;
   const layout = SIDES[side];
+
   const copyLink = (heading: CanvasHeading) => {
     let anchor = heading.anchor;
     if (!heading.anchorId && editor.isEditable()) {
@@ -394,10 +297,12 @@ export function CanvasToc({
         },
         { discrete: true }
       );
+
       if (assignedId) {
         anchor = headingAnchorOf(heading.text, assignedId);
       }
     }
+
     void copy(() => headingUrlOf(window.location.href, anchor));
   };
 
@@ -411,12 +316,12 @@ export function CanvasToc({
                 delay={100}
                 closeDelay={100}
                 render={
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
                     aria-label="Outline"
                     className={cn(
-                      buttonVariants({ variant: 'ghost' }),
-                      'h-auto max-h-[50dvh] w-full flex-col gap-3 overflow-hidden rounded-md py-3 opacity-100 transition-opacity duration-200 hover:bg-transparent data-popup-open:opacity-0 dark:hover:bg-transparent',
+                      'h-auto max-h-[50dvh] w-full flex-col gap-3 rounded-md py-3 opacity-100 transition-opacity duration-200 hover:bg-transparent data-popup-open:opacity-0 dark:hover:bg-transparent',
                       layout.track
                     )}
                   />
@@ -459,6 +364,7 @@ export function CanvasToc({
           </div>,
           slot
         )}
+
       {compactSlot &&
         createPortal(
           <HoverCard open={compactOpen} onOpenChange={setCompactOpen}>
