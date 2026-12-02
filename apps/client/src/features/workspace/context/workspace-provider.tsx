@@ -2,47 +2,40 @@
 
 import type { Organization } from '@conduit/contract';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { createContext, type ReactNode, use, useEffect, useMemo } from 'react';
+import { createContext, type ReactNode, use, useMemo } from 'react';
 
-import {
-  useActiveWorkspace,
-  useSwitchWorkspace,
-} from '@/services/workspaces/hooks';
+import { useActiveWorkspace } from '@/services/workspaces/hooks';
 import { workspacesQuery } from '@/services/workspaces/queries';
+
+import { useWorkspaceTransition } from '../hooks/use-workspace-transition';
 
 type WorkspaceContextValue = {
   workspaces: Organization[];
   activeWorkspace: Organization | null;
   isPending: boolean;
+  switchWorkspace: (workspace: Organization) => void;
 };
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { data: workspaces } = useSuspenseQuery(workspacesQuery);
-  const { mutate: setActive } = useSwitchWorkspace();
-  const { data: activeOrganization, isPending: isActivePending } =
-    useActiveWorkspace();
-
-  const isPending = isActivePending;
-  const firstId = workspaces[0]?.id;
-  const activeId = activeOrganization?.id;
-
-  useEffect(() => {
-    if (isPending || activeId || !firstId) {
-      return;
-    }
-
-    setActive(firstId);
-  }, [activeId, firstId, isPending, setActive]);
+  const { data: activeOrganization, isPending } = useActiveWorkspace();
+  const activeWorkspace = activeOrganization ?? null;
+  const { switchWorkspace } = useWorkspaceTransition({
+    activeWorkspace,
+    isActivePending: isPending,
+    firstWorkspace: workspaces[0],
+  });
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       workspaces,
-      activeWorkspace: activeOrganization ?? null,
+      activeWorkspace,
       isPending,
+      switchWorkspace,
     }),
-    [activeOrganization, isPending, workspaces]
+    [activeWorkspace, isPending, switchWorkspace, workspaces]
   );
 
   return (
