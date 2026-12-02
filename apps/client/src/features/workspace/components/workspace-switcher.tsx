@@ -12,17 +12,14 @@ import {
 } from '@conduit/ui/components/dropdown-menu';
 import { IconCheck, IconPlus } from '@tabler/icons-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
-import { useSwitchWorkspace } from '@/services/workspaces/hooks';
+import { WorkspaceIcon } from '@/components/workspace-icon';
 
 import { useWorkspace } from '../context/workspace-provider';
-import { WorkspaceIcon } from './workspace-icon';
 
 export function WorkspaceSwitcher() {
-  const router = useRouter();
-  const { workspaces, activeWorkspace, isPending } = useWorkspace();
-  const { mutate: switchWorkspace } = useSwitchWorkspace();
+  const { workspaces, activeWorkspace, isPending, switchWorkspace } =
+    useWorkspace();
   const label = activeWorkspace?.name ?? 'Workspaces';
 
   return (
@@ -38,6 +35,8 @@ export function WorkspaceSwitcher() {
         }
       >
         <WorkspaceIcon
+          id={activeWorkspace?.id}
+          name={activeWorkspace?.name}
           logo={activeWorkspace?.logo}
           size={36}
           className="size-9"
@@ -56,14 +55,11 @@ export function WorkspaceSwitcher() {
             workspaces.map((workspace) => (
               <DropdownMenuItem
                 key={workspace.id}
-                onClick={() => {
-                  // The open channel belongs to the old workspace, so land on the new one's default channel.
-                  switchWorkspace(workspace.id, {
-                    onSuccess: () => router.push('/'),
-                  });
-                }}
+                onClick={() => switchWorkspace(workspace)}
               >
                 <WorkspaceIcon
+                  id={workspace.id}
+                  name={workspace.name}
                   logo={workspace.logo}
                   size={16}
                   className="size-4 rounded-sm"

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 
 import { useWorkspace } from '@/features/workspace/context/workspace-provider';
-import { useSwitchWorkspace } from '@/services/workspaces/hooks';
+import { useOpenWorkspace } from '@/services/workspaces/hooks';
 
 /** A channel link can point into another workspace the viewer belongs to: make that workspace active, once per channel. */
 export function useActivateRoomWorkspace(
@@ -11,7 +11,7 @@ export function useActivateRoomWorkspace(
   organizationId: string
 ) {
   const { activeWorkspace, isPending } = useWorkspace();
-  const { mutate: switchWorkspace } = useSwitchWorkspace();
+  const { mutate: switchWorkspace } = useOpenWorkspace();
   const checkedChannelId = useRef<string | null>(null);
   const activeId = activeWorkspace?.id;
 

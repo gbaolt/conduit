@@ -1,7 +1,13 @@
 'use client';
 
 import type { WorkspaceRole } from '@conduit/contract';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  type QueryKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 import { client, orpc } from '@/lib/orpc';
 import { authClient } from '@/services/auth/client';
@@ -32,6 +38,38 @@ function useActiveWorkspaceChanged() {
     authClient.$store.notify('$activeOrgSignal');
     authClient.$store.notify('$listOrg');
   };
+}
+
+// Queries that belong to the user, not to a workspace, survive a switch.
+const userScopedPaths = [
+  orpc.organizations.list.key(),
+  orpc.users.getSession.key(),
+  orpc.ask.guide.key(),
+].map(([path]) => [path].flat());
+
+function isUserScoped(queryKey: QueryKey) {
+  const [path] = queryKey;
+
+  return (
+    Array.isArray(path) &&
+    userScopedPaths.some(
+      (kept) =>
+        kept.length <= path.length &&
+        kept.every((segment, index) => path[index] === segment)
+    )
+  );
+}
+
+/** Drops every workspace-scoped query, so nothing from the previous workspace renders after a switch. */
+export async function clearWorkspaceCache(queryClient: QueryClient) {
+  await queryClient.cancelQueries();
+  queryClient.removeQueries({
+    predicate: (query) => !isUserScoped(query.queryKey),
+  });
+
+  // Better Auth's own atoms don't see changes made through oRPC.
+  authClient.$store.notify('$activeOrgSignal');
+  authClient.$store.notify('$listOrg');
 }
 
 // shortcut: reads Better Auth's client atom, a second cache beside TanStack's
@@ -100,21 +138,26 @@ export function useAcceptInvitation() {
   );
 }
 
+async function setActiveWorkspace(organizationId: string) {
+  const { error } = await authClient.organization.setActive({
+    organizationId,
+  });
+
+  if (error) {
+    throw new Error(error.message ?? 'Could not switch workspace.');
+  }
+}
+
+/** Only sets the active workspace. The caller resets the cache, so no stale refetch races the switch. */
 export function useSwitchWorkspace() {
+  return useMutation({ mutationFn: setActiveWorkspace });
+}
+
+/** Sets the active workspace and refreshes its data in place, for callers that stay on the page. */
+export function useOpenWorkspace() {
   const onChanged = useActiveWorkspaceChanged();
 
-  return useMutation({
-    mutationFn: async (organizationId: string) => {
-      const { error } = await authClient.organization.setActive({
-        organizationId,
-      });
-
-      if (error) {
-        throw new Error(error.message ?? 'Could not switch workspace.');
-      }
-    },
-    onSuccess: onChanged,
-  });
+  return useMutation({ mutationFn: setActiveWorkspace, onSuccess: onChanged });
 }
 
 export function useWorkspaceSettings() {

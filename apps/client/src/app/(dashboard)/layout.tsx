@@ -1,6 +1,8 @@
 import { type ReactNode, Suspense } from 'react';
 
-import { AppShell, AppShellSkeleton } from '@/components/app-shell';
+import { AppShell } from '@/components/app-shell';
+import { WorkspaceSplashOverlay } from '@/features/workspace/components/workspace-splash-overlay';
+import { WorkspaceSplashScript } from '@/features/workspace/components/workspace-splash-script';
 import { getQueryClient, HydrateClient } from '@/lib/query/hydration';
 import { requireSession } from '@/services/auth/server';
 import { requireWorkspaces } from '@/services/workspaces/server';
@@ -27,8 +29,12 @@ async function DashboardShell({ children }: { children: ReactNode }) {
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<AppShellSkeleton />}>
-      <DashboardShell>{children}</DashboardShell>
-    </Suspense>
+    <>
+      <WorkspaceSplashScript />
+      <WorkspaceSplashOverlay />
+      <Suspense>
+        <DashboardShell>{children}</DashboardShell>
+      </Suspense>
+    </>
   );
 }

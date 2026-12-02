@@ -22,7 +22,7 @@ import type { z } from 'zod';
 
 import { buttonStatus, StatusButton } from '@/components/async/status-button';
 import { FormInput } from '@/components/form/form-input';
-import { WorkspaceIcon } from '@/features/workspace/components/workspace-icon';
+import { WorkspaceIcon } from '@/components/workspace-icon';
 import { useWorkspace } from '@/features/workspace/context/workspace-provider';
 import {
   useUpdateWorkspace,
@@ -33,7 +33,11 @@ import { SettingsSection } from './settings-view';
 
 type Values = z.infer<typeof CreateOrganizationInputSchema>;
 
-function IconPicker({ logo }: { logo?: string | null }) {
+function IconPicker({
+  workspace,
+}: {
+  workspace: Pick<Organization, 'id' | 'name' | 'logo'>;
+}) {
   const upload = useUploadWorkspaceIcon();
   const input = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -56,7 +60,13 @@ function IconPicker({ logo }: { logo?: string | null }) {
 
   return (
     <div className="flex items-center gap-5">
-      <WorkspaceIcon logo={logo} size={64} className="size-16 rounded-xl" />
+      <WorkspaceIcon
+        id={workspace.id}
+        name={workspace.name}
+        logo={workspace.logo}
+        size={64}
+        className="size-16 rounded-xl"
+      />
       <div className="flex flex-col items-start gap-2">
         <input
           ref={input}
@@ -163,7 +173,7 @@ export function GeneralSettingsForm() {
         title="Icon"
         description="Shown in the sidebar, the workspace switcher, and on join links. PNG, JPEG, or WebP, up to 1 MB."
       >
-        <IconPicker logo={activeWorkspace.logo} />
+        <IconPicker workspace={activeWorkspace} />
       </SettingsSection>
       <SettingsSection
         id="profile-heading"

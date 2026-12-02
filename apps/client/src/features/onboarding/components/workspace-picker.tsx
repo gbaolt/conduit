@@ -5,15 +5,15 @@ import { Spinner } from '@conduit/ui/components/spinner';
 import { IconChevronRight, IconPlus } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+import { WorkspaceIcon } from '@/components/workspace-icon';
 import { cn } from '@/lib/utils';
 import {
   useAcceptInvitation,
   useJoinOrganization,
-  useSwitchWorkspace,
+  useOpenWorkspace,
 } from '@/services/workspaces/hooks';
 import {
   invitationsQuery,
@@ -27,50 +27,6 @@ const buttonRowClass = cn(
   rowClass,
   'hover:bg-muted focus-visible:bg-muted focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-inset rounded-none active:not-aria-[haspopup]:scale-none disabled:pointer-events-none'
 );
-
-// A stable hue per workspace, so the same workspace always wears the same tint.
-function hueOf(id: string) {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) % 360;
-  return hash;
-}
-
-function WorkspaceMark({
-  id,
-  name,
-  logo,
-}: {
-  id: string;
-  name: string;
-  logo?: string | null;
-}) {
-  if (logo) {
-    return (
-      <Image
-        src={logo}
-        alt=""
-        width={36}
-        height={36}
-        className="size-9 shrink-0 rounded-lg object-cover"
-      />
-    );
-  }
-
-  const hue = hueOf(id);
-
-  return (
-    <span
-      aria-hidden
-      className="flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold"
-      style={{
-        backgroundColor: `oklch(0.94 0.04 ${hue})`,
-        color: `oklch(0.42 0.1 ${hue})`,
-      }}
-    >
-      {name.trim().charAt(0).toUpperCase() || '?'}
-    </span>
-  );
-}
 
 function RowText({ title, detail }: { title: ReactNode; detail: ReactNode }) {
   return (
@@ -110,7 +66,7 @@ export function WorkspacePicker({ onCreate }: { onCreate: () => void }) {
   const joinable = useQuery(joinableWorkspacesQuery);
   const accept = useAcceptInvitation();
   const join = useJoinOrganization();
-  const open = useSwitchWorkspace();
+  const open = useOpenWorkspace();
   const leaving =
     accept.isPending ||
     accept.isSuccess ||
@@ -126,9 +82,11 @@ export function WorkspacePicker({ onCreate }: { onCreate: () => void }) {
           <Section title="Invitations">
             {invitations.data.map((invitation) => (
               <li key={invitation.id} className={rowClass}>
-                <WorkspaceMark
+                <WorkspaceIcon
                   id={invitation.organizationId}
                   name={invitation.organizationName}
+                  size={36}
+                  className="size-9"
                 />
                 <RowText
                   title={invitation.organizationName}
@@ -161,7 +119,13 @@ export function WorkspacePicker({ onCreate }: { onCreate: () => void }) {
           <Section title="Join your team">
             {joinable.data.map((workspace) => (
               <li key={workspace.id} className={rowClass}>
-                <WorkspaceMark {...workspace} />
+                <WorkspaceIcon
+                  id={workspace.id}
+                  name={workspace.name}
+                  logo={workspace.logo}
+                  size={36}
+                  className="size-9"
+                />
                 <RowText
                   title={workspace.name}
                   detail="Open to people with your email domain"
@@ -202,7 +166,13 @@ export function WorkspacePicker({ onCreate }: { onCreate: () => void }) {
                   }
                   className={buttonRowClass}
                 >
-                  <WorkspaceMark {...workspace} />
+                  <WorkspaceIcon
+                    id={workspace.id}
+                    name={workspace.name}
+                    logo={workspace.logo}
+                    size={36}
+                    className="size-9"
+                  />
                   <RowText title={workspace.name} detail={workspace.slug} />
                   {open.isPending && open.variables === workspace.id ? (
                     <Spinner />
