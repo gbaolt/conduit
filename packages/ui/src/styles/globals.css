@@ -30,6 +30,7 @@
   --color-warning: var(--warning);
   --color-link: var(--link);
   --color-border: var(--border);
+  --color-border-top: var(--border-top);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-selection: var(--selection);
@@ -114,6 +115,7 @@
   --warning: oklch(0.7 0.152 71.641);
   --link: oklch(0.5 0.134 242.749);
   --border: oklch(0.92 0.004 286.32);
+  --border-top: oklch(0.85 0.00283 285.83);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.705 0.015 286.067);
   --selection: oklch(0.5 0.134 242.749);
@@ -159,6 +161,7 @@
   --warning: oklch(0.74 0.159 71.855);
   --link: oklch(0.68 0.154 242.8);
   --border: oklch(0.274 0.006 286.033);
+  --border-top: oklch(0.38 0.00168 285.904);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.552 0.016 285.938);
   --selection: oklch(0.5 0.134 242.749);

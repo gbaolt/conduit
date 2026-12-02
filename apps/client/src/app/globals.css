@@ -24,3 +24,30 @@
 @utility button-magnify {
   @apply duration-150 group-hover/button:scale-150 group-active/button:scale-100 group-aria-expanded/button:scale-150;
 }
+
+@utility gradient-border {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(
+        var(--gb-fill, var(--background)),
+        var(--gb-fill, var(--background))
+      )
+      padding-box,
+    linear-gradient(to bottom, var(--border-top) 0%, var(--border) 30%)
+      border-box;
+}
+
+@layer utilities {
+  .gradient-border.bg-card {
+    --gb-fill: var(--card);
+  }
+  .gradient-border.bg-popover {
+    --gb-fill: var(--popover);
+  }
+  .gradient-border.bg-muted {
+    --gb-fill: var(--muted);
+  }
+  .gradient-border.bg-pane {
+    --gb-fill: var(--pane);
+  }
+}
