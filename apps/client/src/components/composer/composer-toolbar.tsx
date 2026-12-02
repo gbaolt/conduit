@@ -234,7 +234,7 @@ export function ComposerFormattingBar({
       role="toolbar"
       aria-label="Formatting"
       className={cn(
-        'border-border/60 flex-wrap items-center gap-0.5 border-b px-1.5 py-1',
+        'border-border/60 flex-wrap items-center gap-0.5 border-b p-1',
         open ? 'flex' : 'hidden sm:flex'
       )}
     >
@@ -350,7 +350,7 @@ export function ComposerActionBar({
   const overLimit = length > MESSAGE_BODY_MAX;
 
   return (
-    <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
+    <div className="flex items-center gap-0.5 p-1.5 pt-1">
       {attach}
       <ToolbarButton
         label="Formatting"

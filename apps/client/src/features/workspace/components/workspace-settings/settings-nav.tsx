@@ -87,7 +87,7 @@ export function SettingsNav() {
         aria-label="Back to workspace"
         nativeButton={false}
         render={<Link href="/" />}
-        className="m-1 ml-2 w-fit"
+        className="m-2 w-fit"
       >
         <IconArrowLeft data-icon="inline-start" />
         <span className="truncate text-base font-semibold">

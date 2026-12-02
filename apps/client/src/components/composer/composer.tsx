@@ -416,7 +416,7 @@ function ComposerEditable({
             {placeholder}
           </div>
         }
-        className="max-h-[25dvh] min-h-11 overflow-y-auto px-3 py-[10.5px] text-sm leading-[23px] outline-none"
+        className="max-h-[25svh] min-h-11 overflow-y-auto px-3 py-[10.5px] text-sm leading-[23px] outline-none"
       />
     </div>
   );
@@ -473,10 +473,10 @@ export function Composer({
   const [isLinkEditMode, setIsLinkEditMode] = useState(false);
 
   return (
-    <div>
+    <div className="border-border bg-background rounded-xl border p-1 shadow-sm">
       <div
         ref={setAnchor}
-        className="border-input bg-pane relative flex flex-col rounded-lg border shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
+        className="gradient-border bg-pane relative flex flex-col rounded-lg border shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
       >
         <LexicalExtensionEditorComposer
           key={editor.getKey()}
