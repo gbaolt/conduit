@@ -516,6 +516,13 @@ export function getResultStatusText<TData extends RowData>(
   return `${pluralize(rowCount, 'result')}, page ${page}`;
 }
 
+export function getUnpagedResultStatusText<TData extends RowData>(
+  table: Table<DataTableFeatures, TData>
+) {
+  const rowCount = table.options.rowCount ?? table.getRowCount();
+  return rowCount === 0 ? 'No results' : pluralize(rowCount, 'result');
+}
+
 export function getColumnPinningStyle<TData extends RowData>(
   column: Column<DataTableFeatures, TData>,
   isPinned = column.getIsPinned()

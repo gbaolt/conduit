@@ -33,6 +33,11 @@ export interface DataTableColumnMeta extends ColumnNumberOptions {
   variant?: FilterVariant;
   options?: ColumnSelectOption[];
   multiple?: boolean;
+  /**
+   * Classes for the column's header and body cells. A column hidden here still
+   * counts toward the table's min-width, so hide a responsive column through
+   * `columnVisibility` instead.
+   */
   className?: string;
 }
 

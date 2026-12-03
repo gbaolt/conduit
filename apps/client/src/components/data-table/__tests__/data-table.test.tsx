@@ -28,12 +28,12 @@ const columns: ColumnDef<DataTableFeatures, Member>[] = [
   },
 ];
 
-function renderTable(props: { pagination?: boolean }) {
+function renderTable(props: { pagination?: boolean }, data = members) {
   function Members() {
     const table = useTable({
       features: dataTableFeatures,
       columns,
-      data: members,
+      data,
     });
     return <DataTable table={table} aria-label="Members" {...props} />;
   }
@@ -68,5 +68,17 @@ describe('DataTable', () => {
     expect(renderTable({ pagination: false })).not.toContain(
       'data-slot="data-table-pagination"'
     );
+  });
+
+  it('renders every row when pagination is false', () => {
+    const many = Array.from({ length: 15 }, (_, index) => ({
+      name: `Member ${index + 1}`,
+      email: `member${index + 1}@example.com`,
+    }));
+    const bodyRows = (html: string) =>
+      textOfCellsWithClass(html, 'td', 'hidden').length;
+
+    expect(bodyRows(renderTable({}, many))).toBe(10);
+    expect(bodyRows(renderTable({ pagination: false }, many))).toBe(15);
   });
 });

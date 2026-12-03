@@ -30,6 +30,7 @@ import {
   getColumnPinningStyle,
   getColumnSizingStyle,
   getResultStatusText,
+  getUnpagedResultStatusText,
   getVisibleSelectedRows,
 } from '@/lib/data-table-utils';
 
@@ -106,10 +107,10 @@ export function DataTable<TData extends RowData>({
           aria-labelledby={ariaLabelledBy}
         >
           <DataTableHeader table={table} stickyHeader={stickyHeader} />
-          <DataTableBody table={table} />
+          <DataTableBody table={table} pagination={pagination} />
         </DataTableLayout>
       </div>
-      <DataTableResultStatus table={table} />
+      <DataTableResultStatus table={table} pagination={pagination} />
       <div className="flex flex-col gap-2.5">
         {pagination && <DataTablePagination table={table} />}
         {actionBar && (
@@ -222,12 +223,16 @@ function getCellClassName(pinned: ColumnPinningPosition) {
 
 interface DataTableBodyProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData, unknown>;
+  pagination: boolean;
 }
 
 function DataTableBody<TData extends RowData>({
   table,
+  pagination,
 }: DataTableBodyProps<TData>) {
-  const rows = table.getRowModel().rows;
+  const rows = pagination
+    ? table.getRowModel().rows
+    : table.getPrePaginatedRowModel().rows;
 
   if (!rows.length) {
     return (
@@ -259,15 +264,19 @@ function DataTableBody<TData extends RowData>({
 
 interface DataTableResultStatusProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData, unknown>;
+  pagination: boolean;
 }
 
 function DataTableResultStatus<TData extends RowData>({
   table,
+  pagination,
 }: DataTableResultStatusProps<TData>) {
   return (
     <table.Subscribe
       selector={(state) =>
-        getResultStatusText(table, state.pagination.pageIndex)
+        pagination
+          ? getResultStatusText(table, state.pagination.pageIndex)
+          : getUnpagedResultStatusText(table)
       }
     >
       {(text) => <DataTableResultStatusText text={text} />}
