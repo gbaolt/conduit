@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  type BulkResult,
   canWorkspace,
   type CreateInvitationsResult,
   type CreateOrganizationInput,
@@ -8,11 +9,14 @@ import {
   ICON_MAX_BYTES,
   type IconUploadInput,
   type InviteRole,
+  skipReason,
+  type UpdateMemberRolesInput,
   type UpdateOrganizationInput,
   type WorkspaceRole,
 } from '@conduit/contract';
 import { Inject, Injectable } from '@nestjs/common';
 
+import { bulkSkipReason } from '@/organizations/domain/bulk-skip-reason';
 import { InvitationsRepository } from '@/organizations/domain/invitations.repository';
 import { JoinAccessRepository } from '@/organizations/domain/join-access.repository';
 import { organizationError } from '@/organizations/domain/organization-errors';
@@ -161,6 +165,27 @@ export class OrganizationsService {
     await this.organizations.cancelInvitation(headers, invitationId);
   }
 
+  async revokeInvitations(
+    headers: Headers,
+    viewer: WorkspaceViewer,
+    ids: string[]
+  ): Promise<BulkResult> {
+    if (!canWorkspace('revokeInvitation', viewer.workspaceRole)) {
+      throw organizationError('FORBIDDEN');
+    }
+
+    const result: BulkResult = { done: [], skipped: [] };
+    for (const id of new Set(ids)) {
+      try {
+        await this.revokeInvitation(headers, viewer, id);
+        result.done.push(id);
+      } catch (error) {
+        result.skipped.push({ id, reason: bulkSkipReason(error) });
+      }
+    }
+    return result;
+  }
+
   async previewInvitation(invitationId: string) {
     const invitation = await this.invitations.findPending(invitationId);
     if (!invitation) throw organizationError('INVITATION_NOT_FOUND');
@@ -194,6 +219,57 @@ export class OrganizationsService {
       memberId,
       role
     );
+  }
+
+  async updateMemberRoles(
+    headers: Headers,
+    viewer: WorkspaceViewer,
+    input: UpdateMemberRolesInput
+  ): Promise<BulkResult> {
+    if (!canWorkspace('changeRole', viewer.workspaceRole)) {
+      throw organizationError('FORBIDDEN');
+    }
+
+    const { role } = input;
+    const ids = [...new Set(input.ids)];
+    const targets = await this.members.findMembers(viewer.organizationId, ids);
+    const byId = new Map(targets.map((target) => [target.memberId, target]));
+    const selfId = targets.find(
+      (target) => target.userId === viewer.userId
+    )?.memberId;
+    const ordered = ids.filter((id) => id !== selfId);
+    if (selfId) ordered.push(selfId);
+    const result: BulkResult = { done: [], skipped: [] };
+    for (const id of ordered) {
+      try {
+        const target = byId.get(id);
+        if (!target) {
+          result.skipped.push({ id, reason: 'not_found' });
+          continue;
+        }
+        const reason = skipReason('changeRole', viewer.workspaceRole, {
+          role: target.role,
+          newRole: role,
+          isSelf: target.userId === viewer.userId,
+        });
+        if (reason) {
+          result.skipped.push({ id, reason });
+          continue;
+        }
+        if (target.role !== role) {
+          await this.organizations.updateMemberRole(
+            headers,
+            viewer.organizationId,
+            id,
+            role
+          );
+        }
+        result.done.push(id);
+      } catch (error) {
+        result.skipped.push({ id, reason: bulkSkipReason(error) });
+      }
+    }
+    return result;
   }
 
   async removeMember(

@@ -60,4 +60,26 @@ export class WorkspaceMembersController {
         this.membersService.reactivate(viewerOf(context), input.memberId)
       );
   }
+
+  @Implement(contract.members.deactivateMany)
+  deactivateMany() {
+    return implement(contract.members.deactivateMany)
+      .use(authorized)
+      .use(arcjet.write)
+      .use(workspaceMember)
+      .handler(({ context, input }) =>
+        this.membersService.deactivateMany(viewerOf(context), input.ids)
+      );
+  }
+
+  @Implement(contract.members.reactivateMany)
+  reactivateMany() {
+    return implement(contract.members.reactivateMany)
+      .use(authorized)
+      .use(arcjet.write)
+      .use(workspaceMember)
+      .handler(({ context, input }) =>
+        this.membersService.reactivateMany(viewerOf(context), input.ids)
+      );
+  }
 }

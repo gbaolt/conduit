@@ -128,6 +128,7 @@ import {
   createInvitationsContract,
   createOrganizationContract,
   deactivateMemberContract,
+  deactivateMembersContract,
   getInvitationContract,
   getJoinLinkContract,
   joinOrganizationContract,
@@ -141,11 +142,14 @@ import {
   organizationIconUploadUrlContract,
   previewJoinLinkContract,
   reactivateMemberContract,
+  reactivateMembersContract,
   removeMemberContract,
   resetJoinLinkContract,
   revokeInvitationContract,
+  revokeInvitationsContract,
   setAllowedDomainsContract,
   updateMemberRoleContract,
+  updateMemberRolesContract,
   updateOrganizationContract,
 } from './contracts/organizations';
 import {
@@ -204,9 +208,12 @@ export const contract = {
   members: {
     list: listMembersContract,
     updateRole: updateMemberRoleContract,
+    updateRoles: updateMemberRolesContract,
     remove: removeMemberContract,
     deactivate: deactivateMemberContract,
+    deactivateMany: deactivateMembersContract,
     reactivate: reactivateMemberContract,
+    reactivateMany: reactivateMembersContract,
   },
   workspaceSettings: {
     get: getWorkspaceSettingsContract,
@@ -231,6 +238,7 @@ export const contract = {
     create: createInvitationsContract,
     listForWorkspace: listWorkspaceInvitationsContract,
     revoke: revokeInvitationContract,
+    revokeMany: revokeInvitationsContract,
   },
   rooms: {
     get: getRoomContract,
