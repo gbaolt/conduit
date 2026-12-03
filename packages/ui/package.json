@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
-    "@base-ui/utils": "^0.5.0",
+    "@base-ui/utils": "^0.3.2",
     "@react-three/fiber": "^9.8.2",
     "@shadcn/react": "^0.3.0",
     "@tabler/icons-react": "^3.45.0",

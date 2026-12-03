@@ -1,7 +1,5 @@
 'use client';
 
-import { contains } from '@base-ui/utils/shadowDom';
-import { useTimeout } from '@base-ui/utils/useTimeout';
 import { Input } from '@conduit/ui/components/input';
 import { cn } from '@conduit/ui/lib/utils';
 import type { Column, RowData } from '@tanstack/react-table';
@@ -50,16 +48,20 @@ export function DataTableRangeFilter<TData extends RowData>({
   ]);
   const [startInput, endInput] = getInputValues(drafts);
   const [showInvalid, setShowInvalid] = React.useState(false);
-  const invalidTimeout = useTimeout();
+  const invalidTimeout = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  React.useEffect(() => () => clearTimeout(invalidTimeout.current), []);
 
   function onInvalidChange(isInvalid: boolean) {
-    invalidTimeout.clear();
+    clearTimeout(invalidTimeout.current);
     if (!isInvalid) {
       setShowInvalid(false);
       return;
     }
     if (showInvalid) return;
-    invalidTimeout.start(INVALID_RING_DELAY_MS, () => setShowInvalid(true));
+    invalidTimeout.current = setTimeout(
+      () => setShowInvalid(true),
+      INVALID_RING_DELAY_MS
+    );
   }
 
   function getInputValues(
@@ -99,7 +101,7 @@ export function DataTableRangeFilter<TData extends RowData>({
     onBlur?.(event);
     if (
       event.relatedTarget instanceof Element &&
-      contains(event.currentTarget, event.relatedTarget)
+      event.currentTarget.contains(event.relatedTarget)
     )
       return;
     onDraftCommit();

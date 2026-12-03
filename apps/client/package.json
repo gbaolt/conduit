@@ -17,7 +17,6 @@
     "upgrade:tailwind": "npx @tailwindcss/upgrade@latest"
   },
   "dependencies": {
-    "@base-ui/utils": "^0.5.0",
     "@bprogress/next": "^3.2.12",
     "@conduit/contract": "workspace:*",
     "@conduit/ui": "workspace:*",
