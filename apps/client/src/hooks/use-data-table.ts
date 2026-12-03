@@ -81,10 +81,12 @@ type UseDataTableProps<TData extends RowData> = Omit<
     | {
         mode?: 'server';
         pageCount: number;
+        pagination?: never;
       }
     | {
         mode: 'client';
         pageCount?: never;
+        pagination?: boolean;
       }
   );
 
@@ -93,6 +95,7 @@ function useDataTable<TData extends RowData>({
   columns,
   mode = 'server',
   pageCount,
+  pagination: paged = true,
   initialState,
   startTransition,
   history = 'replace',
@@ -186,8 +189,11 @@ function useDataTable<TData extends RowData>({
   const shownPage = Math.min(page, lastPage);
 
   const pagination = React.useMemo<PaginationState>(
-    () => ({ pageIndex: shownPage - 1, pageSize: perPage }),
-    [shownPage, perPage]
+    () =>
+      paged
+        ? { pageIndex: shownPage - 1, pageSize: perPage }
+        : { pageIndex: 0, pageSize: Number.MAX_SAFE_INTEGER },
+    [paged, shownPage, perPage]
   );
 
   React.useEffect(() => {
@@ -198,6 +204,7 @@ function useDataTable<TData extends RowData>({
   const getNextPagination = useChainedUpdate(pagination);
 
   function onPaginationChange(updater: Updater<PaginationState>) {
+    if (!paged) return;
     const next = getNextPagination(updater);
     if (next.pageIndex !== pagination.pageIndex) {
       void setQueryState({ page: next.pageIndex + 1 });
@@ -301,6 +308,7 @@ function useDataTable<TData extends RowData>({
   const table = useTable(
     {
       ...props,
+      meta: { ...props.meta, pagination: paged },
       features: dataTableFeatures,
       columns: tableColumns,
       enableGlobalFilter,

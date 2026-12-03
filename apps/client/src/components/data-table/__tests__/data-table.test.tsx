@@ -1,22 +1,16 @@
-import { type ColumnDef, useTable } from '@tanstack/react-table';
+import type { ColumnDef } from '@tanstack/react-table';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { DataTable } from '@/components/data-table/data-table';
-import {
-  type DataTableFeatures,
-  dataTableFeatures,
-} from '@/lib/data-table-features';
+import { useDataTable } from '@/hooks/use-data-table';
+import type { DataTableFeatures } from '@/lib/data-table-features';
 
 interface Member {
   name: string;
   email: string;
 }
-
-const members: Member[] = [
-  { name: 'Ada Lovelace', email: 'ada@example.com' },
-  { name: 'Grace Hopper', email: 'grace@example.com' },
-];
 
 const columns: ColumnDef<DataTableFeatures, Member>[] = [
   { id: 'name', accessorKey: 'name', header: 'Name' },
@@ -28,16 +22,36 @@ const columns: ColumnDef<DataTableFeatures, Member>[] = [
   },
 ];
 
-function renderTable(props: { pagination?: boolean }, data = members) {
+function membersOf(count: number): Member[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: `Member ${index + 1}`,
+    email: `member${index + 1}@example.com`,
+  }));
+}
+
+interface Rendered {
+  html: string;
+  pageRows: number;
+}
+
+function renderTable(data: Member[], pagination?: boolean): Rendered {
+  let pageRows = 0;
   function Members() {
-    const table = useTable({
-      features: dataTableFeatures,
-      columns,
+    const { table } = useDataTable({
+      mode: 'client',
       data,
+      columns,
+      pagination,
     });
-    return <DataTable table={table} aria-label="Members" {...props} />;
+    pageRows = table.getPaginatedRowModel().rows.length;
+    return <DataTable table={table} aria-label="Members" />;
   }
-  return renderToStaticMarkup(<Members />);
+  const html = renderToStaticMarkup(
+    <NuqsTestingAdapter>
+      <Members />
+    </NuqsTestingAdapter>
+  );
+  return { html, pageRows };
 }
 
 function textOfCellsWithClass(
@@ -55,30 +69,28 @@ function textOfCellsWithClass(
 
 describe('DataTable', () => {
   it("applies a column's meta.className to its header and body cells", () => {
-    const html = renderTable({});
+    const { html } = renderTable(membersOf(2));
+
     expect(textOfCellsWithClass(html, 'th', 'hidden')).toEqual(['Email']);
     expect(textOfCellsWithClass(html, 'td', 'hidden')).toEqual([
-      'ada@example.com',
-      'grace@example.com',
+      'member1@example.com',
+      'member2@example.com',
     ]);
   });
 
-  it('renders pagination by default and hides it when pagination is false', () => {
-    expect(renderTable({})).toContain('data-slot="data-table-pagination"');
-    expect(renderTable({ pagination: false })).not.toContain(
-      'data-slot="data-table-pagination"'
-    );
+  it('pages rows and shows the pagination bar by default', () => {
+    const { html, pageRows } = renderTable(membersOf(15));
+
+    expect(textOfCellsWithClass(html, 'td', 'hidden')).toHaveLength(10);
+    expect(pageRows).toBe(10);
+    expect(html).toContain('data-slot="data-table-pagination"');
   });
 
-  it('renders every row when pagination is false', () => {
-    const many = Array.from({ length: 15 }, (_, index) => ({
-      name: `Member ${index + 1}`,
-      email: `member${index + 1}@example.com`,
-    }));
-    const bodyRows = (html: string) =>
-      textOfCellsWithClass(html, 'td', 'hidden').length;
+  it('keeps every row on one page when pagination is off', () => {
+    const { html, pageRows } = renderTable(membersOf(15), false);
 
-    expect(bodyRows(renderTable({}, many))).toBe(10);
-    expect(bodyRows(renderTable({ pagination: false }, many))).toBe(15);
+    expect(textOfCellsWithClass(html, 'td', 'hidden')).toHaveLength(15);
+    expect(pageRows).toBe(15);
+    expect(html).not.toContain('data-slot="data-table-pagination"');
   });
 });

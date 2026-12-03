@@ -4,6 +4,7 @@ import type {
   DeepKeys,
   Row,
   RowData,
+  TableFeatures,
 } from '@tanstack/react-table';
 
 import type { DataTableFeatures } from '@/lib/data-table-features';
@@ -106,6 +107,14 @@ declare module '@tanstack/react-table' {
   interface ColumnFilter extends Partial<
     Pick<ColumnFilterItem, 'operator' | 'variant' | 'filterId'>
   > {}
+
+  interface TableMeta<
+    in out TFeatures extends TableFeatures,
+    in out TData extends RowData,
+  > {
+    /** `false` when `useDataTable` shows every row on one page, so `DataTable` hides its pagination bar. */
+    pagination?: boolean;
+  }
 }
 
 export interface DataTableQuery<

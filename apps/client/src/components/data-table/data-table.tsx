@@ -30,7 +30,6 @@ import {
   getColumnPinningStyle,
   getColumnSizingStyle,
   getResultStatusText,
-  getUnpagedResultStatusText,
   getVisibleSelectedRows,
 } from '@/lib/data-table-utils';
 
@@ -43,7 +42,6 @@ interface DataTableProps<
   actionBar?: React.ReactNode;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   stickyHeader?: boolean;
-  pagination?: boolean;
 }
 
 export function DataTable<TData extends RowData>({
@@ -51,7 +49,6 @@ export function DataTable<TData extends RowData>({
   actionBar,
   onEscapeKeyDown,
   stickyHeader = false,
-  pagination = true,
   children,
   className,
   'aria-label': ariaLabel,
@@ -107,12 +104,14 @@ export function DataTable<TData extends RowData>({
           aria-labelledby={ariaLabelledBy}
         >
           <DataTableHeader table={table} stickyHeader={stickyHeader} />
-          <DataTableBody table={table} pagination={pagination} />
+          <DataTableBody table={table} />
         </DataTableLayout>
       </div>
-      <DataTableResultStatus table={table} pagination={pagination} />
+      <DataTableResultStatus table={table} />
       <div className="flex flex-col gap-2.5">
-        {pagination && <DataTablePagination table={table} />}
+        {table.options.meta?.pagination !== false && (
+          <DataTablePagination table={table} />
+        )}
         {actionBar && (
           <DataTableActionBar table={table} actionBar={actionBar} />
         )}
@@ -223,16 +222,12 @@ function getCellClassName(pinned: ColumnPinningPosition) {
 
 interface DataTableBodyProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData, unknown>;
-  pagination: boolean;
 }
 
 function DataTableBody<TData extends RowData>({
   table,
-  pagination,
 }: DataTableBodyProps<TData>) {
-  const rows = pagination
-    ? table.getRowModel().rows
-    : table.getPrePaginatedRowModel().rows;
+  const rows = table.getRowModel().rows;
 
   if (!rows.length) {
     return (
@@ -264,19 +259,15 @@ function DataTableBody<TData extends RowData>({
 
 interface DataTableResultStatusProps<TData extends RowData> {
   table: ReactTable<DataTableFeatures, TData, unknown>;
-  pagination: boolean;
 }
 
 function DataTableResultStatus<TData extends RowData>({
   table,
-  pagination,
 }: DataTableResultStatusProps<TData>) {
   return (
     <table.Subscribe
       selector={(state) =>
-        pagination
-          ? getResultStatusText(table, state.pagination.pageIndex)
-          : getUnpagedResultStatusText(table)
+        getResultStatusText(table, state.pagination.pageIndex)
       }
     >
       {(text) => <DataTableResultStatusText text={text} />}
