@@ -138,6 +138,7 @@ function DataTableToolbarFilter<TData extends RowData>({
       return (
         <DataTableFilterInput
           column={column}
+          aria-label={title}
           placeholder={placeholder}
           className="w-40 text-ellipsis lg:w-56"
         />
@@ -151,6 +152,7 @@ function DataTableToolbarFilter<TData extends RowData>({
       return (
         <DataTableFilterInput
           column={column}
+          aria-label={title}
           type="number"
           inputMode="numeric"
           placeholder={placeholder}

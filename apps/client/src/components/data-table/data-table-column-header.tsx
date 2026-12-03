@@ -108,7 +108,7 @@ function DataTableColumnHeaderMenu<TData extends RowData, TValue>({
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          'hover:bg-accent focus:ring-ring data-[state=open]:bg-accent [&_svg]:text-muted-foreground -ms-1.5 flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 focus:ring-1 focus:outline-none rtl:flex-row-reverse [&_svg]:size-4 [&_svg]:shrink-0',
+          'hover:bg-accent focus-visible:ring-ring/50 data-popup-open:bg-accent [&_svg]:text-muted-foreground -ms-1.5 flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 outline-none focus-visible:ring-3 rtl:flex-row-reverse [&_svg]:size-4 [&_svg]:shrink-0',
           className
         )}
         title={label}

@@ -274,11 +274,11 @@ function DataTableSliderFilterContent<TData extends RowData>({
               />
             </InputGroup>
           </div>
-          <Label htmlFor={`${id}-slider`} className="sr-only">
+          <Label id={`${id}-slider-label`} className="sr-only">
             {title} slider
           </Label>
           <Slider
-            id={`${id}-slider`}
+            aria-labelledby={`${id}-slider-label`}
             min={min}
             max={max}
             step={step}
@@ -286,13 +286,16 @@ function DataTableSliderFilterContent<TData extends RowData>({
             onValueChange={onSliderValueChange}
           />
         </div>
-        <Button
-          aria-label={`Clear ${title} filter`}
-          variant="outline"
-          onClick={onReset}
-        >
-          Clear
-        </Button>
+        <div className="bg-muted/50 -mx-2 -mb-2 rounded-b-lg border-t p-2">
+          <Button
+            aria-label={`Clear ${title} filter`}
+            variant="outline"
+            className="w-full"
+            onClick={onReset}
+          >
+            Clear
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );

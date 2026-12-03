@@ -642,8 +642,9 @@ function ActionBarClose({
     props: mergeProps<'button'>(
       {
         type: 'button' as const,
+        'aria-label': 'Close',
         className: cn(
-          "rounded-md opacity-70 outline-none hover:opacity-100 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+          "relative inline-flex size-6 items-center justify-center rounded-md opacity-70 outline-none after:absolute after:-inset-1 hover:opacity-100 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
           className
         ),
         onClick: onCloseClick,
