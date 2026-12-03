@@ -6,8 +6,8 @@ import {
 } from '@conduit/contract';
 import { Inject, Injectable } from '@nestjs/common';
 
-import { bulkSkipReason } from '@/organizations/domain/bulk-skip-reason';
 import { organizationError } from '@/organizations/domain/organization-errors';
+import { runBulk } from '@/organizations/domain/run-bulk';
 import { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
 import type { WorkspaceViewer } from '@/workspaces/domain/workspace-viewer';
 
@@ -49,33 +49,21 @@ export class WorkspaceMembersService {
       throw organizationError('FORBIDDEN');
     }
 
-    const result: BulkResult = { done: [], skipped: [] };
-    for (const id of new Set(ids)) {
-      try {
-        const target = await this.members.findMember(viewer.organizationId, id);
-        if (!target) {
-          result.skipped.push({ id, reason: 'not_found' });
-          continue;
-        }
-        const reason = skipReason(action, viewer.workspaceRole, {
-          role: target.role,
-          isSelf: target.userId === viewer.userId,
-        });
-        if (reason) {
-          result.skipped.push({ id, reason });
-          continue;
-        }
-        if (action === 'deactivate') {
-          await this.members.deactivate(id, viewer.userId);
-        } else {
-          await this.members.reactivate(id);
-        }
-        result.done.push(id);
-      } catch (error) {
-        result.skipped.push({ id, reason: bulkSkipReason(error) });
+    return runBulk(ids, async (id) => {
+      const target = await this.members.findMember(viewer.organizationId, id);
+      if (!target) return 'not_found';
+      const reason = skipReason(action, viewer.workspaceRole, {
+        role: target.role,
+        isSelf: target.userId === viewer.userId,
+      });
+      if (reason) return reason;
+      if (action === 'deactivate') {
+        await this.members.deactivate(id, viewer.userId);
+      } else {
+        await this.members.reactivate(id);
       }
-    }
-    return result;
+      return null;
+    });
   }
 
   private async authorize(
