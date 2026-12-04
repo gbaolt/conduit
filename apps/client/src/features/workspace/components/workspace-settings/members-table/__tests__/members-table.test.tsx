@@ -1,4 +1,8 @@
-import type { WorkspaceMember, WorkspaceRole } from '@conduit/contract';
+import type {
+  SessionOutput,
+  WorkspaceMember,
+  WorkspaceRole,
+} from '@conduit/contract';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -196,7 +200,7 @@ describe('MembersTable', () => {
     const date = new Date('2026-01-01');
     const userId = 'user-grace@example.com';
     client.setQueryData(membersQuery.queryKey, members);
-    client.setQueryData(sessionQuery.queryKey, {
+    client.setQueryData<SessionOutput>(sessionQuery.queryKey, () => ({
       user: {
         id: userId,
         name: 'Grace Hopper',
@@ -213,7 +217,7 @@ describe('MembersTable', () => {
         createdAt: date,
         updatedAt: date,
       },
-    });
+    }));
 
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
