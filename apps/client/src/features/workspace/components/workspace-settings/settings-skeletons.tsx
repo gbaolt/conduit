@@ -125,6 +125,9 @@ export function SettingsMembersSkeleton() {
           <Table className="max-sm:table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
+                <TableHead className="w-10 pr-0">
+                  <Skeleton className="size-4 rounded-[4px]" />
+                </TableHead>
                 <TableHead>Member</TableHead>
                 <TableHead className="max-sm:w-16.5">Role</TableHead>
                 <TableHead className="max-sm:w-15.5">Status</TableHead>
@@ -139,6 +142,9 @@ export function SettingsMembersSkeleton() {
             <TableBody aria-hidden>
               {MEMBER_ROWS.map((row) => (
                 <TableRow key={row.name} className="hover:bg-transparent">
+                  <TableCell className="pr-0">
+                    <Skeleton className="size-4 rounded-[4px]" />
+                  </TableCell>
                   <TableCell>
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                       <Skeleton className="size-8 shrink-0 rounded-full sm:size-9" />

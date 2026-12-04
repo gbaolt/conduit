@@ -1,6 +1,10 @@
 'use client';
 
-import type { WorkspaceMember } from '@conduit/contract';
+import {
+  skipReason,
+  type WorkspaceMember,
+  type WorkspaceRole,
+} from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import {
   Empty,
@@ -20,10 +24,12 @@ import { DataTableCommandFilterMenu } from '@/components/data-table/data-table-c
 import { useDataTable } from '@/hooks/use-data-table';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { sessionQuery } from '@/services/auth/queries';
+import { useWorkspaceRole } from '@/services/workspaces/hooks';
 import { membersQuery } from '@/services/workspaces/queries';
 
 import { InvitePeopleButton } from '../invite-people-button';
 import { SettingsHeader } from '../settings-view';
+import { MembersActionBar } from './members-action-bar';
 import {
   getMembersTableColumns,
   membersTableConfig,
@@ -42,9 +48,11 @@ function summary(members: WorkspaceMember[]) {
 export function MembersTable({
   members,
   viewerId,
+  viewerRole,
 }: {
   members: WorkspaceMember[];
   viewerId?: string;
+  viewerRole: WorkspaceRole;
 }) {
   const columns = useMemo(
     () => getMembersTableColumns({ viewerId }),
@@ -58,6 +66,11 @@ export function MembersTable({
     columns,
     config: membersTableConfig,
     getRowId: (row) => row.memberId,
+    enableRowSelection: (row) =>
+      skipReason('changeRole', viewerRole, {
+        role: row.original.role,
+        isSelf: row.original.userId === viewerId,
+      }) === null,
   });
 
   const showJoined = useMediaQuery('(min-width: 40rem)');
@@ -103,7 +116,11 @@ export function MembersTable({
           </EmptyContent>
         </Empty>
       ) : (
-        <DataTable table={table} aria-label="Workspace members" />
+        <DataTable
+          table={table}
+          aria-label="Workspace members"
+          actionBar={<MembersActionBar table={table} />}
+        />
       )}
     </div>
   );
@@ -112,6 +129,7 @@ export function MembersTable({
 export function MembersView() {
   const { data: members } = useSuspenseQuery(membersQuery);
   const { data: session } = useQuery(sessionQuery);
+  const viewerRole = useWorkspaceRole();
 
   return (
     <>
@@ -120,7 +138,11 @@ export function MembersView() {
         description={summary(members)}
         action={<InvitePeopleButton />}
       />
-      <MembersTable members={members} viewerId={session?.user.id} />
+      <MembersTable
+        members={members}
+        viewerId={session?.user.id}
+        viewerRole={viewerRole}
+      />
     </>
   );
 }

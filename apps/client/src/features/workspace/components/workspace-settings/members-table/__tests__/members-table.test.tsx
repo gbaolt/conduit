@@ -1,4 +1,4 @@
-import type { WorkspaceMember } from '@conduit/contract';
+import type { WorkspaceMember, WorkspaceRole } from '@conduit/contract';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -57,12 +57,29 @@ const members: WorkspaceMember[] = [
   }),
 ];
 
-function renderMembers(searchParams = '') {
+function renderMembers(
+  searchParams = '',
+  viewer: { email: string; role: WorkspaceRole } = {
+    email: 'ada@example.com',
+    role: 'owner',
+  }
+) {
   return renderToStaticMarkup(
     <NuqsTestingAdapter searchParams={searchParams}>
-      <MembersTable members={members} viewerId="user-ada@example.com" />
+      <MembersTable
+        members={members}
+        viewerId={`user-${viewer.email}`}
+        viewerRole={viewer.role}
+      />
     </NuqsTestingAdapter>
   );
+}
+
+function selectableNamesIn(html: string) {
+  return [...html.matchAll(/<tr\b.*?<\/tr>/gs)]
+    .map(([row]) => row)
+    .filter((row) => row.includes('aria-label="Select row"'))
+    .map((row) => members.find((m) => row.includes(m.email))?.name ?? '');
 }
 
 function namesIn(html: string) {
@@ -131,5 +148,32 @@ describe('MembersTable', () => {
 
     expect(html.match(/data-testid="member-actions"/g)).toHaveLength(5);
     expect(html).not.toContain('data-slot="data-table-pagination"');
+  });
+
+  it('gives an owner viewer a checkbox on every row, self included', () => {
+    const html = renderMembers();
+
+    expect(html).toContain('aria-label="Select all"');
+    expect(selectableNamesIn(html)).toEqual([
+      'Ada Lovelace',
+      'Alan Turing',
+      'Grace Hopper',
+      'Linus Torvalds',
+      'Margaret Hamilton',
+    ]);
+  });
+
+  it('gives an admin viewer no checkbox on the owner row', () => {
+    const html = renderMembers('', {
+      email: 'grace@example.com',
+      role: 'admin',
+    });
+
+    expect(selectableNamesIn(html)).toEqual([
+      'Alan Turing',
+      'Grace Hopper',
+      'Linus Torvalds',
+      'Margaret Hamilton',
+    ]);
   });
 });

@@ -8,9 +8,10 @@ import {
 } from '@conduit/ui/components/avatar';
 import { Badge } from '@conduit/ui/components/badge';
 import { cn } from '@conduit/ui/lib/utils';
-import type { ColumnDef } from '@tanstack/react-table';
+import { type ColumnDef, flexRender } from '@tanstack/react-table';
 
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { getDataTableSelectColumn } from '@/components/data-table/data-table-select-column';
 import { createDataTableConfig } from '@/lib/data-table-config';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 
@@ -87,12 +88,24 @@ function StatusCell({ member }: { member: WorkspaceMember }) {
   return <span className="text-muted-foreground">Active</span>;
 }
 
+const kitSelectColumn = getDataTableSelectColumn<WorkspaceMember>();
+
+// The kit renders a checkbox on every row; rows the viewer can't act on get none.
+const selectColumn: ColumnDef<DataTableFeatures, WorkspaceMember> = {
+  ...kitSelectColumn,
+  cell: (context) =>
+    context.row.getCanSelect()
+      ? flexRender(kitSelectColumn.cell, context)
+      : null,
+};
+
 export function getMembersTableColumns({
   viewerId,
 }: {
   viewerId?: string;
 }): ColumnDef<DataTableFeatures, WorkspaceMember>[] {
   return [
+    selectColumn,
     {
       id: 'member',
       accessorFn: (row) => `${row.name} ${row.email}`,
