@@ -99,7 +99,7 @@ const MEMBER_ROWS = [
 /** Stands in for `MembersView`: its header, the data-table toolbar, and three 60px member rows. */
 export function SettingsMembersSkeleton() {
   return (
-    <div role="status" aria-label="Loading members">
+    <div data-stable-gutter="" role="status" aria-label="Loading members">
       <div className="flex flex-wrap items-end justify-between gap-4 pb-8">
         <div className="flex flex-col gap-1.5">
           <div className="flex h-8 items-center">
@@ -122,16 +122,23 @@ export function SettingsMembersSkeleton() {
           </div>
         </div>
         <div className="overflow-hidden rounded-md border">
-          <Table className="max-sm:table-fixed">
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>Member</TableHead>
-                <TableHead className="max-sm:w-16.5">Role</TableHead>
-                <TableHead className="max-sm:w-15.5">Status</TableHead>
-                <TableHead className="hidden text-right sm:table-cell">
+                <TableHead className="w-10 pr-0">
+                  <Skeleton className="size-4 rounded-[4px]" />
+                </TableHead>
+                <TableHead className="w-[calc(100%-154px)] sm:w-[calc(100%-432px)]">
+                  Member
+                </TableHead>
+                <TableHead className="w-16.5 sm:w-24">Role</TableHead>
+                <TableHead className="hidden w-30 sm:table-cell">
+                  Status
+                </TableHead>
+                <TableHead className="hidden w-32 text-right sm:table-cell">
                   Joined
                 </TableHead>
-                <TableHead className="w-12 max-sm:w-10">
+                <TableHead className="w-12">
                   <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
@@ -139,6 +146,9 @@ export function SettingsMembersSkeleton() {
             <TableBody aria-hidden>
               {MEMBER_ROWS.map((row) => (
                 <TableRow key={row.name} className="hover:bg-transparent">
+                  <TableCell className="pr-0">
+                    <Skeleton className="size-4 rounded-[4px]" />
+                  </TableCell>
                   <TableCell>
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                       <Skeleton className="size-8 shrink-0 rounded-full sm:size-9" />
@@ -151,7 +161,7 @@ export function SettingsMembersSkeleton() {
                   <TableCell>
                     <Skeleton className="h-4 w-12 max-w-full" />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <Skeleton className="h-4 w-12 max-w-full" />
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">

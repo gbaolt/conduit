@@ -8,9 +8,10 @@ import {
 } from '@conduit/ui/components/avatar';
 import { Badge } from '@conduit/ui/components/badge';
 import { cn } from '@conduit/ui/lib/utils';
-import type { ColumnDef } from '@tanstack/react-table';
+import { type ColumnDef, flexRender } from '@tanstack/react-table';
 
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { getDataTableSelectColumn } from '@/components/data-table/data-table-select-column';
 import { createDataTableConfig } from '@/lib/data-table-config';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 
@@ -87,12 +88,26 @@ function StatusCell({ member }: { member: WorkspaceMember }) {
   return <span className="text-muted-foreground">Active</span>;
 }
 
+const kitSelectColumn = getDataTableSelectColumn<WorkspaceMember>({
+  meta: { className: 'w-10!' },
+});
+
+const selectableRowSelectColumn: ColumnDef<DataTableFeatures, WorkspaceMember> =
+  {
+    ...kitSelectColumn,
+    cell: (context) =>
+      context.row.getCanSelect()
+        ? flexRender(kitSelectColumn.cell, context)
+        : null,
+  };
+
 export function getMembersTableColumns({
   viewerId,
 }: {
   viewerId?: string;
 }): ColumnDef<DataTableFeatures, WorkspaceMember>[] {
   return [
+    selectableRowSelectColumn,
     {
       id: 'member',
       accessorFn: (row) => `${row.name} ${row.email}`,
@@ -101,7 +116,10 @@ export function getMembersTableColumns({
         compareText(rowA.original.email, rowB.original.email),
       enableHiding: false,
       size: 114,
-      meta: { label: 'Member' },
+      meta: {
+        label: 'Member',
+        className: 'w-[calc(100%-154px)]! sm:w-[calc(100%-432px)]!',
+      },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} label="Member" />
       ),
@@ -120,6 +138,7 @@ export function getMembersTableColumns({
       size: 66,
       meta: {
         label: 'Role',
+        className: 'w-16.5! sm:w-24!',
         options: [
           { label: 'Owner', value: 'owner' },
           { label: 'Admin', value: 'admin' },
@@ -148,6 +167,7 @@ export function getMembersTableColumns({
       size: 62,
       meta: {
         label: 'Status',
+        className: 'w-30!',
         options: [
           { label: 'Active', value: 'active' },
           { label: 'Deactivated', value: 'deactivated' },
@@ -163,7 +183,7 @@ export function getMembersTableColumns({
       accessorKey: 'joinedAt',
       enableGlobalFilter: false,
       size: 64,
-      meta: { label: 'Joined', className: 'text-right' },
+      meta: { label: 'Joined', className: 'w-32! text-right' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -186,7 +206,7 @@ export function getMembersTableColumns({
       id: 'actions',
       enableHiding: false,
       size: 40,
-      meta: { className: 'text-right' },
+      meta: { className: 'w-12! text-right' },
       header: () => <span className="sr-only">Actions</span>,
       cell: ({ row }) => <MemberActions member={row.original} />,
     },

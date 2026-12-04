@@ -1,12 +1,28 @@
-import type { WorkspaceMember } from '@conduit/contract';
+import type {
+  SessionOutput,
+  WorkspaceMember,
+  WorkspaceRole,
+} from '@conduit/contract';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { MembersTable } from '../members-table';
+import { sessionQuery } from '@/services/auth/queries';
+import { membersQuery } from '@/services/workspaces/queries';
+
+import { MembersTable, MembersView } from '../members-table';
 
 vi.mock('../../member-actions', () => ({
   MemberActions: () => <span data-testid="member-actions" />,
+}));
+
+vi.mock('../../invite-people-button', () => ({
+  InvitePeopleButton: () => <span />,
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/settings/members',
 }));
 
 function member(
@@ -57,12 +73,31 @@ const members: WorkspaceMember[] = [
   }),
 ];
 
-function renderMembers(searchParams = '') {
+function renderMembers(
+  searchParams = '',
+  viewer: { email: string; role: WorkspaceRole } = {
+    email: 'ada@example.com',
+    role: 'owner',
+  }
+) {
   return renderToStaticMarkup(
-    <NuqsTestingAdapter searchParams={searchParams}>
-      <MembersTable members={members} viewerId="user-ada@example.com" />
-    </NuqsTestingAdapter>
+    <QueryClientProvider client={new QueryClient()}>
+      <NuqsTestingAdapter searchParams={searchParams}>
+        <MembersTable
+          members={members}
+          viewerId={`user-${viewer.email}`}
+          viewerRole={viewer.role}
+        />
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
   );
+}
+
+function selectableNamesIn(html: string) {
+  return [...html.matchAll(/<tr\b.*?<\/tr>/gs)]
+    .map(([row]) => row)
+    .filter((row) => row.includes('aria-label="Select row"'))
+    .map((row) => members.find((m) => row.includes(m.email))?.name ?? '');
 }
 
 function namesIn(html: string) {
@@ -131,5 +166,72 @@ describe('MembersTable', () => {
 
     expect(html.match(/data-testid="member-actions"/g)).toHaveLength(5);
     expect(html).not.toContain('data-slot="data-table-pagination"');
+  });
+
+  it('gives an owner viewer a checkbox on every row, self included', () => {
+    const html = renderMembers();
+
+    expect(html).toContain('aria-label="Select all"');
+    expect(selectableNamesIn(html)).toEqual([
+      'Ada Lovelace',
+      'Alan Turing',
+      'Grace Hopper',
+      'Linus Torvalds',
+      'Margaret Hamilton',
+    ]);
+  });
+
+  it('gives an admin viewer no checkbox on the owner row', () => {
+    const html = renderMembers('', {
+      email: 'grace@example.com',
+      role: 'admin',
+    });
+
+    expect(selectableNamesIn(html)).toEqual([
+      'Alan Turing',
+      'Grace Hopper',
+      'Linus Torvalds',
+      'Margaret Hamilton',
+    ]);
+  });
+
+  it('uses loaded membership for selection before the separate role query loads', () => {
+    const client = new QueryClient();
+    const date = new Date('2026-01-01');
+    const userId = 'user-grace@example.com';
+    client.setQueryData(membersQuery.queryKey, members);
+    client.setQueryData<SessionOutput>(sessionQuery.queryKey, () => ({
+      user: {
+        id: userId,
+        name: 'Grace Hopper',
+        email: 'grace@example.com',
+        emailVerified: true,
+        createdAt: date,
+        updatedAt: date,
+      },
+      session: {
+        id: 'test-session',
+        token: 'test-token',
+        userId,
+        expiresAt: new Date('2027-01-01'),
+        createdAt: date,
+        updatedAt: date,
+      },
+    }));
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <NuqsTestingAdapter>
+          <MembersView />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
+
+    expect(selectableNamesIn(html)).toEqual([
+      'Alan Turing',
+      'Grace Hopper',
+      'Linus Torvalds',
+      'Margaret Hamilton',
+    ]);
   });
 });

@@ -1,6 +1,10 @@
 'use client';
 
-import type { WorkspaceMember } from '@conduit/contract';
+import {
+  skipReason,
+  type WorkspaceMember,
+  type WorkspaceRole,
+} from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import {
   Empty,
@@ -24,6 +28,7 @@ import { membersQuery } from '@/services/workspaces/queries';
 
 import { InvitePeopleButton } from '../invite-people-button';
 import { SettingsHeader } from '../settings-view';
+import { MembersActionBar } from './members-action-bar';
 import {
   getMembersTableColumns,
   membersTableConfig,
@@ -42,9 +47,11 @@ function summary(members: WorkspaceMember[]) {
 export function MembersTable({
   members,
   viewerId,
+  viewerRole,
 }: {
   members: WorkspaceMember[];
   viewerId?: string;
+  viewerRole: WorkspaceRole;
 }) {
   const columns = useMemo(
     () => getMembersTableColumns({ viewerId }),
@@ -58,14 +65,21 @@ export function MembersTable({
     columns,
     config: membersTableConfig,
     getRowId: (row) => row.memberId,
+    enableRowSelection: (row) =>
+      skipReason('changeRole', viewerRole, {
+        role: row.original.role,
+        isSelf: row.original.userId === viewerId,
+      }) === null,
   });
 
-  const showJoined = useMediaQuery('(min-width: 40rem)');
+  const showDetails = useMediaQuery('(min-width: 40rem)');
   useEffect(() => {
     table.setColumnVisibility((prev) =>
-      prev.joinedAt === showJoined ? prev : { ...prev, joinedAt: showJoined }
+      prev.joinedAt === showDetails && prev.status === showDetails
+        ? prev
+        : { ...prev, joinedAt: showDetails, status: showDetails }
     );
-  }, [table, showJoined]);
+  }, [table, showDetails]);
 
   const hasFilters =
     table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter);
@@ -78,7 +92,7 @@ export function MembersTable({
   }
 
   return (
-    <div className="flex w-full flex-col gap-2.5">
+    <div data-stable-gutter="" className="flex w-full flex-col gap-2.5">
       <DataTableAdvancedToolbar
         table={table}
         globalFilterPlaceholder="Search members..."
@@ -105,6 +119,7 @@ export function MembersTable({
       ) : (
         <DataTable table={table} aria-label="Workspace members" />
       )}
+      <MembersActionBar table={table} />
     </div>
   );
 }
@@ -112,6 +127,9 @@ export function MembersTable({
 export function MembersView() {
   const { data: members } = useSuspenseQuery(membersQuery);
   const { data: session } = useQuery(sessionQuery);
+  const viewerRole =
+    members.find((member) => member.userId === session?.user.id)?.role ??
+    'member';
 
   return (
     <>
@@ -120,7 +138,11 @@ export function MembersView() {
         description={summary(members)}
         action={<InvitePeopleButton />}
       />
-      <MembersTable members={members} viewerId={session?.user.id} />
+      <MembersTable
+        members={members}
+        viewerId={session?.user.id}
+        viewerRole={viewerRole}
+      />
     </>
   );
 }

@@ -234,6 +234,30 @@ export function useReactivateMember() {
   );
 }
 
+export function useUpdateMemberRoles() {
+  const invalidate = useInvalidateMembers();
+
+  return useMutation(
+    orpc.members.updateRoles.mutationOptions({ onSuccess: invalidate })
+  );
+}
+
+export function useDeactivateMembers() {
+  const invalidate = useInvalidateMembers();
+
+  return useMutation(
+    orpc.members.deactivateMany.mutationOptions({ onSuccess: invalidate })
+  );
+}
+
+export function useReactivateMembers() {
+  const invalidate = useInvalidateMembers();
+
+  return useMutation(
+    orpc.members.reactivateMany.mutationOptions({ onSuccess: invalidate })
+  );
+}
+
 export function useWorkspaceInvitations() {
   return useQuery(workspaceInvitationsQuery);
 }
