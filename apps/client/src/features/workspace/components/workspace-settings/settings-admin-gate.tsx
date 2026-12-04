@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { sessionQuery } from '@/services/auth/queries';
 import { membersQuery } from '@/services/workspaces/queries';
 
+import { InvitationsTableLoading } from './invitations-table/invitations-table-loading';
 import { SettingsFailed } from './settings-failed';
 import {
   SettingsMembersSkeleton,
@@ -16,6 +17,7 @@ import {
 
 const loadingSkeletons: Record<string, typeof SettingsPageSkeleton> = {
   '/settings/members': SettingsMembersSkeleton,
+  '/settings/invitations': InvitationsTableLoading,
 };
 
 /**
