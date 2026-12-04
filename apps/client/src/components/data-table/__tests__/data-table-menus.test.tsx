@@ -32,6 +32,7 @@ interface Member {
   name: string;
   age: number;
   joinedAt: number;
+  active: boolean;
 }
 
 const columns: ColumnDef<DataTableFeatures, Member>[] = [
@@ -56,11 +57,18 @@ const columns: ColumnDef<DataTableFeatures, Member>[] = [
     enableColumnFilter: true,
     meta: { label: 'Joined', variant: 'date' },
   },
+  {
+    id: 'active',
+    accessorKey: 'active',
+    header: 'Active',
+    enableColumnFilter: true,
+    meta: { label: 'Active', variant: 'boolean' },
+  },
 ];
 
 const data: Member[] = [
-  { name: 'Ada', age: 36, joinedAt: Date.UTC(2026, 0, 5) },
-  { name: 'Grace', age: 45, joinedAt: Date.UTC(2026, 1, 9) },
+  { name: 'Ada', age: 36, joinedAt: Date.UTC(2026, 0, 5), active: true },
+  { name: 'Grace', age: 45, joinedAt: Date.UTC(2026, 1, 9), active: false },
 ];
 
 type Table = ReturnType<typeof useDataTable<Member>>['table'];
@@ -395,6 +403,12 @@ function expectControlHeight(element: HTMLElement) {
   expect(element.classList).not.toContain('h-9');
 }
 
+function expectCompactSelect(element: HTMLElement) {
+  expect(element.dataset.size).toBe('sm');
+  expect(element.classList).toContain('data-[size=sm]:h-8');
+  expect(element.classList).toContain('data-[size=sm]:rounded-none');
+}
+
 function expectIconControl(element: HTMLElement) {
   expect(element.classList).toContain('size-8');
   expect(element.classList).not.toContain('size-9');
@@ -483,7 +497,7 @@ describe('sort and filter controls are 32px tall', { timeout: 20_000 }, () => {
     );
     expectIconControl(getTrigger('command'));
     expectControlHeight(screen.getByRole('button', { name: 'Name' }));
-    expectControlHeight(
+    expectCompactSelect(
       screen.getByRole('combobox', { name: 'Name filter operator' })
     );
     expectControlHeight(
@@ -491,6 +505,26 @@ describe('sort and filter controls are 32px tall', { timeout: 20_000 }, () => {
     );
     expectControlHeight(
       screen.getByRole('button', { name: 'Remove Name filter' })
+    );
+  });
+
+  it('sizes boolean filter selects without rounding the chip joins', async () => {
+    renderWithUrl(<Harness menu="command" />);
+    act(() => {
+      table?.addColumnFilter({
+        id: 'active',
+        variant: 'boolean',
+        operator: 'eq',
+        value: 'true',
+        filterId: 'active-boolean',
+      });
+    });
+
+    expectCompactSelect(
+      await screen.findByRole('combobox', { name: 'Active filter operator' })
+    );
+    expectCompactSelect(
+      screen.getByRole('combobox', { name: 'Active boolean filter' })
     );
   });
 

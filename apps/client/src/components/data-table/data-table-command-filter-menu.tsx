@@ -505,7 +505,8 @@ function FilterOperatorSelector({
       <SelectTrigger
         aria-controls={listboxId}
         aria-label={`${label} filter operator`}
-        className="h-8 rounded-none border-e-0 px-2.5 lowercase data-size:h-8 [&_svg]:hidden"
+        size="sm"
+        className="rounded-none border-e-0 px-2.5 lowercase data-[size=sm]:rounded-none [&_svg]:hidden"
       >
         <SelectValue placeholder={filter.operator} />
       </SelectTrigger>
@@ -637,7 +638,8 @@ function BooleanFilterValue<TData extends RowData>({
         id={inputId}
         aria-controls={listboxId}
         aria-label={`${column.columnDef.meta?.label ?? column.id} boolean filter`}
-        className="h-8 rounded-none bg-transparent px-1.5 py-0.5 data-size:h-8 [&_svg]:hidden"
+        size="sm"
+        className="rounded-none bg-transparent px-1.5 py-0.5 data-[size=sm]:rounded-none [&_svg]:hidden"
       >
         <SelectValue placeholder="Select value" />
       </SelectTrigger>
