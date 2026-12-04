@@ -166,6 +166,36 @@ export class OrganizationsController {
       );
   }
 
+  @Implement(contract.members.updateRoles)
+  updateMemberRoles() {
+    return implement(contract.members.updateRoles)
+      .use(authorized)
+      .use(arcjet.write)
+      .use(workspaceMember)
+      .handler(({ context, input }) =>
+        this.organizationsService.updateMemberRoles(
+          context.headers,
+          viewerOf(context),
+          input
+        )
+      );
+  }
+
+  @Implement(contract.invitations.revokeMany)
+  revokeInvitations() {
+    return implement(contract.invitations.revokeMany)
+      .use(authorized)
+      .use(arcjet.write)
+      .use(workspaceMember)
+      .handler(({ context, input }) =>
+        this.organizationsService.revokeInvitations(
+          context.headers,
+          viewerOf(context),
+          input.ids
+        )
+      );
+  }
+
   @Implement(contract.members.remove)
   removeMember() {
     return implement(contract.members.remove)

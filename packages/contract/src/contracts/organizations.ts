@@ -5,6 +5,8 @@ import { z } from 'zod';
 import {
   AllowedDomainsInputSchema,
   AllowedDomainsSchema,
+  BulkIdsInputSchema,
+  BulkResultSchema,
   CreateInvitationsInputSchema,
   CreateInvitationsResultSchema,
   CreateOrganizationInputSchema,
@@ -23,6 +25,7 @@ import {
   OrganizationSchema,
   UpdateOrganizationInputSchema,
   UpdateMemberRoleInputSchema,
+  UpdateMemberRolesInputSchema,
   WorkspaceInvitationSchema,
   WorkspaceMemberSchema,
 } from '@/schemas/organizations';
@@ -130,6 +133,12 @@ export const revokeInvitationContract = oc
   .input(InvitationIdInputSchema)
   .output(z.void());
 
+export const revokeInvitationsContract = oc
+  .meta(openapi({ method: 'POST', path: '/workspace-invitations/revoke' }))
+  .errors({ FORBIDDEN })
+  .input(BulkIdsInputSchema)
+  .output(BulkResultSchema);
+
 export const listMembersContract = oc
   .meta(openapi({ method: 'GET', path: '/members' }))
   .errors({ FORBIDDEN })
@@ -140,6 +149,12 @@ export const updateMemberRoleContract = oc
   .errors({ NOT_FOUND, FORBIDDEN, LAST_OWNER })
   .input(UpdateMemberRoleInputSchema)
   .output(z.void());
+
+export const updateMemberRolesContract = oc
+  .meta(openapi({ method: 'PATCH', path: '/members/role' }))
+  .errors({ FORBIDDEN })
+  .input(UpdateMemberRolesInputSchema)
+  .output(BulkResultSchema);
 
 export const removeMemberContract = oc
   .meta(openapi({ method: 'DELETE', path: '/members/{memberId}' }))
@@ -158,6 +173,18 @@ export const reactivateMemberContract = oc
   .errors({ NOT_FOUND, FORBIDDEN })
   .input(MemberIdInputSchema)
   .output(z.void());
+
+export const deactivateMembersContract = oc
+  .meta(openapi({ method: 'POST', path: '/members/deactivate' }))
+  .errors({ FORBIDDEN })
+  .input(BulkIdsInputSchema)
+  .output(BulkResultSchema);
+
+export const reactivateMembersContract = oc
+  .meta(openapi({ method: 'POST', path: '/members/reactivate' }))
+  .errors({ FORBIDDEN })
+  .input(BulkIdsInputSchema)
+  .output(BulkResultSchema);
 
 export const getJoinLinkContract = oc
   .meta(openapi({ method: 'GET', path: '/join-link' }))

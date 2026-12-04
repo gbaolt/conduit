@@ -47,6 +47,18 @@ export class PrismaWorkspaceMembersRepository implements WorkspaceMembersReposit
       : null;
   }
 
+  async findMembers(organizationId: string, memberIds: string[]) {
+    const members = await this.db.member.findMany({
+      where: { organizationId, id: { in: memberIds } },
+      select: { id: true, userId: true, role: true },
+    });
+    return members.map((member) => ({
+      memberId: member.id,
+      userId: member.userId,
+      role: toWorkspaceRole(member.role),
+    }));
+  }
+
   async list(organizationId: string): Promise<WorkspaceMember[]> {
     const members = await this.db.member.findMany({
       where: { organizationId },

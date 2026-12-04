@@ -129,8 +129,65 @@ describe.skipIf(!connectionString)('OrganizationsService invitations', () => {
           foreign!.id
         )
       ).rejects.toMatchObject({ code: 'INVITATION_NOT_FOUND' });
+      expect(
+        await service.revokeInvitations(
+          workspace.people.admin.headers,
+          admin(),
+          [foreign!.id]
+        )
+      ).toEqual({
+        done: [],
+        skipped: [{ id: foreign!.id, reason: 'not_found' }],
+      });
+      expect(await service.listWorkspaceInvitations(otherAdmin)).toHaveLength(
+        1
+      );
     } finally {
       await other.cleanup();
     }
+  });
+
+  it('revokes unique pending invitations and skips revoked and unknown ids', async () => {
+    const emails = [1, 2].map((n) => `bulk-${n}-${newEmail}`);
+    await service.inviteToWorkspace(
+      workspace.people.admin.headers,
+      admin(),
+      emails,
+      'member'
+    );
+    const pending = await service.listWorkspaceInvitations(admin());
+    const ids = pending.map(({ id }) => id);
+    expect(ids).toHaveLength(2);
+    expect(
+      await service.revokeInvitations(workspace.people.admin.headers, admin(), [
+        ...ids,
+        ...ids,
+        'unknown',
+      ])
+    ).toEqual({
+      done: ids,
+      skipped: [{ id: 'unknown', reason: 'not_found' }],
+    });
+    expect(
+      await service.revokeInvitations(
+        workspace.people.admin.headers,
+        admin(),
+        ids
+      )
+    ).toEqual({
+      done: [],
+      skipped: ids.map((id) => ({ id, reason: 'not_found' })),
+    });
+    expect(await service.listWorkspaceInvitations(admin())).toEqual([]);
+  });
+
+  it('rejects batch revocation by a member', async () => {
+    await expect(
+      service.revokeInvitations(
+        workspace.people.member.headers,
+        { ...admin(), workspaceRole: 'member' },
+        ['unknown']
+      )
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

@@ -13,17 +13,25 @@ import type { Auth } from '@/infrastructure/auth/auth.config';
 import { organizationError } from '@/organizations/domain/organization-errors';
 import type { OrganizationsGateway } from '@/organizations/domain/organizations.gateway';
 
-const MEMBER_ERROR_CODES: Record<string, keyof typeof organizationErrors> = {
+const ORGANIZATION_ERROR_CODES: Record<
+  string,
+  keyof typeof organizationErrors
+> = {
   MEMBER_NOT_FOUND: 'NOT_FOUND',
   YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER: 'FORBIDDEN',
   YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER: 'FORBIDDEN',
   YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER: 'LAST_OWNER',
   YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER: 'LAST_OWNER',
+  INVITATION_NOT_FOUND: 'INVITATION_NOT_FOUND',
+  YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_INVITATION: 'FORBIDDEN',
 };
 
-function toMemberError(error: unknown) {
+function toOrganizationError(error: unknown) {
+  if (isAPIError(error) && error.status === 'FORBIDDEN') {
+    return organizationError('FORBIDDEN');
+  }
   const code = isAPIError(error) ? error.body?.code : undefined;
-  const mapped = code ? MEMBER_ERROR_CODES[code] : undefined;
+  const mapped = code ? ORGANIZATION_ERROR_CODES[code] : undefined;
   return mapped ? organizationError(mapped) : error;
 }
 
@@ -95,7 +103,7 @@ export class BetterAuthOrganizationsGateway implements OrganizationsGateway {
         headers,
       });
     } catch (error) {
-      throw toMemberError(error);
+      throw toOrganizationError(error);
     }
   }
 
@@ -110,7 +118,7 @@ export class BetterAuthOrganizationsGateway implements OrganizationsGateway {
         headers,
       });
     } catch (error) {
-      throw toMemberError(error);
+      throw toOrganizationError(error);
     }
   }
 
@@ -139,10 +147,14 @@ export class BetterAuthOrganizationsGateway implements OrganizationsGateway {
   }
 
   async cancelInvitation(headers: Headers, invitationId: string) {
-    await this.authService.api.cancelInvitation({
-      body: { invitationId },
-      headers,
-    });
+    try {
+      await this.authService.api.cancelInvitation({
+        body: { invitationId },
+        headers,
+      });
+    } catch (error) {
+      throw toOrganizationError(error);
+    }
   }
 
   async acceptInvitation(headers: Headers, invitationId: string) {

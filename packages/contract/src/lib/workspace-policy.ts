@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from '@/schemas/organizations';
+import type { BulkSkipReason, WorkspaceRole } from '@/schemas/organizations';
 
 /** The member an action lands on. `newRole` is set when the action changes their role. */
 export type PolicyMember = {
@@ -45,4 +45,16 @@ export function canWorkspace(
 ) {
   const rule: Rule = workspacePolicy[action];
   return rule.allow(actorRole, target);
+}
+
+export function skipReason(
+  action: WorkspaceAction,
+  actorRole: WorkspaceRole,
+  target?: PolicyMember
+): BulkSkipReason | null {
+  if (canWorkspace(action, actorRole, target)) return null;
+  if (!isAdmin(actorRole)) return 'forbidden';
+  if (touchesOwner(target) && actorRole !== 'owner') return 'owner';
+  if (target?.isSelf) return 'self';
+  return 'forbidden';
 }
