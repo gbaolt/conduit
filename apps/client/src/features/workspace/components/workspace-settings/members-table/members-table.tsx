@@ -1,0 +1,134 @@
+'use client';
+
+import type { WorkspaceMember } from '@conduit/contract';
+import { Button } from '@conduit/ui/components/button';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@conduit/ui/components/empty';
+import { IconUsers } from '@tabler/icons-react';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { useEffect, useMemo } from 'react';
+
+import { DataTable } from '@/components/data-table/data-table';
+import { DataTableAdvancedToolbar } from '@/components/data-table/data-table-advanced-toolbar';
+import { DataTableCommandFilterMenu } from '@/components/data-table/data-table-command-filter-menu';
+import { useDataTable } from '@/hooks/use-data-table';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { sessionQuery } from '@/services/auth/queries';
+import { membersQuery } from '@/services/workspaces/queries';
+
+import { InvitePeopleButton } from '../invite-people-button';
+import { SettingsHeader } from '../settings-view';
+import {
+  getMembersTableColumns,
+  membersTableConfig,
+} from './members-table-columns';
+
+function summary(members: WorkspaceMember[]) {
+  const deactivated = members.filter(
+    (member) => member.status === 'deactivated'
+  ).length;
+  const people = `${members.length} ${members.length === 1 ? 'person' : 'people'} in this workspace`;
+  return deactivated > 0
+    ? `${people}, ${deactivated} deactivated.`
+    : `${people}.`;
+}
+
+export function MembersTable({
+  members,
+  viewerId,
+}: {
+  members: WorkspaceMember[];
+  viewerId?: string;
+}) {
+  const columns = useMemo(
+    () => getMembersTableColumns({ viewerId }),
+    [viewerId]
+  );
+  const { table } = useDataTable({
+    mode: 'client',
+    pagination: false,
+    enableMultiSort: false,
+    data: members,
+    columns,
+    config: membersTableConfig,
+    getRowId: (row) => row.memberId,
+  });
+
+  const showJoined = useMediaQuery('(min-width: 40rem)');
+  useEffect(() => {
+    table.setColumnVisibility((prev) =>
+      prev.joinedAt === showJoined ? prev : { ...prev, joinedAt: showJoined }
+    );
+  }, [table, showJoined]);
+
+  const toolbar = (
+    <DataTableAdvancedToolbar
+      table={table}
+      globalFilterPlaceholder="Search members..."
+    >
+      <DataTableCommandFilterMenu table={table} />
+    </DataTableAdvancedToolbar>
+  );
+
+  const hasFilters =
+    table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter);
+  const isFilteredEmpty = table.getRowModel().rows.length === 0 && hasFilters;
+
+  function clearFilters() {
+    table.resetColumnFilters(true);
+    table.resetJoinOperator();
+    table.setGlobalFilter('');
+  }
+
+  if (isFilteredEmpty) {
+    return (
+      <div className="flex w-full flex-col gap-2.5">
+        {toolbar}
+        <Empty className="rounded-md border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <IconUsers />
+            </EmptyMedia>
+            <EmptyTitle>No matching members</EmptyTitle>
+            <EmptyDescription>
+              Try adjusting or clearing your filters to see workspace members.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" size="sm" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          </EmptyContent>
+        </Empty>
+      </div>
+    );
+  }
+
+  return (
+    <DataTable table={table} aria-label="Workspace members">
+      {toolbar}
+    </DataTable>
+  );
+}
+
+export function MembersView() {
+  const { data: members } = useSuspenseQuery(membersQuery);
+  const { data: session } = useQuery(sessionQuery);
+
+  return (
+    <>
+      <SettingsHeader
+        title="Members"
+        description={summary(members)}
+        action={<InvitePeopleButton />}
+      />
+      <MembersTable members={members} viewerId={session?.user.id} />
+    </>
+  );
+}
