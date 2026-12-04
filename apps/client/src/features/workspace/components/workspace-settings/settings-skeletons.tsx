@@ -54,17 +54,17 @@ export function SettingsInvitationsSkeleton() {
               <TableHead className="w-10">
                 <Skeleton className="size-4 rounded-[4px]" />
               </TableHead>
-              <TableHead className="w-[calc(100%-180px)] sm:w-[calc(100%-392px)]">
+              <TableHead className="w-[calc(100%-204px)] max-sm:px-1 sm:w-[calc(100%-428px)]">
                 Email
               </TableHead>
-              <TableHead className="w-16">Role</TableHead>
+              <TableHead className="w-18">Role</TableHead>
               <TableHead className="hidden w-28 sm:table-cell">
                 Invited by
               </TableHead>
-              <TableHead className="hidden w-25 text-right sm:table-cell">
+              <TableHead className="hidden w-28 text-right sm:table-cell">
                 Expires
               </TableHead>
-              <TableHead className="w-19 pe-4">
+              <TableHead className="w-23 pe-4">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -75,7 +75,7 @@ export function SettingsInvitationsSkeleton() {
                 <TableCell>
                   <Skeleton className="size-4 rounded-[4px]" />
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-sm:px-1">
                   <Skeleton className={`h-4 max-w-full ${width}`} />
                 </TableCell>
                 <TableCell>
