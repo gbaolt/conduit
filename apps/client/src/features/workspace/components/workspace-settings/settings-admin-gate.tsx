@@ -2,14 +2,21 @@
 
 import { canWorkspace } from '@conduit/contract';
 import { useQuery } from '@tanstack/react-query';
-import { redirect } from 'next/navigation';
+import { redirect, usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { sessionQuery } from '@/services/auth/queries';
 import { membersQuery } from '@/services/workspaces/queries';
 
 import { SettingsFailed } from './settings-failed';
-import { SettingsPageSkeleton } from './settings-skeletons';
+import {
+  SettingsMembersSkeleton,
+  SettingsPageSkeleton,
+} from './settings-skeletons';
+
+const loadingSkeletons: Record<string, typeof SettingsPageSkeleton> = {
+  '/settings/members': SettingsMembersSkeleton,
+};
 
 /**
  * Shows the workspace areas to admins and owners and sends members home. It reads the member list in the
@@ -17,6 +24,8 @@ import { SettingsPageSkeleton } from './settings-skeletons';
  * Children may read `membersQuery` with suspense: it is in the cache by then. The API enforces the same rule.
  */
 export function SettingsAdminGate({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const LoadingSkeleton = loadingSkeletons[pathname] ?? SettingsPageSkeleton;
   const members = useQuery(membersQuery);
   const { data: session } = useQuery(sessionQuery);
 
@@ -40,5 +49,5 @@ export function SettingsAdminGate({ children }: { children: ReactNode }) {
     );
   }
 
-  return <SettingsPageSkeleton />;
+  return <LoadingSkeleton />;
 }
