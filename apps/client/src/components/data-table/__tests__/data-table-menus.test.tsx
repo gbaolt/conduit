@@ -123,9 +123,8 @@ function press(key: string, init: KeyboardEventInit = {}) {
   fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
 }
 
-// The shortcut skips editable targets, and an open menu focuses its input.
-function pressShortcut(target: Element = document.body) {
-  fireEvent.keyDown(target, { key: 'F', ctrlKey: true, shiftKey: true });
+function pressShortcutOnBody() {
+  fireEvent.keyDown(document.body, { key: 'F', ctrlKey: true, shiftKey: true });
 }
 
 function queryPopup() {
@@ -232,10 +231,10 @@ describe('command menu shortcut', () => {
   it('toggles the menu when uncontrolled', async () => {
     renderWithUrl(<Harness menu="command" />);
 
-    pressShortcut();
+    pressShortcutOnBody();
     await findPopup();
 
-    pressShortcut();
+    pressShortcutOnBody();
     await waitFor(() => expect(queryPopup()).toBeNull());
   });
 
@@ -245,11 +244,11 @@ describe('command menu shortcut', () => {
       <ControlledHarness menu="command" onOpenChange={onOpenChange} />
     );
 
-    pressShortcut();
+    pressShortcutOnBody();
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
     await findPopup();
 
-    pressShortcut();
+    pressShortcutOnBody();
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     await waitFor(() => expect(queryPopup()).toBeNull());
   });
