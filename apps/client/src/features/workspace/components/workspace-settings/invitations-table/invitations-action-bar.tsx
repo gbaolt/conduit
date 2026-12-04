@@ -21,7 +21,7 @@ import {
 } from '@conduit/ui/components/alert-dialog';
 import { IconX } from '@tabler/icons-react';
 import { type ReactTable, Subscribe } from '@tanstack/react-table';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { DataTableFeatures } from '@/lib/data-table-features';
@@ -39,17 +39,15 @@ function InvitationsActionBarContent({
   const revoke = useRevokeInvitations();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const overLimit = ids.length > 100;
-
+  if (confirmOpen && ids.length === 0) setConfirmOpen(false);
   async function confirm() {
     if (revoke.isPending || overLimit || ids.length === 0) return;
     try {
       const result = await revoke.mutateAsync({ ids });
       const message = bulkResultMessage(result, 'Revoked');
-      if (result.skipped.length === 0) {
-        toast.success(message, { position: 'top-center' });
-      } else {
-        toast.warning(message, { position: 'top-center' });
-      }
+      const notify =
+        result.skipped.length === 0 ? toast.success : toast.warning;
+      notify(message, { position: 'top-center' });
       setConfirmOpen(false);
       onClear();
     } catch (error) {
@@ -61,7 +59,6 @@ function InvitationsActionBarContent({
       );
     }
   }
-
   return (
     <>
       <ActionBar
@@ -99,8 +96,7 @@ function InvitationsActionBarContent({
         <AlertDialogContent className="rounded-lg">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Revoke {ids.length}{' '}
-              {ids.length === 1 ? 'invitation' : 'invitations'}?
+              {`Revoke ${ids.length} invitation${ids.length === 1 ? '' : 's'}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               These invitations will no longer let people join this workspace.
@@ -121,17 +117,26 @@ function InvitationsActionBarContent({
     </>
   );
 }
-
 export function InvitationsActionBar({
   table,
 }: {
   table: ReactTable<DataTableFeatures, WorkspaceInvitation, unknown>;
 }) {
+  const data = table.options.data;
+  const rowIds = useMemo(() => new Set(data.map(({ id }) => id)), [data]);
+  useEffect(() => {
+    table.setRowSelection((prev) => {
+      const entries = Object.entries(prev).filter(([id]) => rowIds.has(id));
+      return entries.length === Object.keys(prev).length
+        ? prev
+        : Object.fromEntries(entries);
+    });
+  }, [table, rowIds]);
   return (
     <Subscribe
       source={table.atoms.rowSelection}
       selector={(selection) =>
-        Object.keys(selection).filter((id) => selection[id])
+        Object.keys(selection).filter((id) => selection[id] && rowIds.has(id))
       }
     >
       {(ids) => (

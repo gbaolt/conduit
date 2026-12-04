@@ -12,6 +12,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -82,13 +83,17 @@ afterEach(() => {
   revokeMany.mockClear();
 });
 
-function invitationsTree(searchParams = '') {
+function invitationsTree(
+  searchParams = '',
+  invitations = INVITATIONS,
+  onRevoke: (id: string) => void = () => {}
+) {
   return (
     <QueryClientProvider client={new QueryClient()}>
       <NuqsTestingAdapter searchParams={searchParams}>
         <InvitationsTableContent
-          invitations={INVITATIONS}
-          onRevoke={() => {}}
+          invitations={invitations}
+          onRevoke={onRevoke}
         />
       </NuqsTestingAdapter>
     </QueryClientProvider>
@@ -161,6 +166,67 @@ describe('InvitationsTableContent', () => {
         screen.queryAllByRole('checkbox', { name: 'Select row', checked: true })
       ).toHaveLength(0)
     );
+  });
+  it.each(['row revoke', 'refetch'])(
+    'prunes a selected row removed by %s',
+    async (source) => {
+      const onRevoke = vi.fn();
+      const view = render(invitationsTree('', INVITATIONS, onRevoke));
+      const selected = screen.getByRole('row', {
+        name: /margaret@example.com/,
+      });
+      fireEvent.click(within(selected).getByRole('checkbox'));
+      if (source === 'row revoke') {
+        fireEvent.click(
+          within(selected).getByRole('button', { name: /Revoke invitation/ })
+        );
+        expect(onRevoke).toHaveBeenCalledWith('inv-4');
+      }
+      view.rerender(
+        invitationsTree(
+          '',
+          INVITATIONS.filter(({ id }) => id !== 'inv-4')
+        )
+      );
+      await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
+      expect(
+        screen.queryByRole('button', { name: 'Revoke selected' })
+      ).toBeNull();
+      view.rerender(invitationsTree());
+      expect(
+        screen.queryAllByRole('checkbox', { name: 'Select row', checked: true })
+      ).toHaveLength(0);
+    }
+  );
+  it('preserves other selected rows and updates the open dialog count on refetch', async () => {
+    const view = render(invitationsTree());
+    for (const email of ['margaret@example.com', 'alan@example.com']) {
+      fireEvent.click(
+        within(screen.getByRole('row', { name: new RegExp(email) })).getByRole(
+          'checkbox'
+        )
+      );
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke selected' }));
+    await screen.findByRole('alertdialog', { name: 'Revoke 2 invitations?' });
+    view.rerender(
+      invitationsTree(
+        '',
+        INVITATIONS.filter(({ id }) => id !== 'inv-4')
+      )
+    );
+    await screen.findByRole('alertdialog', { name: 'Revoke 1 invitation?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    expect(
+      within(screen.getByRole('row', { name: /alan@example.com/ }))
+        .getByRole('checkbox')
+        .getAttribute('aria-checked')
+    ).toBe('true');
+    view.rerender(invitationsTree());
+    expect(
+      screen.getAllByRole('checkbox', { name: 'Select row', checked: true })
+    ).toHaveLength(1);
   });
   it('sorts by expiresAt ascending by default', () => {
     const html = renderInvitations();
