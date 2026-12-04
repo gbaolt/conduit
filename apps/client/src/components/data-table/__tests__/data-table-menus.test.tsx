@@ -283,6 +283,11 @@ async function expectCenteredCalendar(popup: HTMLElement) {
   expect(
     popup.classList.contains('w-fit') || popup.classList.contains('w-auto')
   ).toBe(true);
+  const search = popup.querySelector('[data-slot="command-input"]');
+  if (search) {
+    expect(search.classList).toContain('w-0');
+    expect(search.classList).toContain('flex-1');
+  }
   const frame = await waitFor(() => {
     const element = popup.querySelector<HTMLElement>(
       '[data-slot="data-table-calendar"]'

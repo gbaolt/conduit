@@ -166,6 +166,9 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
   );
 
   const selectedColumn = columns.find((column) => column.id === query.columnId);
+  const isDateQuery =
+    selectedColumn &&
+    getFilterVariant(selectedColumn.columnDef.meta) === 'date';
   const hasFilters = filters.length > 0;
 
   function onColumnSelect(column: Column<DataTableFeatures, TData>) {
@@ -276,9 +279,7 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
           align={isMobile ? 'center' : 'start'}
           className={cn(
             'w-full max-w-(--available-width) p-0',
-            selectedColumn &&
-              getFilterVariant(selectedColumn.columnDef.meta) === 'date' &&
-              'w-fit',
+            isDateQuery && 'w-fit',
             className
           )}
           {...props}
@@ -286,6 +287,7 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
           <Command loop className="[&_[cmdk-input-wrapper]_svg]:hidden">
             <CommandInput
               ref={inputRef}
+              className={cn(isDateQuery && 'w-0 min-w-0 flex-1')}
               placeholder={
                 selectedColumn
                   ? (selectedColumn.columnDef.meta?.label ?? selectedColumn.id)
