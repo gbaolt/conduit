@@ -45,6 +45,12 @@ export abstract class OrganizationsGateway {
     invitationId: string
   ): Promise<void>;
 
+  /** Cancels the workspace's invitations in one write. The caller checks permission and that each is pending. */
+  abstract cancelInvitations(
+    organizationId: string,
+    invitationIds: string[]
+  ): Promise<void>;
+
   /** Throws `NOT_FOUND`, `FORBIDDEN`, or `LAST_OWNER`. */
   abstract updateMemberRole(
     headers: Headers,

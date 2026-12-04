@@ -1,7 +1,7 @@
-import type { AuthService } from '@thallesp/nestjs-better-auth';
+import { AuthService } from '@thallesp/nestjs-better-auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { type Auth, auth } from '@/infrastructure/auth/auth.config';
+import { auth } from '@/infrastructure/auth/auth.config';
 import { prisma } from '@/infrastructure/database/prisma.service';
 import { BetterAuthOrganizationsGateway } from '@/organizations/infrastructure/better-auth-organizations.gateway';
 import { PrismaInvitationsRepository } from '@/organizations/infrastructure/prisma-invitations.repository';
@@ -19,7 +19,7 @@ const connectionString = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!connectionString)('OrganizationsService invitations', () => {
   const service = new OrganizationsService(
-    new BetterAuthOrganizationsGateway({ api: auth.api } as AuthService<Auth>),
+    new BetterAuthOrganizationsGateway(new AuthService({ auth })),
     new PrismaWorkspaceMembersRepository(prisma),
     new PrismaInvitationsRepository(prisma),
     new PrismaJoinAccessRepository(prisma),

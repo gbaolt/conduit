@@ -157,6 +157,22 @@ export class BetterAuthOrganizationsGateway implements OrganizationsGateway {
     }
   }
 
+  async cancelInvitations(organizationId: string, invitationIds: string[]) {
+    try {
+      const { adapter } = await this.authService.instance.$context;
+      await adapter.updateMany({
+        model: 'invitation',
+        where: [
+          { field: 'organizationId', value: organizationId },
+          { field: 'id', operator: 'in', value: invitationIds },
+        ],
+        update: { status: 'canceled' },
+      });
+    } catch (error) {
+      throw toOrganizationError(error);
+    }
+  }
+
   async acceptInvitation(headers: Headers, invitationId: string) {
     const result = await this.authService.api.acceptInvitation({
       body: { invitationId },
