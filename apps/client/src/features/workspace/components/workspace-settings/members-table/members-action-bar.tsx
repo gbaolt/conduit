@@ -39,7 +39,6 @@ import {
 
 import { bulkResultMessage } from '../../../lib/bulk-result';
 
-// The batch procedures accept at most 100 ids.
 const BATCH_LIMIT = 100;
 const LIMIT_REASON = `Bulk actions run on up to ${BATCH_LIMIT} members. Select fewer to continue.`;
 
@@ -48,7 +47,6 @@ const ROLE_CHOICES = [
   { role: 'member', label: 'Member' },
 ] as const;
 
-/** Wraps an action in the over-limit tooltip, so a disabled action still says why. */
 function LimitTooltip({
   reason,
   children,
@@ -95,8 +93,7 @@ function MembersActionBarContent({
     };
   }
 
-  // The bar closes on any item select unless prevented; selection clears only on success.
-  function itemProps(run: () => void) {
+  function keepOpenItemProps(run: () => void) {
     return {
       'aria-disabled': blocked || undefined,
       'aria-describedby': limitReason ? reasonId : undefined,
@@ -135,7 +132,7 @@ function MembersActionBarContent({
         >
           <LimitTooltip reason={limitReason}>
             <DropdownMenuTrigger
-              render={<ActionBarItem {...itemProps(() => {})} />}
+              render={<ActionBarItem {...keepOpenItemProps(() => {})} />}
             >
               Role
               <IconChevronDown />
@@ -156,7 +153,7 @@ function MembersActionBarContent({
         </DropdownMenu>
         <LimitTooltip reason={limitReason}>
           <ActionBarItem
-            {...itemProps(() =>
+            {...keepOpenItemProps(() =>
               deactivate.mutate({ ids }, handlers('Deactivated'))
             )}
           >
@@ -166,7 +163,7 @@ function MembersActionBarContent({
         </LimitTooltip>
         <LimitTooltip reason={limitReason}>
           <ActionBarItem
-            {...itemProps(() =>
+            {...keepOpenItemProps(() =>
               reactivate.mutate({ ids }, handlers('Reactivated'))
             )}
           >
@@ -179,7 +176,6 @@ function MembersActionBarContent({
   );
 }
 
-/** Bulk role, deactivate and reactivate for the selected rows. Each runs as one batch request. */
 export function MembersActionBar({
   table,
 }: {

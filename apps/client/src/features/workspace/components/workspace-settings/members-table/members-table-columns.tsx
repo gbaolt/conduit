@@ -90,14 +90,14 @@ function StatusCell({ member }: { member: WorkspaceMember }) {
 
 const kitSelectColumn = getDataTableSelectColumn<WorkspaceMember>();
 
-// The kit renders a checkbox on every row; rows the viewer can't act on get none.
-const selectColumn: ColumnDef<DataTableFeatures, WorkspaceMember> = {
-  ...kitSelectColumn,
-  cell: (context) =>
-    context.row.getCanSelect()
-      ? flexRender(kitSelectColumn.cell, context)
-      : null,
-};
+const selectableRowSelectColumn: ColumnDef<DataTableFeatures, WorkspaceMember> =
+  {
+    ...kitSelectColumn,
+    cell: (context) =>
+      context.row.getCanSelect()
+        ? flexRender(kitSelectColumn.cell, context)
+        : null,
+  };
 
 export function getMembersTableColumns({
   viewerId,
@@ -105,7 +105,7 @@ export function getMembersTableColumns({
   viewerId?: string;
 }): ColumnDef<DataTableFeatures, WorkspaceMember>[] {
   return [
-    selectColumn,
+    selectableRowSelectColumn,
     {
       id: 'member',
       accessorFn: (row) => `${row.name} ${row.email}`,
