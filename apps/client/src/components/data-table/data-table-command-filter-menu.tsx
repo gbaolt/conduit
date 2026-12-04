@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { Calendar } from '@conduit/ui/components/calendar';
 import {
   Command,
   CommandEmpty,
@@ -36,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@conduit/ui/components/select';
+import { Skeleton } from '@conduit/ui/components/skeleton';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   IconCalendar,
@@ -52,7 +52,9 @@ import {
 } from '@tanstack/react-table';
 import * as React from 'react';
 
-import { DataTableRangeFilter } from '@/components/data-table/data-table-range-filter';
+import { DataTableCalendar } from '@/components/data-table/data-table-calendar';
+import type { DataTableRangeFilter as RangeFilter } from '@/components/data-table/data-table-range-filter';
+import { useCommandFilterMenuOpen } from '@/components/data-table/use-command-filter-menu-open';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import type {
   ColumnFilterItem,
@@ -68,13 +70,17 @@ import {
   getFilterOperators,
   getFilterVariant,
   getIsEditableTarget,
-  getIsTableShortcutTarget,
   getIsValuelessOperator,
   getSelectFilterValue,
 } from '@/lib/data-table-utils';
 import { generateId } from '@/lib/id';
 
-const FILTER_SHORTCUT_KEY = 'f';
+const DataTableRangeFilter = React.lazy(() =>
+  import('@/components/data-table/data-table-range-filter').then((module) => ({
+    default: module.DataTableRangeFilter,
+  }))
+) as unknown as typeof RangeFilter;
+
 const REMOVE_FILTER_SHORTCUTS = ['backspace', 'delete'];
 
 type FilterUpdate = Partial<Omit<ColumnFilterItem, 'filterId'>>;
@@ -96,6 +102,10 @@ interface DataTableCommandFilterMenuProps<
 > extends React.ComponentProps<typeof PopoverContent> {
   table: ReactTable<DataTableFeatures, TData, unknown>;
   disabled?: boolean;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  triggerRef?: React.Ref<HTMLButtonElement>;
 }
 
 export function DataTableCommandFilterMenu<TData extends RowData>({
@@ -128,42 +138,25 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
   table,
   filters,
   disabled,
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+  triggerRef: triggerRefProp,
   className,
   ...props
 }: DataTableCommandFilterMenuContentProps<TData>) {
   const dir = useDirection();
   const id = React.useId();
-  const [open, setOpen] = React.useState(false);
+  const { open, setOpen, triggerRef, composedTriggerRef } =
+    useCommandFilterMenuOpen({
+      open: openProp,
+      defaultOpen,
+      onOpenChange,
+      triggerRef: triggerRefProp,
+      disabled,
+    });
   const [query, setQuery] = React.useState(EMPTY_QUERY);
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
-
-  React.useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (disabled) return;
-      if (
-        !open &&
-        !getIsTableShortcutTarget(triggerRef.current, event.target)
-      ) {
-        return;
-      }
-      if (getIsEditableTarget(event.target)) return;
-      if (
-        event.key.toLowerCase() !== FILTER_SHORTCUT_KEY ||
-        !(event.ctrlKey || event.metaKey) ||
-        !event.shiftKey
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      setOpen((open) => !open);
-    }
-
-    window.addEventListener('keydown', onKeyDown);
-
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [disabled, open]);
 
   const columns = React.useMemo(
     () => table.getAllLeafColumns().filter((column) => column.getCanFilter()),
@@ -264,7 +257,7 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
         <PopoverTrigger
           render={
             <Button
-              ref={triggerRef}
+              ref={composedTriggerRef}
               aria-label="Open filter command menu"
               variant="outline"
               size={hasFilters ? 'icon' : 'default'}
@@ -552,13 +545,23 @@ function FilterValueInput<TData extends RowData>(
     case 'number':
       if (filter.operator === 'isBetween') {
         return (
-          <DataTableRangeFilter
-            filter={filter}
-            column={column}
-            inputId={inputId}
-            onFilterUpdate={onFilterUpdate}
-            className="h-full w-40 min-w-32 shrink gap-0 **:data-[slot='data-table-range-filter-min']:border-e-0 **:data-[slot='data-table-range-filter-separator']:sr-only [&_input]:min-w-16 [&_input]:rounded-none [&_input]:px-1.5"
-          />
+          <React.Suspense
+            fallback={
+              <Skeleton
+                role="status"
+                aria-label={`Loading ${columnMeta?.label ?? column.id} range filter`}
+                className="h-full w-40 min-w-32 shrink rounded-none"
+              />
+            }
+          >
+            <DataTableRangeFilter
+              filter={filter}
+              column={column}
+              inputId={inputId}
+              onFilterUpdate={onFilterUpdate}
+              className="h-full w-40 min-w-32 shrink gap-0 **:data-[slot='data-table-range-filter-min']:border-e-0 **:data-[slot='data-table-range-filter-separator']:sr-only [&_input]:min-w-16 [&_input]:rounded-none [&_input]:px-1.5"
+            />
+          </React.Suspense>
         );
       }
 
@@ -788,7 +791,7 @@ function DateFilterValue<TData extends RowData>({
         className="w-auto p-0"
       >
         {filter.operator === 'isBetween' ? (
-          <Calendar
+          <DataTableCalendar
             aria-label={`Select ${label} date range`}
             autoFocus
             captionLayout="dropdown"
@@ -806,7 +809,7 @@ function DateFilterValue<TData extends RowData>({
             }
           />
         ) : (
-          <Calendar
+          <DataTableCalendar
             aria-label={`Select ${label} date`}
             autoFocus
             captionLayout="dropdown"
@@ -879,7 +882,7 @@ function FilterValueOptions<TData extends RowData>({
 
     case 'date':
       return (
-        <Calendar
+        <DataTableCalendar
           autoFocus
           captionLayout="dropdown"
           mode="single"

@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { Calendar } from '@conduit/ui/components/calendar';
 import { useDirection } from '@conduit/ui/components/direction';
 import {
   Popover,
@@ -14,6 +13,7 @@ import { type Column, type RowData, Subscribe } from '@tanstack/react-table';
 import * as React from 'react';
 import type { DateRange } from 'react-day-picker';
 
+import { DataTableCalendar } from '@/components/data-table/data-table-calendar';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import { formatDate } from '@/lib/format';
 
@@ -150,7 +150,7 @@ function DataTableDateFilterContent<TData extends RowData>({
         align="start"
       >
         {multiple ? (
-          <Calendar
+          <DataTableCalendar
             autoFocus
             captionLayout="dropdown"
             mode="range"
@@ -162,7 +162,7 @@ function DataTableDateFilterContent<TData extends RowData>({
             onSelect={onSelect}
           />
         ) : (
-          <Calendar
+          <DataTableCalendar
             captionLayout="dropdown"
             mode="single"
             selected={
