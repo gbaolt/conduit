@@ -9,4 +9,10 @@ export abstract class InvitationsRepository {
   abstract findPending(
     invitationId: string
   ): Promise<(InvitationPreview & { organizationId: string }) | null>;
+
+  /** The subset of `invitationIds` that are pending, unexpired invitations of the workspace, in no particular order. */
+  abstract findPendingIds(
+    organizationId: string,
+    invitationIds: string[]
+  ): Promise<string[]>;
 }

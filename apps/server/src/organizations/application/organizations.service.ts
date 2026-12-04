@@ -17,6 +17,7 @@ import {
 } from '@conduit/contract';
 import { Inject, Injectable } from '@nestjs/common';
 
+import { bulkSkipReason } from '@/organizations/domain/bulk-skip-reason';
 import { InvitationsRepository } from '@/organizations/domain/invitations.repository';
 import { JoinAccessRepository } from '@/organizations/domain/join-access.repository';
 import { organizationError } from '@/organizations/domain/organization-errors';
@@ -167,7 +168,7 @@ export class OrganizationsService {
   }
 
   async revokeInvitations(
-    headers: Headers,
+    _headers: Headers,
     viewer: WorkspaceViewer,
     ids: string[]
   ): Promise<BulkResult> {
@@ -175,10 +176,42 @@ export class OrganizationsService {
       throw organizationError('FORBIDDEN');
     }
 
-    return runBulk(ids, async (id) => {
-      await this.revokeInvitation(headers, viewer, id);
-      return null;
-    });
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return { done: [], skipped: [] };
+
+    let pending: Set<string>;
+    try {
+      pending = new Set(
+        await this.invitations.findPendingIds(viewer.organizationId, unique)
+      );
+    } catch (error) {
+      const reason = bulkSkipReason(error);
+      return { done: [], skipped: unique.map((id) => ({ id, reason })) };
+    }
+
+    const result: BulkResult = { done: [], skipped: [] };
+    for (const id of unique) {
+      if (pending.has(id)) result.done.push(id);
+      else result.skipped.push({ id, reason: 'not_found' });
+    }
+    if (result.done.length === 0) return result;
+
+    try {
+      await this.organizations.cancelInvitations(
+        viewer.organizationId,
+        result.done
+      );
+    } catch (error) {
+      const reason = bulkSkipReason(error);
+      return {
+        done: [],
+        skipped: unique.map((id) => ({
+          id,
+          reason: pending.has(id) ? reason : 'not_found',
+        })),
+      };
+    }
+    return result;
   }
 
   async previewInvitation(invitationId: string) {
