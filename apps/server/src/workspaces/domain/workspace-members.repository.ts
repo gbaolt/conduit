@@ -44,4 +44,13 @@ export abstract class WorkspaceMembersRepository {
 
   /** Idempotent. */
   abstract reactivate(memberId: string): Promise<void>;
+
+  /** Idempotent, in one write. */
+  abstract deactivateMany(
+    memberIds: string[],
+    deactivatedById: string
+  ): Promise<void>;
+
+  /** Idempotent, in one write. */
+  abstract reactivateMany(memberIds: string[]): Promise<void>;
 }

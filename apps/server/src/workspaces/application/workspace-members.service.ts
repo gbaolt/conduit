@@ -6,9 +6,12 @@ import {
 } from '@conduit/contract';
 import { Inject, Injectable } from '@nestjs/common';
 
+import { bulkSkipReason } from '@/organizations/domain/bulk-skip-reason';
 import { organizationError } from '@/organizations/domain/organization-errors';
-import { runBulk } from '@/organizations/domain/run-bulk';
-import { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
+import {
+  WorkspaceMembersRepository,
+  type WorkspaceMemberTarget,
+} from '@/workspaces/domain/workspace-members.repository';
 import type { WorkspaceViewer } from '@/workspaces/domain/workspace-viewer';
 
 @Injectable()
@@ -49,21 +52,36 @@ export class WorkspaceMembersService {
       throw organizationError('FORBIDDEN');
     }
 
-    return runBulk(ids, async (id) => {
-      const target = await this.members.findMember(viewer.organizationId, id);
-      if (!target) return 'not_found';
-      const reason = skipReason(action, viewer.workspaceRole, {
-        role: target.role,
-        isSelf: target.userId === viewer.userId,
-      });
-      if (reason) return reason;
+    const unique = [...new Set(ids)];
+    let targets: WorkspaceMemberTarget[];
+    try {
+      targets = await this.members.findMembers(viewer.organizationId, unique);
+    } catch (error) {
+      const reason = bulkSkipReason(error);
+      return { done: [], skipped: unique.map((id) => ({ id, reason })) };
+    }
+    const byId = new Map(targets.map((target) => [target.memberId, target]));
+    const result: BulkResult = { done: [], skipped: [] };
+    for (const id of unique) {
+      const target = byId.get(id);
+      const reason = target
+        ? skipReason(action, viewer.workspaceRole, {
+            role: target.role,
+            isSelf: target.userId === viewer.userId,
+          })
+        : 'not_found';
+      if (reason) result.skipped.push({ id, reason });
+      else result.done.push(id);
+    }
+
+    if (result.done.length > 0) {
       if (action === 'deactivate') {
-        await this.members.deactivate(id, viewer.userId);
+        await this.members.deactivateMany(result.done, viewer.userId);
       } else {
-        await this.members.reactivate(id);
+        await this.members.reactivateMany(result.done);
       }
-      return null;
-    });
+    }
+    return result;
   }
 
   private async authorize(
