@@ -14,9 +14,11 @@ export function DataTableCalendar(
   props: React.ComponentProps<typeof Calendar>
 ) {
   return (
-    <React.Suspense fallback={<DataTableCalendarSkeleton {...props} />}>
-      <LazyCalendar {...props} />
-    </React.Suspense>
+    <div data-slot="data-table-calendar" className="mx-auto w-fit">
+      <React.Suspense fallback={<DataTableCalendarSkeleton {...props} />}>
+        <LazyCalendar {...props} />
+      </React.Suspense>
+    </div>
   );
 }
 

@@ -128,7 +128,9 @@ function DataTableDateFilterContent<TData extends RowData>({
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button variant="outline" className="max-w-full shrink" />}
+        render={
+          <Button variant="outline" size="sm" className="max-w-full shrink" />
+        }
       >
         {hasValue ? (
           <span
@@ -176,6 +178,7 @@ function DataTableDateFilterContent<TData extends RowData>({
             <Button
               aria-label={`Clear ${title} filter`}
               variant="outline"
+              size="sm"
               className="w-full"
               onClick={onReset}
             >

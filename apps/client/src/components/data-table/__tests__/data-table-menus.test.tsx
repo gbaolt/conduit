@@ -15,6 +15,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DataTableCommandFilterMenu } from '@/components/data-table/data-table-command-filter-menu';
 import { DataTableDateFilter } from '@/components/data-table/data-table-date-filter';
+import { DataTableToolbar } from '@/components/data-table/data-table-toolbar';
 import { DataTableViewOptions } from '@/components/data-table/data-table-view-options';
 import { useDataTable } from '@/hooks/use-data-table';
 import type { DataTableFeatures } from '@/lib/data-table-features';
@@ -38,7 +39,7 @@ const columns: ColumnDef<DataTableFeatures, Member>[] = [
     accessorKey: 'age',
     header: 'Age',
     enableColumnFilter: true,
-    meta: { label: 'Age', variant: 'number' },
+    meta: { label: 'Age', variant: 'number', unit: 'yrs' },
   },
   {
     id: 'joinedAt',
@@ -254,32 +255,79 @@ describe('command menu shortcut', () => {
   });
 });
 
-describe('lazy value editors', { timeout: 20_000 }, () => {
-  it('loads the calendar when the toolbar date filter opens', async () => {
-    renderWithUrl(
-      <Harness>
-        {(table) => (
-          <DataTableDateFilter column={table.getColumn('joinedAt')!} multiple />
-        )}
-      </Harness>
+async function expectCenteredCalendar(popup: HTMLElement) {
+  const frame = await waitFor(() => {
+    const element = popup.querySelector<HTMLElement>(
+      '[data-slot="data-table-calendar"]'
     );
-
-    expect(screen.queryByRole('grid')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Joined/ }));
-
-    const popup = await findPopup();
-    expect(await within(popup).findByRole('grid', {}, LAZY_LOAD)).toBeTruthy();
+    expect(element).not.toBeNull();
+    return element as HTMLElement;
   });
+  expect(frame.classList).toContain('mx-auto');
+  expect(frame.classList).toContain('w-fit');
+  expect(await within(frame).findByRole('grid', {}, LAZY_LOAD)).toBeTruthy();
+  expect(
+    within(frame).queryByRole('status', { name: 'Loading calendar' })
+  ).toBeNull();
+}
 
-  it('loads the calendar when a date field is picked in the command menu', async () => {
+function addJoinedFilter(operator: 'eq' | 'isBetween') {
+  act(() => {
+    table?.addColumnFilter({
+      id: 'joinedAt',
+      variant: 'date',
+      operator,
+      value: operator === 'isBetween' ? [] : '',
+      filterId: `joined-${operator}`,
+    });
+  });
+}
+
+describe('lazy value editors', { timeout: 20_000 }, () => {
+  it.each([true, false])(
+    'centers the calendar in the toolbar date filter (range: %s)',
+    async (multiple) => {
+      renderWithUrl(
+        <Harness>
+          {(table) => (
+            <DataTableDateFilter
+              column={table.getColumn('joinedAt')!}
+              multiple={multiple}
+            />
+          )}
+        </Harness>
+      );
+
+      expect(screen.queryByRole('grid')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /Joined/ }));
+
+      await expectCenteredCalendar(await findPopup());
+    }
+  );
+
+  it('centers the calendar when a date field is picked in the command menu', async () => {
     renderWithUrl(<Harness menu="command" defaultOpen />);
 
     const popup = await findPopup();
     expect(within(popup).queryByRole('grid')).toBeNull();
     fireEvent.click(within(popup).getByRole('option', { name: 'Joined' }));
 
-    expect(await within(popup).findByRole('grid', {}, LAZY_LOAD)).toBeTruthy();
+    await expectCenteredCalendar(popup);
   });
+
+  it.each(['eq', 'isBetween'] as const)(
+    'centers the calendar in the %s date value editor',
+    async (operator) => {
+      renderWithUrl(<Harness menu="command" />);
+      addJoinedFilter(operator);
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Joined date filter' })
+      );
+
+      await expectCenteredCalendar(await findPopup());
+    }
+  );
 
   it('loads the range inputs for a between filter', async () => {
     renderWithUrl(<Harness menu="command" />);
@@ -304,3 +352,144 @@ describe('lazy value editors', { timeout: 20_000 }, () => {
     expect(max).toHaveProperty('value', '40');
   });
 });
+
+function expectControlHeight(element: HTMLElement) {
+  expect(element.classList).toContain('h-8');
+  expect(element.classList).not.toContain('h-9');
+}
+
+function expectIconControl(element: HTMLElement) {
+  expect(element.classList).toContain('size-8');
+  expect(element.classList).not.toContain('size-9');
+}
+
+function getInputGroup(input: HTMLElement) {
+  return input.closest<HTMLElement>('[data-slot="input-group"]') as HTMLElement;
+}
+
+describe('sort and filter controls are 32px tall', { timeout: 20_000 }, () => {
+  it('sizes the server toolbar inputs, filter triggers and reset', () => {
+    renderWithUrl(<ServerToolbarHarness />);
+
+    const search = screen.getByRole('textbox', { name: 'Search members' });
+    expectControlHeight(search);
+    expectControlHeight(screen.getByRole('textbox', { name: 'Name' }));
+    expectControlHeight(
+      getInputGroup(screen.getByRole('spinbutton', { name: 'Age' }))
+    );
+    expectControlHeight(screen.getByRole('button', { name: /Joined/ }));
+    expectControlHeight(screen.getByRole('button', { name: 'View columns' }));
+
+    fireEvent.change(search, { target: { value: 'Ada' } });
+    expectControlHeight(screen.getByRole('button', { name: 'Reset filters' }));
+  });
+
+  it('sizes the slider filter trigger, inputs and clear button', async () => {
+    renderWithUrl(
+      <Harness>{(table) => <DataTableToolbar table={table} />}</Harness>
+    );
+
+    const trigger = screen.getByRole('button', { name: /Age/ });
+    expectControlHeight(trigger);
+    fireEvent.click(trigger);
+
+    const popup = await findPopup();
+    const [from, to] = within(popup).getAllByRole('spinbutton');
+    expectControlHeight(getInputGroup(from as HTMLElement));
+    expectControlHeight(getInputGroup(to as HTMLElement));
+
+    act(() => table?.getColumn('age')?.setFilterValue([36, 40]));
+    expectControlHeight(
+      await within(popup).findByRole('button', { name: 'Clear Age filter' })
+    );
+  });
+
+  it('sizes the date filter clear button', async () => {
+    renderWithUrl(
+      <Harness>
+        {(table) => (
+          <DataTableDateFilter column={table.getColumn('joinedAt')!} multiple />
+        )}
+      </Harness>
+    );
+
+    act(() =>
+      table?.getColumn('joinedAt')?.setFilterValue(Date.UTC(2026, 0, 5))
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Joined/ }));
+
+    const popup = await findPopup();
+    expectControlHeight(
+      within(popup).getByRole('button', { name: 'Clear Joined filter' })
+    );
+  });
+
+  it('sizes the command menu trigger, reset and filter chip controls', async () => {
+    renderWithUrl(<Harness menu="command" />);
+    expectControlHeight(getTrigger('command'));
+    expect(getTrigger('command').classList).not.toContain('size-8');
+
+    act(() => {
+      table?.addColumnFilter({
+        id: 'name',
+        variant: 'text',
+        operator: 'iLike',
+        value: 'Ada',
+        filterId: 'name-text',
+      });
+    });
+
+    expectIconControl(
+      await screen.findByRole('button', { name: 'Reset all filters' })
+    );
+    expectIconControl(getTrigger('command'));
+    expectControlHeight(screen.getByRole('button', { name: 'Name' }));
+    expectControlHeight(
+      screen.getByRole('combobox', { name: 'Name filter operator' })
+    );
+    expectControlHeight(
+      screen.getByRole('textbox', { name: 'Name filter value' })
+    );
+    expectControlHeight(
+      screen.getByRole('button', { name: 'Remove Name filter' })
+    );
+  });
+
+  it('sizes the range inputs and date value trigger in filter chips', async () => {
+    renderWithUrl(<Harness menu="command" />);
+    act(() => {
+      table?.addColumnFilter({
+        id: 'age',
+        variant: 'number',
+        operator: 'isBetween',
+        value: ['30', '40'],
+        filterId: 'age-range',
+      });
+    });
+    addJoinedFilter('eq');
+
+    expectControlHeight(
+      await screen.findByRole(
+        'spinbutton',
+        { name: 'Age minimum value' },
+        LAZY_LOAD
+      )
+    );
+    expectControlHeight(
+      screen.getByRole('spinbutton', { name: 'Age maximum value' })
+    );
+    expectControlHeight(
+      screen.getByRole('button', { name: 'Joined date filter' })
+    );
+  });
+});
+
+function ServerToolbarHarness() {
+  const result = useDataTable({ mode: 'server', pageCount: 1, data, columns });
+  return (
+    <DataTableToolbar
+      table={result.table}
+      globalFilterPlaceholder="Search members"
+    />
+  );
+}

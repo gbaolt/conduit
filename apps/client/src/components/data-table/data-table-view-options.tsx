@@ -74,6 +74,7 @@ export function DataTableViewOptions<TData extends RowData>({
                 ref={triggerRef}
                 aria-label="View columns"
                 variant="outline"
+                size="sm"
                 className="ms-auto"
                 disabled={disabled}
               />

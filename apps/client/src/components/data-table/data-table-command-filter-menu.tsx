@@ -240,7 +240,7 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
           <Button
             aria-label="Reset all filters"
             variant="outline"
-            size="icon"
+            size="icon-sm"
             onClick={onFiltersReset}
           >
             <IconX />
@@ -260,7 +260,7 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
               ref={composedTriggerRef}
               aria-label="Open filter command menu"
               variant="outline"
-              size={hasFilters ? 'icon' : 'default'}
+              size={hasFilters ? 'icon-sm' : 'sm'}
               onKeyDown={onTriggerKeyDown}
               disabled={disabled}
             />
@@ -384,7 +384,8 @@ function DataTableFilterItem<TData extends RowData>({
         aria-controls={filterItemId}
         aria-label={`Remove ${columnMeta?.label ?? column.id} filter`}
         variant="ghost"
-        className="border-input dark:bg-input/30 h-full shrink-0 rounded-none rounded-e-md border border-s-0 px-1.5"
+        size="sm"
+        className="border-input dark:bg-input/30 shrink-0 rounded-none rounded-e-md border border-s-0 px-1.5"
         onClick={() => onFilterRemove(filter.filterId)}
       >
         <IconX className="size-3.5" />
@@ -434,6 +435,7 @@ function FilterFieldSelector<TData extends RowData>({
         render={
           <Button
             variant="ghost"
+            size="sm"
             className="border-input dark:bg-input/30 min-w-0 shrink rounded-none rounded-s-md border border-e-0"
           />
         }
@@ -572,7 +574,7 @@ function FilterValueInput<TData extends RowData>(
           aria-label={`${columnMeta?.label ?? column.id} filter value`}
           inputMode={filter.variant === 'text' ? undefined : 'numeric'}
           placeholder={columnMeta?.placeholder ?? 'Enter value...'}
-          className="h-full w-24 min-w-0 shrink rounded-none px-1.5"
+          className="h-8 w-24 min-w-0 shrink rounded-none px-1.5"
           defaultValue={typeof filter.value === 'string' ? filter.value : ''}
           onChange={(event) =>
             onFilterUpdate(filter.filterId, { value: event.target.value })
@@ -624,7 +626,7 @@ function BooleanFilterValue<TData extends RowData>({
         id={inputId}
         aria-controls={listboxId}
         aria-label={`${column.columnDef.meta?.label ?? column.id} boolean filter`}
-        className="rounded-none bg-transparent px-1.5 py-0.5 [&_svg]:hidden"
+        className="h-8 rounded-none bg-transparent px-1.5 py-0.5 data-size:h-8 [&_svg]:hidden"
       >
         <SelectValue placeholder="Select value" />
       </SelectTrigger>
@@ -672,7 +674,8 @@ function SelectFilterValue<TData extends RowData>({
             aria-controls={listboxId}
             aria-label={`${columnMeta?.label ?? column.id} filter value${multiple ? 's' : ''}`}
             variant="ghost"
-            className="border-input dark:bg-input/30 h-full min-w-16 shrink rounded-none border px-1.5"
+            size="sm"
+            className="border-input dark:bg-input/30 min-w-16 shrink rounded-none border px-1.5"
           />
         }
       >
@@ -772,8 +775,9 @@ function DateFilterValue<TData extends RowData>({
             aria-controls={listboxId}
             aria-label={`${label} date filter`}
             variant="ghost"
+            size="sm"
             className={cn(
-              'dark:bg-input/30 h-full min-w-0 shrink rounded-none border px-1.5',
+              'dark:bg-input/30 min-w-0 shrink rounded-none border px-1.5',
               !startDate && 'text-muted-foreground'
             )}
           />
