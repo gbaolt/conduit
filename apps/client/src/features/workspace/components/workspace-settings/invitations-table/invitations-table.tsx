@@ -12,7 +12,7 @@ import {
 } from '@conduit/ui/components/empty';
 import { IconFilterOff } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 
 import { DataTable } from '@/components/data-table/data-table';
@@ -111,8 +111,17 @@ export function InvitationsTableContent({
 
 export function InvitationsTable() {
   const query = useQuery(workspaceInvitationsQuery);
-  const revoke = useRevokeInvitation();
+  const { isPending, mutate, variables } = useRevokeInvitation();
   const invitations = query.data;
+
+  const handleRevoke = useCallback(
+    (invitationId: string) =>
+      mutate(
+        { invitationId },
+        { onError: (error) => toast.error(error.message) }
+      ),
+    [mutate]
+  );
 
   if (!invitations) {
     return (query.error ?? query.failureReason) ? (
@@ -139,13 +148,8 @@ export function InvitationsTable() {
   return (
     <InvitationsTableContent
       invitations={invitations}
-      revokingId={revoke.isPending ? revoke.variables.invitationId : null}
-      onRevoke={(invitationId) =>
-        revoke.mutate(
-          { invitationId },
-          { onError: (error) => toast.error(error.message) }
-        )
-      }
+      revokingId={isPending ? variables.invitationId : null}
+      onRevoke={handleRevoke}
     />
   );
 }

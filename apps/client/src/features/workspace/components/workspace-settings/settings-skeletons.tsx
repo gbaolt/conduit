@@ -25,7 +25,7 @@ export function SettingsPageSkeleton() {
   );
 }
 
-const ROWS = ['w-48', 'w-40', 'w-56'];
+const ROWS = ['w-24 sm:w-44', 'w-20 sm:w-36', 'w-28 sm:w-48'];
 
 export function SettingsInvitationsSkeleton() {
   return (
@@ -47,16 +47,18 @@ export function SettingsInvitationsSkeleton() {
         </div>
       </div>
       <div aria-hidden="true" className="overflow-hidden rounded-md border">
-        <Table>
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="ps-4">Email</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead className="hidden sm:table-cell">Invited by</TableHead>
-              <TableHead className="hidden text-right sm:table-cell">
+              <TableHead className="w-[50%] ps-4 sm:w-[28.5%]">Email</TableHead>
+              <TableHead className="w-[23%] sm:w-[13%]">Role</TableHead>
+              <TableHead className="hidden sm:table-cell sm:w-[22.8%]">
+                Invited by
+              </TableHead>
+              <TableHead className="hidden text-right sm:table-cell sm:w-[20.3%]">
                 Expires
               </TableHead>
-              <TableHead className="w-21 pe-4">
+              <TableHead className="w-[27%] pe-4 sm:w-[15.4%]">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -65,19 +67,19 @@ export function SettingsInvitationsSkeleton() {
             {ROWS.map((width) => (
               <TableRow key={width} className="hover:bg-transparent">
                 <TableCell className="ps-4">
-                  <Skeleton className={`h-4 ${width}`} />
+                  <Skeleton className={`h-4 max-w-full ${width}`} />
                 </TableCell>
                 <TableCell>
-                  <Skeleton className="h-4 w-14" />
+                  <Skeleton className="h-4 w-12 max-w-full sm:w-14" />
                 </TableCell>
                 <TableCell className="hidden sm:table-cell">
-                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-4 w-24 max-w-full" />
                 </TableCell>
                 <TableCell className="hidden sm:table-cell">
-                  <Skeleton className="ms-auto h-4 w-20" />
+                  <Skeleton className="ms-auto h-4 w-20 max-w-full" />
                 </TableCell>
                 <TableCell className="pe-4">
-                  <Skeleton className="ms-auto h-8 w-17 rounded-md" />
+                  <Skeleton className="ms-auto h-8 w-14 max-w-full rounded-md sm:w-17" />
                 </TableCell>
               </TableRow>
             ))}

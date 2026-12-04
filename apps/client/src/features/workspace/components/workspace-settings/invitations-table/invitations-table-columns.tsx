@@ -66,8 +66,6 @@ export function createInvitationsTableColumns({
       id: 'email',
       accessorKey: 'email',
       size: 140,
-      enableSorting: true,
-      enableColumnFilter: false,
       enableGlobalFilter: true,
       enableHiding: false,
       meta: { label: 'Email', className: 'ps-4' },
@@ -75,16 +73,17 @@ export function createInvitationsTableColumns({
         <DataTableColumnHeader column={column} label="Email" />
       ),
       cell: ({ row }) => (
-        <span className="block truncate font-medium">{row.original.email}</span>
+        <span className="block truncate font-medium" title={row.original.email}>
+          {row.original.email}
+        </span>
       ),
     },
     {
       id: 'role',
       accessorKey: 'role',
       size: 64,
-      enableSorting: false,
       enableGlobalFilter: false,
-      meta: { label: 'Role', variant: 'select', options: ROLE_OPTIONS },
+      meta: { label: 'Role', options: ROLE_OPTIONS },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} label="Role" />
       ),
@@ -96,18 +95,19 @@ export function createInvitationsTableColumns({
       id: 'inviterName',
       accessorKey: 'inviterName',
       size: 112,
-      enableSorting: false,
       enableGlobalFilter: false,
       meta: {
         label: 'Invited by',
-        variant: 'select',
         options: inviterOptions,
       },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} label="Invited by" />
       ),
       cell: ({ row }) => (
-        <span className="text-muted-foreground block truncate">
+        <span
+          className="text-muted-foreground block truncate"
+          title={row.original.inviterName}
+        >
           {row.original.inviterName}
         </span>
       ),
@@ -116,10 +116,9 @@ export function createInvitationsTableColumns({
       id: 'expiresAt',
       accessorKey: 'expiresAt',
       size: 100,
-      enableSorting: true,
       sortFn: 'datetime',
       enableGlobalFilter: false,
-      meta: { label: 'Expires', variant: 'date', className: 'text-right' },
+      meta: { label: 'Expires', className: 'text-right' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -136,8 +135,6 @@ export function createInvitationsTableColumns({
     {
       id: 'revoke',
       size: 76,
-      enableSorting: false,
-      enableColumnFilter: false,
       enableGlobalFilter: false,
       enableHiding: false,
       meta: { className: 'pe-4 text-right' },
