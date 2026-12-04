@@ -114,11 +114,11 @@ export function SettingsMembersSkeleton() {
       <div className="flex w-full flex-col gap-2.5">
         <div className="flex w-full flex-wrap items-start justify-between gap-2 p-1">
           <div className="flex min-w-[min(100%,24rem)] flex-1 flex-wrap items-center gap-2">
-            <Skeleton className="h-9 w-40 rounded-md lg:w-56" />
-            <Skeleton className="h-9 w-20 rounded-md" />
+            <Skeleton className="h-8 w-40 rounded-md lg:w-56" />
+            <Skeleton className="h-8 w-[74.5px] rounded-md" />
           </div>
           <div className="ms-auto flex items-center gap-2">
-            <Skeleton className="h-9 w-18 rounded-md" />
+            <Skeleton className="h-8 w-18 rounded-md" />
           </div>
         </div>
         <div className="overflow-hidden rounded-md border">
