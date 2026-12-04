@@ -24,7 +24,7 @@ async function SettingsShell({ children }: { children: ReactNode }) {
       <WorkspaceSidebarPanel>
         <SettingsNav />
       </WorkspaceSidebarPanel>
-      <WorkspaceSidebarMain>
+      <WorkspaceSidebarMain className="[&:has([data-stable-gutter])]:[scrollbar-gutter:stable]">
         <main className="mx-auto max-w-4xl px-4 py-8 md:px-10 md:py-10">
           {children}
         </main>
@@ -42,7 +42,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
           <WorkspaceSidebarPanel>
             <SettingsNav />
           </WorkspaceSidebarPanel>
-          <WorkspaceSidebarMain>
+          <WorkspaceSidebarMain className="[&:has([data-stable-gutter])]:[scrollbar-gutter:stable]">
             <main className="mx-auto max-w-4xl px-4 py-8 md:px-10 md:py-10">
               <SettingsPageSkeleton />
             </main>

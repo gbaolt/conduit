@@ -99,7 +99,7 @@ const MEMBER_ROWS = [
 /** Stands in for `MembersView`: its header, the data-table toolbar, and three 60px member rows. */
 export function SettingsMembersSkeleton() {
   return (
-    <div role="status" aria-label="Loading members">
+    <div data-stable-gutter="" role="status" aria-label="Loading members">
       <div className="flex flex-wrap items-end justify-between gap-4 pb-8">
         <div className="flex flex-col gap-1.5">
           <div className="flex h-8 items-center">

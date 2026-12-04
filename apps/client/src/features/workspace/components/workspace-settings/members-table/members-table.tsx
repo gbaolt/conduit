@@ -92,7 +92,7 @@ export function MembersTable({
   }
 
   return (
-    <div className="flex w-full flex-col gap-2.5">
+    <div data-stable-gutter="" className="flex w-full flex-col gap-2.5">
       <DataTableAdvancedToolbar
         table={table}
         globalFilterPlaceholder="Search members..."

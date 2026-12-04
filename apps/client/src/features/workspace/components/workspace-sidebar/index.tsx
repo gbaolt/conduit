@@ -4,6 +4,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from '@conduit/ui/components/resizable';
+import { cn } from '@conduit/ui/lib/utils';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useSyncExternalStore } from 'react';
 
@@ -110,14 +111,20 @@ export function WorkspaceSidebarRooms({
 }
 
 /** The page beside the sidebar. */
-export function WorkspaceSidebarMain({ children }: { children: ReactNode }) {
+export function WorkspaceSidebarMain({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <ResizablePanel
       id={MAIN_PANEL}
       minSize={500}
       groupResizeBehavior="preserve-pixel-size"
     >
-      <div className="h-full overflow-y-auto">{children}</div>
+      <div className={cn('h-full overflow-y-auto', className)}>{children}</div>
     </ResizablePanel>
   );
 }
