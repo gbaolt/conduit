@@ -104,4 +104,17 @@ export class PrismaWorkspaceMembersRepository implements WorkspaceMembersReposit
   async reactivate(memberId: string) {
     await this.db.memberDeactivation.deleteMany({ where: { memberId } });
   }
+
+  async deactivateMany(memberIds: string[], deactivatedById: string) {
+    await this.db.memberDeactivation.createMany({
+      data: memberIds.map((memberId) => ({ memberId, deactivatedById })),
+      skipDuplicates: true,
+    });
+  }
+
+  async reactivateMany(memberIds: string[]) {
+    await this.db.memberDeactivation.deleteMany({
+      where: { memberId: { in: memberIds } },
+    });
+  }
 }
