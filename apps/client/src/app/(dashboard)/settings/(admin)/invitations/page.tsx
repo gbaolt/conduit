@@ -1,4 +1,4 @@
-import { InvitationsTable } from '@/features/workspace/components/workspace-settings/invitations-table';
+import { InvitationsTable } from '@/features/workspace/components/workspace-settings/invitations-table/invitations-table';
 import { InvitePeopleButton } from '@/features/workspace/components/workspace-settings/invite-people-button';
 import { SettingsHeader } from '@/features/workspace/components/workspace-settings/settings-view';
 

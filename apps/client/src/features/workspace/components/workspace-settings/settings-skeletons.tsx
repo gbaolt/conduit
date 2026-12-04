@@ -8,8 +8,6 @@ import {
   TableRow,
 } from '@conduit/ui/components/table';
 
-import { SettingsPanel } from './settings-view';
-
 /** Stands in for a settings view while the admin check runs: the 32px title, the 20px line, and a panel. */
 export function SettingsPageSkeleton() {
   return (
@@ -29,47 +27,64 @@ export function SettingsPageSkeleton() {
 
 const ROWS = ['w-48', 'w-40', 'w-56'];
 
-/** Stands in for `InvitationsTable`: its real header row and three 49px rows. */
 export function SettingsInvitationsSkeleton() {
   return (
-    <SettingsPanel>
-      <Table aria-label="Loading invitations">
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="ps-4">Email</TableHead>
-            <TableHead>Role</TableHead>
-            <TableHead className="hidden sm:table-cell">Invited by</TableHead>
-            <TableHead className="hidden text-right sm:table-cell">
-              Expires
-            </TableHead>
-            <TableHead className="w-24 pe-4">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody aria-hidden>
-          {ROWS.map((width) => (
-            <TableRow key={width} className="hover:bg-transparent">
-              <TableCell className="py-3 ps-4">
-                <Skeleton className={`h-4 ${width}`} />
-              </TableCell>
-              <TableCell>
-                <Skeleton className="h-4 w-14" />
-              </TableCell>
-              <TableCell className="hidden sm:table-cell">
-                <Skeleton className="h-4 w-24" />
-              </TableCell>
-              <TableCell className="hidden sm:table-cell">
-                <Skeleton className="ms-auto h-4 w-20" />
-              </TableCell>
-              <TableCell className="pe-4">
-                <Skeleton className="ms-auto h-8 w-17 rounded-md" />
-              </TableCell>
+    <div
+      role="status"
+      aria-label="Loading invitations"
+      className="flex w-full flex-col gap-2.5"
+    >
+      <div
+        aria-hidden="true"
+        className="flex w-full flex-wrap items-start justify-between gap-2 p-1"
+      >
+        <div className="flex min-w-[min(100%,24rem)] flex-1 flex-wrap items-center gap-2">
+          <Skeleton className="h-9 w-40 rounded-md lg:w-56" />
+          <Skeleton className="h-9 w-20 rounded-md" />
+        </div>
+        <div className="ms-auto flex items-center gap-2">
+          <Skeleton className="h-9 w-20 rounded-md" />
+        </div>
+      </div>
+      <div aria-hidden="true" className="overflow-hidden rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="ps-4">Email</TableHead>
+              <TableHead>Role</TableHead>
+              <TableHead className="hidden sm:table-cell">Invited by</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">
+                Expires
+              </TableHead>
+              <TableHead className="w-21 pe-4">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </SettingsPanel>
+          </TableHeader>
+          <TableBody>
+            {ROWS.map((width) => (
+              <TableRow key={width} className="hover:bg-transparent">
+                <TableCell className="ps-4">
+                  <Skeleton className={`h-4 ${width}`} />
+                </TableCell>
+                <TableCell>
+                  <Skeleton className="h-4 w-14" />
+                </TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  <Skeleton className="h-4 w-24" />
+                </TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  <Skeleton className="ms-auto h-4 w-20" />
+                </TableCell>
+                <TableCell className="pe-4">
+                  <Skeleton className="ms-auto h-8 w-17 rounded-md" />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
   );
 }
 
