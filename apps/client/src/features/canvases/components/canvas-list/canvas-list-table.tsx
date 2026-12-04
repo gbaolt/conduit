@@ -222,7 +222,7 @@ export function getCanvasListColumns(
         <CanvasListActions canvas={row.original} onOpenDialog={onOpenDialog} />
       ),
       getAriaLabel: (row) => `Actions for “${row.original.title}”`,
-      contentClassName: 'w-44',
+      contentClassName: 'w-44 bg-popover',
     }),
   ];
 }
