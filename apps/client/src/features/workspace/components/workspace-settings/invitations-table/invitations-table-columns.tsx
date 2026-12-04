@@ -2,6 +2,7 @@ import type { WorkspaceInvitation } from '@conduit/contract';
 import type { ColumnDef } from '@tanstack/react-table';
 
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { getDataTableSelectColumn } from '@/components/data-table/data-table-select-column';
 import { createDataTableConfig } from '@/lib/data-table-config';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import type { ColumnSelectOption } from '@/lib/data-table-types';
@@ -46,28 +47,31 @@ export function getInviterOptions(
     .map(([name, count]) => ({ label: name, value: name, count }));
 }
 
-interface InvitationsTableColumnsOptions {
-  invitations: readonly WorkspaceInvitation[];
-}
-
 export function createInvitationsTableColumns({
   invitations,
-}: InvitationsTableColumnsOptions): ColumnDef<
-  DataTableFeatures,
-  WorkspaceInvitation
->[] {
-  const inviterOptions = getInviterOptions(invitations);
-
+}: {
+  invitations: readonly WorkspaceInvitation[];
+}): ColumnDef<DataTableFeatures, WorkspaceInvitation>[] {
   return [
+    getDataTableSelectColumn<WorkspaceInvitation>({
+      meta: { className: 'w-10!' },
+    }),
     {
       id: 'email',
       accessorKey: 'email',
-      size: 140,
+      size: 66,
       enableGlobalFilter: true,
       enableHiding: false,
-      meta: { label: 'Email', className: 'ps-4' },
+      meta: {
+        label: 'Email',
+        className: 'w-[calc(100%-204px)]! max-sm:px-1 sm:w-[calc(100%-428px)]!',
+      },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} label="Email" />
+        <DataTableColumnHeader
+          column={column}
+          label="Email"
+          className="max-sm:ms-0 max-sm:gap-1 max-sm:px-0.5"
+        />
       ),
       cell: ({ row }) => (
         <span className="block truncate font-medium" title={row.original.email}>
@@ -78,9 +82,9 @@ export function createInvitationsTableColumns({
     {
       id: 'role',
       accessorKey: 'role',
-      size: 64,
+      size: 72,
       enableGlobalFilter: false,
-      meta: { label: 'Role', options: ROLE_OPTIONS },
+      meta: { label: 'Role', options: ROLE_OPTIONS, className: 'w-18!' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} label="Role" />
       ),
@@ -95,7 +99,8 @@ export function createInvitationsTableColumns({
       enableGlobalFilter: false,
       meta: {
         label: 'Invited by',
-        options: inviterOptions,
+        className: 'w-28!',
+        options: getInviterOptions(invitations),
       },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} label="Invited by" />
@@ -112,10 +117,10 @@ export function createInvitationsTableColumns({
     {
       id: 'expiresAt',
       accessorKey: 'expiresAt',
-      size: 100,
+      size: 112,
       sortFn: 'datetime',
       enableGlobalFilter: false,
-      meta: { label: 'Expires', className: 'text-right' },
+      meta: { label: 'Expires', className: 'w-28! text-right' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -131,10 +136,10 @@ export function createInvitationsTableColumns({
     },
     {
       id: 'revoke',
-      size: 76,
+      size: 92,
       enableGlobalFilter: false,
       enableHiding: false,
-      meta: { className: 'pe-4 text-right' },
+      meta: { className: 'w-23! pe-4 text-right' },
       header: () => <span className="sr-only">Actions</span>,
       cell: ({ row }) => <InvitationsTableRevoke invitation={row.original} />,
     },

@@ -287,6 +287,14 @@ export function useRevokeInvitation() {
   );
 }
 
+export function useRevokeInvitations() {
+  const invalidate = useInvalidateInvitations();
+
+  return useMutation(
+    orpc.invitations.revokeMany.mutationOptions({ onSuccess: invalidate })
+  );
+}
+
 export function useJoinLink() {
   return useQuery(joinLinkQuery);
 }
