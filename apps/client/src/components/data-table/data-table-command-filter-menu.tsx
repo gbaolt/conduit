@@ -79,7 +79,7 @@ const DataTableRangeFilter = React.lazy(() =>
   import('@/components/data-table/data-table-range-filter').then((module) => ({
     default: module.DataTableRangeFilter,
   }))
-) as unknown as typeof RangeFilter;
+) as typeof RangeFilter;
 
 const REMOVE_FILTER_SHORTCUTS = ['backspace', 'delete'];
 

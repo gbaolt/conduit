@@ -14,13 +14,28 @@ export function DataTableCalendar(
   props: React.ComponentProps<typeof Calendar>
 ) {
   return (
-    <React.Suspense fallback={<DataTableCalendarSkeleton />}>
+    <React.Suspense fallback={<DataTableCalendarSkeleton {...props} />}>
       <LazyCalendar {...props} />
     </React.Suspense>
   );
 }
 
-function DataTableCalendarSkeleton() {
+function DataTableCalendarSkeleton({
+  month,
+  defaultMonth,
+  today,
+  fixedWeeks,
+  weekStartsOn = 0,
+  ISOWeek,
+}: React.ComponentProps<typeof Calendar>) {
+  const displayedMonth = month ?? defaultMonth ?? today ?? new Date();
+  const year = displayedMonth.getFullYear();
+  const monthIndex = displayedMonth.getMonth();
+  const firstDay = new Date(year, monthIndex, 1).getDay();
+  const days = new Date(year, monthIndex + 1, 0).getDate();
+  const offset = (firstDay - (ISOWeek ? 1 : weekStartsOn) + 7) % 7;
+  const weeks = fixedWeeks ? 6 : Math.ceil((offset + days) / 7);
+
   return (
     <div
       role="status"
@@ -28,7 +43,10 @@ function DataTableCalendarSkeleton() {
       data-slot="data-table-calendar-skeleton"
       className="p-2"
     >
-      <Skeleton className="h-70 w-49" />
+      <Skeleton
+        className="w-49"
+        style={{ height: `calc(${44 + weeks * 36}px + 8rem / 7)` }}
+      />
     </div>
   );
 }
