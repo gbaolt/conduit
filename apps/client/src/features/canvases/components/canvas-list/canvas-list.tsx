@@ -22,7 +22,6 @@ import { useMemo, useState } from 'react';
 
 import { canvasesQuery } from '@/services/canvases/queries';
 
-import { CanvasActionMenuDelete } from '../canvas-action-menu';
 import { canvasListParams } from './canvas-list-params';
 import { CanvasListSkeleton } from './canvas-list-skeleton';
 import {
@@ -34,6 +33,13 @@ import {
 const CanvasShareDialog = dynamic(
   () =>
     import('../canvas-share-dialog').then((module) => module.CanvasShareDialog),
+  { ssr: false }
+);
+const CanvasActionMenuDelete = dynamic(
+  () =>
+    import('../canvas-action-menu').then(
+      (module) => module.CanvasActionMenuDelete
+    ),
   { ssr: false }
 );
 
