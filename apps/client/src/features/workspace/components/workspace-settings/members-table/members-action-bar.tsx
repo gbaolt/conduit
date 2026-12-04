@@ -81,16 +81,22 @@ function MembersActionBarContent({
   const limitReason = ids.length > BATCH_LIMIT ? LIMIT_REASON : null;
   const blocked = isPending || limitReason !== null;
 
-  function handlers(verb: string) {
-    return {
-      onSuccess: (result: BulkResult) => {
-        const message = bulkResultMessage(result, verb);
-        if (result.skipped.length === 0) toast.success(message);
-        else toast.warning(message);
-        onClear();
-      },
-      onError: (error: Error) => toast.error(error.message),
-    };
+  async function run(mutate: () => Promise<BulkResult>, verb: string) {
+    try {
+      const result = await mutate();
+      const message = bulkResultMessage(result, verb);
+      if (result.skipped.length === 0) {
+        toast.success(message, { position: 'top-center' });
+      } else {
+        toast.warning(message, { position: 'top-center' });
+      }
+      onClear();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Could not update members.',
+        { position: 'top-center' }
+      );
+    }
   }
 
   function keepOpenItemProps(run: () => void) {
@@ -117,10 +123,10 @@ function MembersActionBarContent({
           {limitReason}
         </span>
       )}
-      <ActionBarSelection>
+      <ActionBarSelection className="shrink-0 whitespace-nowrap">
         {ids.length} selected
         <ActionBarSeparator />
-        <ActionBarClose aria-label="Clear selection">
+        <ActionBarClose aria-label="Clear selection" className="shrink-0">
           <IconX />
         </ActionBarClose>
       </ActionBarSelection>
@@ -135,7 +141,7 @@ function MembersActionBarContent({
               render={<ActionBarItem {...keepOpenItemProps(() => {})} />}
             >
               Role
-              <IconChevronDown />
+              <IconChevronDown data-icon="inline-end" />
             </DropdownMenuTrigger>
           </LimitTooltip>
           <DropdownMenuContent side="top" className="w-32">
@@ -143,7 +149,10 @@ function MembersActionBarContent({
               <DropdownMenuItem
                 key={role}
                 onClick={() =>
-                  updateRoles.mutate({ ids, role }, handlers('Changed'))
+                  void run(
+                    () => updateRoles.mutateAsync({ ids, role }),
+                    'Changed'
+                  )
                 }
               >
                 {label}
@@ -153,8 +162,9 @@ function MembersActionBarContent({
         </DropdownMenu>
         <LimitTooltip reason={limitReason}>
           <ActionBarItem
-            {...keepOpenItemProps(() =>
-              deactivate.mutate({ ids }, handlers('Deactivated'))
+            {...keepOpenItemProps(
+              () =>
+                void run(() => deactivate.mutateAsync({ ids }), 'Deactivated')
             )}
           >
             <IconUserOff />
@@ -163,8 +173,9 @@ function MembersActionBarContent({
         </LimitTooltip>
         <LimitTooltip reason={limitReason}>
           <ActionBarItem
-            {...keepOpenItemProps(() =>
-              reactivate.mutate({ ids }, handlers('Reactivated'))
+            {...keepOpenItemProps(
+              () =>
+                void run(() => reactivate.mutateAsync({ ids }), 'Reactivated')
             )}
           >
             <IconUserCheck />

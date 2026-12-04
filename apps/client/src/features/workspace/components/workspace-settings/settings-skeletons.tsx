@@ -130,7 +130,7 @@ export function SettingsMembersSkeleton() {
                 </TableHead>
                 <TableHead>Member</TableHead>
                 <TableHead className="max-sm:w-16.5">Role</TableHead>
-                <TableHead className="max-sm:w-15.5">Status</TableHead>
+                <TableHead className="hidden sm:table-cell">Status</TableHead>
                 <TableHead className="hidden text-right sm:table-cell">
                   Joined
                 </TableHead>
@@ -157,7 +157,7 @@ export function SettingsMembersSkeleton() {
                   <TableCell>
                     <Skeleton className="h-4 w-12 max-w-full" />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <Skeleton className="h-4 w-12 max-w-full" />
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">

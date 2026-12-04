@@ -1,12 +1,24 @@
 import type { WorkspaceMember, WorkspaceRole } from '@conduit/contract';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { MembersTable } from '../members-table';
+import { sessionQuery } from '@/services/auth/queries';
+import { membersQuery } from '@/services/workspaces/queries';
+
+import { MembersTable, MembersView } from '../members-table';
 
 vi.mock('../../member-actions', () => ({
   MemberActions: () => <span data-testid="member-actions" />,
+}));
+
+vi.mock('../../invite-people-button', () => ({
+  InvitePeopleButton: () => <span />,
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/settings/members',
 }));
 
 function member(
@@ -65,13 +77,15 @@ function renderMembers(
   }
 ) {
   return renderToStaticMarkup(
-    <NuqsTestingAdapter searchParams={searchParams}>
-      <MembersTable
-        members={members}
-        viewerId={`user-${viewer.email}`}
-        viewerRole={viewer.role}
-      />
-    </NuqsTestingAdapter>
+    <QueryClientProvider client={new QueryClient()}>
+      <NuqsTestingAdapter searchParams={searchParams}>
+        <MembersTable
+          members={members}
+          viewerId={`user-${viewer.email}`}
+          viewerRole={viewer.role}
+        />
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
   );
 }
 
@@ -168,6 +182,46 @@ describe('MembersTable', () => {
       email: 'grace@example.com',
       role: 'admin',
     });
+
+    expect(selectableNamesIn(html)).toEqual([
+      'Alan Turing',
+      'Grace Hopper',
+      'Linus Torvalds',
+      'Margaret Hamilton',
+    ]);
+  });
+
+  it('uses loaded membership for selection before the separate role query loads', () => {
+    const client = new QueryClient();
+    const date = new Date('2026-01-01');
+    const userId = 'user-grace@example.com';
+    client.setQueryData(membersQuery.queryKey, members);
+    client.setQueryData(sessionQuery.queryKey, {
+      user: {
+        id: userId,
+        name: 'Grace Hopper',
+        email: 'grace@example.com',
+        emailVerified: true,
+        createdAt: date,
+        updatedAt: date,
+      },
+      session: {
+        id: 'test-session',
+        token: 'test-token',
+        userId,
+        expiresAt: new Date('2027-01-01'),
+        createdAt: date,
+        updatedAt: date,
+      },
+    });
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <NuqsTestingAdapter>
+          <MembersView />
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
 
     expect(selectableNamesIn(html)).toEqual([
       'Alan Turing',

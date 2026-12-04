@@ -24,7 +24,6 @@ import { DataTableCommandFilterMenu } from '@/components/data-table/data-table-c
 import { useDataTable } from '@/hooks/use-data-table';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { sessionQuery } from '@/services/auth/queries';
-import { useWorkspaceRole } from '@/services/workspaces/hooks';
 import { membersQuery } from '@/services/workspaces/queries';
 
 import { InvitePeopleButton } from '../invite-people-button';
@@ -73,12 +72,14 @@ export function MembersTable({
       }) === null,
   });
 
-  const showJoined = useMediaQuery('(min-width: 40rem)');
+  const showDetails = useMediaQuery('(min-width: 40rem)');
   useEffect(() => {
     table.setColumnVisibility((prev) =>
-      prev.joinedAt === showJoined ? prev : { ...prev, joinedAt: showJoined }
+      prev.joinedAt === showDetails && prev.status === showDetails
+        ? prev
+        : { ...prev, joinedAt: showDetails, status: showDetails }
     );
-  }, [table, showJoined]);
+  }, [table, showDetails]);
 
   const hasFilters =
     table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter);
@@ -116,12 +117,9 @@ export function MembersTable({
           </EmptyContent>
         </Empty>
       ) : (
-        <DataTable
-          table={table}
-          aria-label="Workspace members"
-          actionBar={<MembersActionBar table={table} />}
-        />
+        <DataTable table={table} aria-label="Workspace members" />
       )}
+      <MembersActionBar table={table} />
     </div>
   );
 }
@@ -129,7 +127,9 @@ export function MembersTable({
 export function MembersView() {
   const { data: members } = useSuspenseQuery(membersQuery);
   const { data: session } = useQuery(sessionQuery);
-  const viewerRole = useWorkspaceRole();
+  const viewerRole =
+    members.find((member) => member.userId === session?.user.id)?.role ??
+    'member';
 
   return (
     <>
