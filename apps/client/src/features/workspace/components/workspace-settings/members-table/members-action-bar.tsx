@@ -27,7 +27,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { type ReactTable, Subscribe } from '@tanstack/react-table';
-import { type ReactElement, useId, useState } from 'react';
+import { type ReactElement, useEffect, useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { DataTableFeatures } from '@/lib/data-table-features';
@@ -80,6 +80,7 @@ function MembersActionBarContent({
     updateRoles.isPending || deactivate.isPending || reactivate.isPending;
   const limitReason = ids.length > BATCH_LIMIT ? LIMIT_REASON : null;
   const blocked = isPending || limitReason !== null;
+  if (roleMenuOpen && ids.length === 0) setRoleMenuOpen(false);
 
   async function run(mutate: () => Promise<BulkResult>, verb: string) {
     try {
@@ -192,11 +193,24 @@ export function MembersActionBar({
 }: {
   table: ReactTable<DataTableFeatures, WorkspaceMember, unknown>;
 }) {
+  const data = table.options.data;
+  const rowIds = useMemo(
+    () => new Set(data.map(({ memberId }) => memberId)),
+    [data]
+  );
+  useEffect(() => {
+    table.setRowSelection((prev) => {
+      const entries = Object.entries(prev).filter(([id]) => rowIds.has(id));
+      return entries.length === Object.keys(prev).length
+        ? prev
+        : Object.fromEntries(entries);
+    });
+  }, [table, rowIds]);
   return (
     <Subscribe
       source={table.atoms.rowSelection}
       selector={(selection) =>
-        Object.keys(selection).filter((id) => selection[id])
+        Object.keys(selection).filter((id) => selection[id] && rowIds.has(id))
       }
     >
       {(ids) => (
