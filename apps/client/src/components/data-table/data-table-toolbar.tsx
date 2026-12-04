@@ -224,7 +224,7 @@ function DataTableFilterInput<TData extends RowData>({
 
         return (
           <InputGroup className={cn('h-8', className)}>
-            <InputGroupInput {...inputProps} />
+            <InputGroupInput {...inputProps} className="h-8" />
             <InputGroupAddon align="inline-end">
               <InputGroupText>{unit}</InputGroupText>
             </InputGroupAddon>

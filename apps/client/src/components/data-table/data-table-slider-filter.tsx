@@ -241,6 +241,7 @@ function DataTableSliderFilterContent<TData extends RowData>({
             <InputGroup className="h-8 w-24">
               <InputGroupInput
                 id={`${id}-from`}
+                className="h-8"
                 type="number"
                 aria-valuemin={min}
                 aria-valuemax={max}
@@ -261,6 +262,7 @@ function DataTableSliderFilterContent<TData extends RowData>({
             <InputGroup className="h-8 w-24">
               <InputGroupInput
                 id={`${id}-to`}
+                className="h-8"
                 type="number"
                 aria-valuemin={min}
                 aria-valuemax={max}

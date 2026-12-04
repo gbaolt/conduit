@@ -374,6 +374,7 @@ describe('sort and filter controls are 32px tall', { timeout: 20_000 }, () => {
     const search = screen.getByRole('textbox', { name: 'Search members' });
     expectControlHeight(search);
     expectControlHeight(screen.getByRole('textbox', { name: 'Name' }));
+    expectControlHeight(screen.getByRole('spinbutton', { name: 'Age' }));
     expectControlHeight(
       getInputGroup(screen.getByRole('spinbutton', { name: 'Age' }))
     );
@@ -394,9 +395,10 @@ describe('sort and filter controls are 32px tall', { timeout: 20_000 }, () => {
     fireEvent.click(trigger);
 
     const popup = await findPopup();
-    const [from, to] = within(popup).getAllByRole('spinbutton');
-    expectControlHeight(getInputGroup(from as HTMLElement));
-    expectControlHeight(getInputGroup(to as HTMLElement));
+    for (const input of within(popup).getAllByRole('spinbutton')) {
+      expectControlHeight(input);
+      expectControlHeight(getInputGroup(input));
+    }
 
     act(() => table?.getColumn('age')?.setFilterValue([36, 40]));
     expectControlHeight(
