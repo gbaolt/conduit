@@ -12,7 +12,7 @@ import {
 } from '@conduit/ui/components/empty';
 import { IconFilterOff } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo } from 'react';
 import { toast } from 'sonner';
 
 import { DataTable } from '@/components/data-table/data-table';
@@ -30,6 +30,7 @@ import {
   createInvitationsTableColumns,
   invitationsTableConfig,
 } from './invitations-table-columns';
+import { InvitationsTableRevokeContext } from './invitations-table-revoke';
 
 interface InvitationsTableContentProps {
   invitations: WorkspaceInvitation[];
@@ -45,8 +46,8 @@ export function InvitationsTableContent({
   const isDesktop = useMediaQuery('(min-width: 640px)');
 
   const columns = useMemo(
-    () => createInvitationsTableColumns({ invitations, revokingId, onRevoke }),
-    [invitations, revokingId, onRevoke]
+    () => createInvitationsTableColumns({ invitations }),
+    [invitations]
   );
 
   const { table } = useDataTable({
@@ -58,14 +59,20 @@ export function InvitationsTableContent({
     getRowId: (row) => row.id,
   });
 
-  useEffect(() => {
+  const applyBreakpoint = useEffectEvent((desktop: boolean) => {
     table.setColumnVisibility((prev) => {
-      if (prev.inviterName === isDesktop && prev.expiresAt === isDesktop) {
+      if (prev.inviterName === desktop && prev.expiresAt === desktop) {
         return prev;
       }
-      return { ...prev, inviterName: isDesktop, expiresAt: isDesktop };
+      return { ...prev, inviterName: desktop, expiresAt: desktop };
     });
-  }, [isDesktop, table]);
+  });
+  useEffect(() => applyBreakpoint(isDesktop), [isDesktop]);
+
+  const revoke = useMemo(
+    () => ({ revokingId, onRevoke }),
+    [revokingId, onRevoke]
+  );
 
   const hasRows = table.getRowModel().rows.length > 0;
 
@@ -76,36 +83,38 @@ export function InvitationsTableContent({
   }
 
   return (
-    <div className="flex w-full flex-col gap-2.5">
-      <DataTableAdvancedToolbar
-        table={table}
-        globalFilterPlaceholder="Search emails..."
-      >
-        <DataTableCommandFilterMenu table={table} align="start" />
-      </DataTableAdvancedToolbar>
-      {hasRows ? (
-        <DataTable table={table} aria-label="Pending invitations" />
-      ) : (
-        <div className="rounded-md border">
-          <Empty className="border-0 py-10">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <IconFilterOff />
-              </EmptyMedia>
-              <EmptyTitle>No matching invitations</EmptyTitle>
-              <EmptyDescription>
-                Try adjusting or clearing your search and filters.
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button variant="outline" size="sm" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            </EmptyContent>
-          </Empty>
-        </div>
-      )}
-    </div>
+    <InvitationsTableRevokeContext value={revoke}>
+      <div className="flex w-full flex-col gap-2.5">
+        <DataTableAdvancedToolbar
+          table={table}
+          globalFilterPlaceholder="Search emails..."
+        >
+          <DataTableCommandFilterMenu table={table} align="start" />
+        </DataTableAdvancedToolbar>
+        {hasRows ? (
+          <DataTable table={table} aria-label="Pending invitations" />
+        ) : (
+          <div className="rounded-md border">
+            <Empty className="border-0 py-10">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <IconFilterOff />
+                </EmptyMedia>
+                <EmptyTitle>No matching invitations</EmptyTitle>
+                <EmptyDescription>
+                  Try adjusting or clearing your search and filters.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              </EmptyContent>
+            </Empty>
+          </div>
+        )}
+      </div>
+    </InvitationsTableRevokeContext>
   );
 }
 

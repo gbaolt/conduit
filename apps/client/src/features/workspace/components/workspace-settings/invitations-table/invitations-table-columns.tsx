@@ -1,11 +1,12 @@
 import type { WorkspaceInvitation } from '@conduit/contract';
-import { Button } from '@conduit/ui/components/button';
 import type { ColumnDef } from '@tanstack/react-table';
 
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
 import { createDataTableConfig } from '@/lib/data-table-config';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import type { ColumnSelectOption } from '@/lib/data-table-types';
+
+import { InvitationsTableRevoke } from './invitations-table-revoke';
 
 const expiresFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -47,14 +48,10 @@ export function getInviterOptions(
 
 interface InvitationsTableColumnsOptions {
   invitations: readonly WorkspaceInvitation[];
-  revokingId: string | null;
-  onRevoke: (invitationId: string) => void;
 }
 
 export function createInvitationsTableColumns({
   invitations,
-  revokingId,
-  onRevoke,
 }: InvitationsTableColumnsOptions): ColumnDef<
   DataTableFeatures,
   WorkspaceInvitation
@@ -139,17 +136,7 @@ export function createInvitationsTableColumns({
       enableHiding: false,
       meta: { className: 'pe-4 text-right' },
       header: () => <span className="sr-only">Actions</span>,
-      cell: ({ row }) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={revokingId === row.original.id}
-          aria-label={`Revoke invitation for ${row.original.email}`}
-          onClick={() => onRevoke(row.original.id)}
-        >
-          Revoke
-        </Button>
-      ),
+      cell: ({ row }) => <InvitationsTableRevoke invitation={row.original} />,
     },
   ];
 }
