@@ -88,7 +88,9 @@ function StatusCell({ member }: { member: WorkspaceMember }) {
   return <span className="text-muted-foreground">Active</span>;
 }
 
-const kitSelectColumn = getDataTableSelectColumn<WorkspaceMember>();
+const kitSelectColumn = getDataTableSelectColumn<WorkspaceMember>({
+  meta: { className: 'w-10!' },
+});
 
 const selectableRowSelectColumn: ColumnDef<DataTableFeatures, WorkspaceMember> =
   {
@@ -114,7 +116,10 @@ export function getMembersTableColumns({
         compareText(rowA.original.email, rowB.original.email),
       enableHiding: false,
       size: 114,
-      meta: { label: 'Member' },
+      meta: {
+        label: 'Member',
+        className: 'w-[calc(100%-154px)]! sm:w-[calc(100%-432px)]!',
+      },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} label="Member" />
       ),
@@ -133,6 +138,7 @@ export function getMembersTableColumns({
       size: 66,
       meta: {
         label: 'Role',
+        className: 'w-16.5! sm:w-24!',
         options: [
           { label: 'Owner', value: 'owner' },
           { label: 'Admin', value: 'admin' },
@@ -161,6 +167,7 @@ export function getMembersTableColumns({
       size: 62,
       meta: {
         label: 'Status',
+        className: 'w-30!',
         options: [
           { label: 'Active', value: 'active' },
           { label: 'Deactivated', value: 'deactivated' },
@@ -176,7 +183,7 @@ export function getMembersTableColumns({
       accessorKey: 'joinedAt',
       enableGlobalFilter: false,
       size: 64,
-      meta: { label: 'Joined', className: 'text-right' },
+      meta: { label: 'Joined', className: 'w-32! text-right' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -199,7 +206,7 @@ export function getMembersTableColumns({
       id: 'actions',
       enableHiding: false,
       size: 40,
-      meta: { className: 'text-right' },
+      meta: { className: 'w-12! text-right' },
       header: () => <span className="sr-only">Actions</span>,
       cell: ({ row }) => <MemberActions member={row.original} />,
     },

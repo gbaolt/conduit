@@ -122,19 +122,23 @@ export function SettingsMembersSkeleton() {
           </div>
         </div>
         <div className="overflow-hidden rounded-md border">
-          <Table className="max-sm:table-fixed">
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-10 pr-0">
                   <Skeleton className="size-4 rounded-[4px]" />
                 </TableHead>
-                <TableHead>Member</TableHead>
-                <TableHead className="max-sm:w-16.5">Role</TableHead>
-                <TableHead className="hidden sm:table-cell">Status</TableHead>
-                <TableHead className="hidden text-right sm:table-cell">
+                <TableHead className="w-[calc(100%-154px)] sm:w-[calc(100%-432px)]">
+                  Member
+                </TableHead>
+                <TableHead className="w-16.5 sm:w-24">Role</TableHead>
+                <TableHead className="hidden w-30 sm:table-cell">
+                  Status
+                </TableHead>
+                <TableHead className="hidden w-32 text-right sm:table-cell">
                   Joined
                 </TableHead>
-                <TableHead className="w-12 max-sm:w-10">
+                <TableHead className="w-12">
                   <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
