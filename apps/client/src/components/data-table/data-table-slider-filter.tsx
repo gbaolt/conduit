@@ -193,7 +193,9 @@ function DataTableSliderFilterContent<TData extends RowData>({
     <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger
         disabled={hasNoValues && !columnFilterValue}
-        render={<Button variant="outline" className="max-w-full shrink" />}
+        render={
+          <Button variant="outline" size="sm" className="max-w-full shrink" />
+        }
       >
         {columnFilterValue ? (
           <span
@@ -236,9 +238,10 @@ function DataTableSliderFilterContent<TData extends RowData>({
             <Label htmlFor={`${id}-from`} className="sr-only">
               From
             </Label>
-            <InputGroup className="w-24">
+            <InputGroup className="h-8 w-24">
               <InputGroupInput
                 id={`${id}-from`}
+                className="h-8"
                 type="number"
                 aria-valuemin={min}
                 aria-valuemax={max}
@@ -256,9 +259,10 @@ function DataTableSliderFilterContent<TData extends RowData>({
             <Label htmlFor={`${id}-to`} className="sr-only">
               to
             </Label>
-            <InputGroup className="w-24">
+            <InputGroup className="h-8 w-24">
               <InputGroupInput
                 id={`${id}-to`}
+                className="h-8"
                 type="number"
                 aria-valuemin={min}
                 aria-valuemax={max}
@@ -290,6 +294,7 @@ function DataTableSliderFilterContent<TData extends RowData>({
           <Button
             aria-label={`Clear ${title} filter`}
             variant="outline"
+            size="sm"
             className="w-full"
             onClick={onReset}
           >

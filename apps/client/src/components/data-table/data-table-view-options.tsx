@@ -29,11 +29,19 @@ interface DataTableViewOptionsProps<
 > extends React.ComponentProps<typeof FacetedContent> {
   table: ReactTable<DataTableFeatures, TData, unknown>;
   disabled?: boolean;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  triggerRef?: React.Ref<HTMLButtonElement>;
 }
 
 export function DataTableViewOptions<TData extends RowData>({
   table,
   disabled,
+  open,
+  defaultOpen,
+  onOpenChange,
+  triggerRef,
   className,
   ...props
 }: DataTableViewOptionsProps<TData>) {
@@ -53,6 +61,9 @@ export function DataTableViewOptions<TData extends RowData>({
       {(columnVisibility) => (
         <Faceted
           multiple
+          open={open}
+          defaultOpen={defaultOpen}
+          onOpenChange={onOpenChange}
           value={columns
             .filter((column) => columnVisibility[column.id] !== false)
             .map((column) => column.id)}
@@ -60,8 +71,10 @@ export function DataTableViewOptions<TData extends RowData>({
           <FacetedTrigger
             render={
               <Button
+                ref={triggerRef}
                 aria-label="View columns"
                 variant="outline"
+                size="sm"
                 className="ms-auto"
                 disabled={disabled}
               />

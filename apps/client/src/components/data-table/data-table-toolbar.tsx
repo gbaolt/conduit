@@ -84,7 +84,7 @@ export function DataTableToolbar<TData extends RowData>({
                   onChange={(event) =>
                     table.setGlobalFilter(event.target.value)
                   }
-                  className="w-40 text-ellipsis lg:w-56"
+                  className="h-8 w-40 text-ellipsis lg:w-56"
                 />
               )}
             </Subscribe>
@@ -102,6 +102,7 @@ export function DataTableToolbar<TData extends RowData>({
               <Button
                 aria-label="Reset filters"
                 variant="outline"
+                size="sm"
                 onClick={onReset}
               >
                 <IconX />
@@ -217,11 +218,13 @@ function DataTableFilterInput<TData extends RowData>({
             column.setFilterValue(event.target.value || undefined),
         };
 
-        if (!unit) return <Input {...inputProps} className={className} />;
+        if (!unit) {
+          return <Input {...inputProps} className={cn('h-8', className)} />;
+        }
 
         return (
-          <InputGroup className={className}>
-            <InputGroupInput {...inputProps} />
+          <InputGroup className={cn('h-8', className)}>
+            <InputGroupInput {...inputProps} className="h-8" />
             <InputGroupAddon align="inline-end">
               <InputGroupText>{unit}</InputGroupText>
             </InputGroupAddon>

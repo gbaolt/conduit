@@ -55,7 +55,7 @@ export function DataTableAdvancedToolbar<TData extends RowData>({
                   onChange={(event) =>
                     table.setGlobalFilter(event.target.value)
                   }
-                  className="w-40 text-ellipsis lg:w-56"
+                  className="h-8 w-40 text-ellipsis lg:w-56"
                 />
               )}
             </Subscribe>

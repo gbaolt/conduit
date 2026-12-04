@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { Calendar } from '@conduit/ui/components/calendar';
 import { useDirection } from '@conduit/ui/components/direction';
 import {
   Popover,
@@ -9,11 +8,13 @@ import {
   PopoverTrigger,
 } from '@conduit/ui/components/popover';
 import { Separator } from '@conduit/ui/components/separator';
+import { useIsMobile } from '@conduit/ui/hooks/use-mobile';
 import { IconCalendar, IconCircleX } from '@tabler/icons-react';
 import { type Column, type RowData, Subscribe } from '@tanstack/react-table';
 import * as React from 'react';
 import type { DateRange } from 'react-day-picker';
 
+import { DataTableCalendar } from '@/components/data-table/data-table-calendar';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import { formatDate } from '@/lib/format';
 
@@ -54,6 +55,7 @@ function DataTableDateFilterContent<TData extends RowData>({
   columnFilterValue: unknown;
 }) {
   const dir = useDirection();
+  const isMobile = useIsMobile();
   const selectedDates = React.useMemo<DateSelection>(() => {
     if (!columnFilterValue) {
       return multiple ? { from: undefined, to: undefined } : [];
@@ -128,7 +130,9 @@ function DataTableDateFilterContent<TData extends RowData>({
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button variant="outline" className="max-w-full shrink" />}
+        render={
+          <Button variant="outline" size="sm" className="max-w-full shrink" />
+        }
       >
         {hasValue ? (
           <span
@@ -147,10 +151,10 @@ function DataTableDateFilterContent<TData extends RowData>({
         aria-label={`${title} filter`}
         dir={dir}
         className="w-auto p-0"
-        align="start"
+        align={isMobile ? 'center' : 'start'}
       >
         {multiple ? (
-          <Calendar
+          <DataTableCalendar
             autoFocus
             captionLayout="dropdown"
             mode="range"
@@ -162,7 +166,7 @@ function DataTableDateFilterContent<TData extends RowData>({
             onSelect={onSelect}
           />
         ) : (
-          <Calendar
+          <DataTableCalendar
             captionLayout="dropdown"
             mode="single"
             selected={
@@ -176,6 +180,7 @@ function DataTableDateFilterContent<TData extends RowData>({
             <Button
               aria-label={`Clear ${title} filter`}
               variant="outline"
+              size="sm"
               className="w-full"
               onClick={onReset}
             >

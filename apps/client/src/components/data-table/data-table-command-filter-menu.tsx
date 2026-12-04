@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { Calendar } from '@conduit/ui/components/calendar';
 import {
   Command,
   CommandEmpty,
@@ -36,6 +35,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@conduit/ui/components/select';
+import { Skeleton } from '@conduit/ui/components/skeleton';
+import { useIsMobile } from '@conduit/ui/hooks/use-mobile';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   IconCalendar,
@@ -52,7 +53,9 @@ import {
 } from '@tanstack/react-table';
 import * as React from 'react';
 
-import { DataTableRangeFilter } from '@/components/data-table/data-table-range-filter';
+import { DataTableCalendar } from '@/components/data-table/data-table-calendar';
+import type { DataTableRangeFilter as RangeFilter } from '@/components/data-table/data-table-range-filter';
+import { useCommandFilterMenuOpen } from '@/components/data-table/use-command-filter-menu-open';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import type {
   ColumnFilterItem,
@@ -68,13 +71,17 @@ import {
   getFilterOperators,
   getFilterVariant,
   getIsEditableTarget,
-  getIsTableShortcutTarget,
   getIsValuelessOperator,
   getSelectFilterValue,
 } from '@/lib/data-table-utils';
 import { generateId } from '@/lib/id';
 
-const FILTER_SHORTCUT_KEY = 'f';
+const DataTableRangeFilter = React.lazy(() =>
+  import('@/components/data-table/data-table-range-filter').then((module) => ({
+    default: module.DataTableRangeFilter,
+  }))
+) as typeof RangeFilter;
+
 const REMOVE_FILTER_SHORTCUTS = ['backspace', 'delete'];
 
 type FilterUpdate = Partial<Omit<ColumnFilterItem, 'filterId'>>;
@@ -96,6 +103,10 @@ interface DataTableCommandFilterMenuProps<
 > extends React.ComponentProps<typeof PopoverContent> {
   table: ReactTable<DataTableFeatures, TData, unknown>;
   disabled?: boolean;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  triggerRef?: React.Ref<HTMLButtonElement>;
 }
 
 export function DataTableCommandFilterMenu<TData extends RowData>({
@@ -128,42 +139,26 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
   table,
   filters,
   disabled,
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+  triggerRef: triggerRefProp,
   className,
   ...props
 }: DataTableCommandFilterMenuContentProps<TData>) {
   const dir = useDirection();
+  const isMobile = useIsMobile();
   const id = React.useId();
-  const [open, setOpen] = React.useState(false);
+  const { open, setOpen, triggerRef, composedTriggerRef } =
+    useCommandFilterMenuOpen({
+      open: openProp,
+      defaultOpen,
+      onOpenChange,
+      triggerRef: triggerRefProp,
+      disabled,
+    });
   const [query, setQuery] = React.useState(EMPTY_QUERY);
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
-
-  React.useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (disabled) return;
-      if (
-        !open &&
-        !getIsTableShortcutTarget(triggerRef.current, event.target)
-      ) {
-        return;
-      }
-      if (getIsEditableTarget(event.target)) return;
-      if (
-        event.key.toLowerCase() !== FILTER_SHORTCUT_KEY ||
-        !(event.ctrlKey || event.metaKey) ||
-        !event.shiftKey
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      setOpen((open) => !open);
-    }
-
-    window.addEventListener('keydown', onKeyDown);
-
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [disabled, open]);
 
   const columns = React.useMemo(
     () => table.getAllLeafColumns().filter((column) => column.getCanFilter()),
@@ -171,6 +166,9 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
   );
 
   const selectedColumn = columns.find((column) => column.id === query.columnId);
+  const isDateQuery =
+    selectedColumn &&
+    getFilterVariant(selectedColumn.columnDef.meta) === 'date';
   const hasFilters = filters.length > 0;
 
   function onColumnSelect(column: Column<DataTableFeatures, TData>) {
@@ -247,7 +245,7 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
           <Button
             aria-label="Reset all filters"
             variant="outline"
-            size="icon"
+            size="icon-sm"
             onClick={onFiltersReset}
           >
             <IconX />
@@ -264,10 +262,10 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
         <PopoverTrigger
           render={
             <Button
-              ref={triggerRef}
+              ref={composedTriggerRef}
               aria-label="Open filter command menu"
               variant="outline"
-              size={hasFilters ? 'icon' : 'default'}
+              size={hasFilters ? 'icon-sm' : 'sm'}
               onKeyDown={onTriggerKeyDown}
               disabled={disabled}
             />
@@ -278,12 +276,18 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
         </PopoverTrigger>
         <PopoverContent
           dir={dir}
-          className={cn('w-full max-w-(--available-width) p-0', className)}
+          align={isMobile ? 'center' : 'start'}
+          className={cn(
+            'w-full max-w-(--available-width) p-0',
+            isDateQuery && 'w-fit',
+            className
+          )}
           {...props}
         >
           <Command loop className="[&_[cmdk-input-wrapper]_svg]:hidden">
             <CommandInput
               ref={inputRef}
+              className={cn(isDateQuery && 'w-0 min-w-0 flex-1')}
               placeholder={
                 selectedColumn
                   ? (selectedColumn.columnDef.meta?.label ?? selectedColumn.id)
@@ -391,7 +395,8 @@ function DataTableFilterItem<TData extends RowData>({
         aria-controls={filterItemId}
         aria-label={`Remove ${columnMeta?.label ?? column.id} filter`}
         variant="ghost"
-        className="border-input dark:bg-input/30 h-full shrink-0 rounded-none rounded-e-md border border-s-0 px-1.5"
+        size="sm"
+        className="border-input dark:bg-input/30 shrink-0 rounded-none rounded-e-md border border-s-0 px-1.5"
         onClick={() => onFilterRemove(filter.filterId)}
       >
         <IconX className="size-3.5" />
@@ -441,6 +446,7 @@ function FilterFieldSelector<TData extends RowData>({
         render={
           <Button
             variant="ghost"
+            size="sm"
             className="border-input dark:bg-input/30 min-w-0 shrink rounded-none rounded-s-md border border-e-0"
           />
         }
@@ -499,7 +505,8 @@ function FilterOperatorSelector({
       <SelectTrigger
         aria-controls={listboxId}
         aria-label={`${label} filter operator`}
-        className="h-8 rounded-none border-e-0 px-2.5 lowercase data-size:h-8 [&_svg]:hidden"
+        size="sm"
+        className="rounded-none border-e-0 px-2.5 lowercase data-[size=sm]:rounded-none [&_svg]:hidden"
       >
         <SelectValue placeholder={filter.operator} />
       </SelectTrigger>
@@ -552,13 +559,23 @@ function FilterValueInput<TData extends RowData>(
     case 'number':
       if (filter.operator === 'isBetween') {
         return (
-          <DataTableRangeFilter
-            filter={filter}
-            column={column}
-            inputId={inputId}
-            onFilterUpdate={onFilterUpdate}
-            className="h-full w-40 min-w-32 shrink gap-0 **:data-[slot='data-table-range-filter-min']:border-e-0 **:data-[slot='data-table-range-filter-separator']:sr-only [&_input]:min-w-16 [&_input]:rounded-none [&_input]:px-1.5"
-          />
+          <React.Suspense
+            fallback={
+              <Skeleton
+                role="status"
+                aria-label={`Loading ${columnMeta?.label ?? column.id} range filter`}
+                className="h-full w-40 min-w-32 shrink rounded-none"
+              />
+            }
+          >
+            <DataTableRangeFilter
+              filter={filter}
+              column={column}
+              inputId={inputId}
+              onFilterUpdate={onFilterUpdate}
+              className="h-full w-40 min-w-32 shrink gap-0 **:data-[slot='data-table-range-filter-min']:border-e-0 **:data-[slot='data-table-range-filter-separator']:sr-only [&_input]:min-w-16 [&_input]:rounded-none [&_input]:px-1.5"
+            />
+          </React.Suspense>
         );
       }
 
@@ -569,7 +586,7 @@ function FilterValueInput<TData extends RowData>(
           aria-label={`${columnMeta?.label ?? column.id} filter value`}
           inputMode={filter.variant === 'text' ? undefined : 'numeric'}
           placeholder={columnMeta?.placeholder ?? 'Enter value...'}
-          className="h-full w-24 min-w-0 shrink rounded-none px-1.5"
+          className="h-8 w-24 min-w-0 shrink rounded-none px-1.5"
           defaultValue={typeof filter.value === 'string' ? filter.value : ''}
           onChange={(event) =>
             onFilterUpdate(filter.filterId, { value: event.target.value })
@@ -621,7 +638,8 @@ function BooleanFilterValue<TData extends RowData>({
         id={inputId}
         aria-controls={listboxId}
         aria-label={`${column.columnDef.meta?.label ?? column.id} boolean filter`}
-        className="rounded-none bg-transparent px-1.5 py-0.5 [&_svg]:hidden"
+        size="sm"
+        className="rounded-none bg-transparent px-1.5 py-0.5 data-[size=sm]:rounded-none [&_svg]:hidden"
       >
         <SelectValue placeholder="Select value" />
       </SelectTrigger>
@@ -669,7 +687,8 @@ function SelectFilterValue<TData extends RowData>({
             aria-controls={listboxId}
             aria-label={`${columnMeta?.label ?? column.id} filter value${multiple ? 's' : ''}`}
             variant="ghost"
-            className="border-input dark:bg-input/30 h-full min-w-16 shrink rounded-none border px-1.5"
+            size="sm"
+            className="border-input dark:bg-input/30 min-w-16 shrink rounded-none border px-1.5"
           />
         }
       >
@@ -756,6 +775,7 @@ function DateFilterValue<TData extends RowData>({
   onFilterUpdate,
 }: FilterValueInputProps<TData>) {
   const dir = useDirection();
+  const isMobile = useIsMobile();
   const listboxId = `${inputId}-listbox`;
   const label = column.columnDef.meta?.label ?? column.id;
   const [startDate, endDate] = getFilterDates(filter.value);
@@ -769,8 +789,9 @@ function DateFilterValue<TData extends RowData>({
             aria-controls={listboxId}
             aria-label={`${label} date filter`}
             variant="ghost"
+            size="sm"
             className={cn(
-              'dark:bg-input/30 h-full min-w-0 shrink rounded-none border px-1.5',
+              'dark:bg-input/30 min-w-0 shrink rounded-none border px-1.5',
               !startDate && 'text-muted-foreground'
             )}
           />
@@ -784,11 +805,11 @@ function DateFilterValue<TData extends RowData>({
       <PopoverContent
         dir={dir}
         id={listboxId}
-        align="start"
+        align={isMobile ? 'center' : 'start'}
         className="w-auto p-0"
       >
         {filter.operator === 'isBetween' ? (
-          <Calendar
+          <DataTableCalendar
             aria-label={`Select ${label} date range`}
             autoFocus
             captionLayout="dropdown"
@@ -806,7 +827,7 @@ function DateFilterValue<TData extends RowData>({
             }
           />
         ) : (
-          <Calendar
+          <DataTableCalendar
             aria-label={`Select ${label} date`}
             autoFocus
             captionLayout="dropdown"
@@ -879,7 +900,7 @@ function FilterValueOptions<TData extends RowData>({
 
     case 'date':
       return (
-        <Calendar
+        <DataTableCalendar
           autoFocus
           captionLayout="dropdown"
           mode="single"

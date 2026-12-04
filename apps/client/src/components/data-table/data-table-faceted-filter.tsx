@@ -98,7 +98,9 @@ function DataTableFacetedFilterContent<TData extends RowData, TValue>({
       multiple={multiple}
     >
       <FacetedTrigger
-        render={<Button variant="outline" className="max-w-full shrink" />}
+        render={
+          <Button variant="outline" size="sm" className="max-w-full shrink" />
+        }
       >
         {hasSelection ? (
           <span
