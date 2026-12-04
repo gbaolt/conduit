@@ -124,7 +124,7 @@ export function SettingsMembersSkeleton() {
                 <TableRow key={row.name} className="hover:bg-transparent">
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <Skeleton className="size-9 shrink-0 rounded-full" />
+                      <Skeleton className="size-8 shrink-0 rounded-full sm:size-9" />
                       <div className="flex flex-col gap-1.5">
                         <Skeleton className={`h-4 ${row.name}`} />
                         <Skeleton className={`h-3.5 ${row.email}`} />

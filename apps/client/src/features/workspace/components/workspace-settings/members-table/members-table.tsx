@@ -67,15 +67,6 @@ export function MembersTable({
     );
   }, [table, showJoined]);
 
-  const toolbar = (
-    <DataTableAdvancedToolbar
-      table={table}
-      globalFilterPlaceholder="Search members..."
-    >
-      <DataTableCommandFilterMenu table={table} />
-    </DataTableAdvancedToolbar>
-  );
-
   const hasFilters =
     table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter);
   const isFilteredEmpty = table.getRowModel().rows.length === 0 && hasFilters;
@@ -86,10 +77,15 @@ export function MembersTable({
     table.setGlobalFilter('');
   }
 
-  if (isFilteredEmpty) {
-    return (
-      <div className="flex w-full flex-col gap-2.5">
-        {toolbar}
+  return (
+    <div className="flex w-full flex-col gap-2.5">
+      <DataTableAdvancedToolbar
+        table={table}
+        globalFilterPlaceholder="Search members..."
+      >
+        <DataTableCommandFilterMenu table={table} />
+      </DataTableAdvancedToolbar>
+      {isFilteredEmpty ? (
         <Empty className="rounded-md border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -106,14 +102,10 @@ export function MembersTable({
             </Button>
           </EmptyContent>
         </Empty>
-      </div>
-    );
-  }
-
-  return (
-    <DataTable table={table} aria-label="Workspace members">
-      {toolbar}
-    </DataTable>
+      ) : (
+        <DataTable table={table} aria-label="Workspace members" />
+      )}
+    </div>
   );
 }
 

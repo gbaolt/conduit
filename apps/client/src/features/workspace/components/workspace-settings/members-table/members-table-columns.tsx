@@ -120,7 +120,6 @@ export function getMembersTableColumns({
       size: 66,
       meta: {
         label: 'Role',
-        variant: 'select',
         options: [
           { label: 'Owner', value: 'owner' },
           { label: 'Admin', value: 'admin' },
@@ -149,7 +148,6 @@ export function getMembersTableColumns({
       size: 62,
       meta: {
         label: 'Status',
-        variant: 'select',
         options: [
           { label: 'Active', value: 'active' },
           { label: 'Deactivated', value: 'deactivated' },
@@ -165,7 +163,7 @@ export function getMembersTableColumns({
       accessorKey: 'joinedAt',
       enableGlobalFilter: false,
       size: 64,
-      meta: { label: 'Joined', variant: 'date', className: 'text-right' },
+      meta: { label: 'Joined', className: 'text-right' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}

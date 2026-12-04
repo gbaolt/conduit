@@ -66,8 +66,8 @@ function renderMembers(searchParams = '') {
 }
 
 function namesIn(html: string) {
-  return [...html.matchAll(/truncate font-medium">([^<]+)/g)].map(
-    ([, name]) => name
+  return [...html.matchAll(/<th\b[^>]*scope="row"[^>]*>(.*?)<\/th>/gs)].map(
+    ([, inner = '']) => members.find((m) => inner.includes(m.email))?.name ?? ''
   );
 }
 
