@@ -8,6 +8,7 @@ import {
   PopoverTrigger,
 } from '@conduit/ui/components/popover';
 import { Separator } from '@conduit/ui/components/separator';
+import { useIsMobile } from '@conduit/ui/hooks/use-mobile';
 import { IconCalendar, IconCircleX } from '@tabler/icons-react';
 import { type Column, type RowData, Subscribe } from '@tanstack/react-table';
 import * as React from 'react';
@@ -54,6 +55,7 @@ function DataTableDateFilterContent<TData extends RowData>({
   columnFilterValue: unknown;
 }) {
   const dir = useDirection();
+  const isMobile = useIsMobile();
   const selectedDates = React.useMemo<DateSelection>(() => {
     if (!columnFilterValue) {
       return multiple ? { from: undefined, to: undefined } : [];
@@ -149,7 +151,7 @@ function DataTableDateFilterContent<TData extends RowData>({
         aria-label={`${title} filter`}
         dir={dir}
         className="w-auto p-0"
-        align="start"
+        align={isMobile ? 'center' : 'start'}
       >
         {multiple ? (
           <DataTableCalendar

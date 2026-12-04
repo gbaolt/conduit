@@ -11,7 +11,15 @@ import {
 } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import * as React from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { DataTableCommandFilterMenu } from '@/components/data-table/data-table-command-filter-menu';
 import { DataTableDateFilter } from '@/components/data-table/data-table-date-filter';
@@ -152,6 +160,16 @@ async function expectClosedWithFocusOn(trigger: HTMLElement) {
 }
 
 beforeAll(() => {
+  window.matchMedia ??= vi.fn((media: string) => ({
+    matches: media === '(max-width: 767px)' && window.innerWidth < 768,
+    media,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -163,6 +181,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   table = undefined;
+  vi.stubGlobal('innerWidth', 1440);
 });
 
 describe.each<Menu>(['command', 'view'])('%s menu open state', (menu) => {
@@ -256,6 +275,14 @@ describe('command menu shortcut', () => {
 });
 
 async function expectCenteredCalendar(popup: HTMLElement) {
+  await waitFor(() =>
+    expect(popup.dataset.align).toBe(
+      window.innerWidth < 768 ? 'center' : 'start'
+    )
+  );
+  expect(
+    popup.classList.contains('w-fit') || popup.classList.contains('w-auto')
+  ).toBe(true);
   const frame = await waitFor(() => {
     const element = popup.querySelector<HTMLElement>(
       '[data-slot="data-table-calendar"]'
@@ -283,75 +310,80 @@ function addJoinedFilter(operator: 'eq' | 'isBetween') {
   });
 }
 
-describe('lazy value editors', { timeout: 20_000 }, () => {
-  it.each([true, false])(
-    'centers the calendar in the toolbar date filter (range: %s)',
-    async (multiple) => {
-      renderWithUrl(
-        <Harness>
-          {(table) => (
-            <DataTableDateFilter
-              column={table.getColumn('joinedAt')!}
-              multiple={multiple}
-            />
-          )}
-        </Harness>
-      );
+describe.each([1440, 390])(
+  'lazy value editors at %ipx',
+  { timeout: 20_000 },
+  (width) => {
+    beforeEach(() => vi.stubGlobal('innerWidth', width));
+    it.each([true, false])(
+      'centers the calendar in the toolbar date filter (range: %s)',
+      async (multiple) => {
+        renderWithUrl(
+          <Harness>
+            {(table) => (
+              <DataTableDateFilter
+                column={table.getColumn('joinedAt')!}
+                multiple={multiple}
+              />
+            )}
+          </Harness>
+        );
 
-      expect(screen.queryByRole('grid')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: /Joined/ }));
+        expect(screen.queryByRole('grid')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Joined/ }));
 
-      await expectCenteredCalendar(await findPopup());
-    }
-  );
+        await expectCenteredCalendar(await findPopup());
+      }
+    );
 
-  it('centers the calendar when a date field is picked in the command menu', async () => {
-    renderWithUrl(<Harness menu="command" defaultOpen />);
+    it('centers the calendar when a date field is picked in the command menu', async () => {
+      renderWithUrl(<Harness menu="command" defaultOpen />);
 
-    const popup = await findPopup();
-    expect(within(popup).queryByRole('grid')).toBeNull();
-    fireEvent.click(within(popup).getByRole('option', { name: 'Joined' }));
+      const popup = await findPopup();
+      expect(within(popup).queryByRole('grid')).toBeNull();
+      fireEvent.click(within(popup).getByRole('option', { name: 'Joined' }));
 
-    await expectCenteredCalendar(popup);
-  });
-
-  it.each(['eq', 'isBetween'] as const)(
-    'centers the calendar in the %s date value editor',
-    async (operator) => {
-      renderWithUrl(<Harness menu="command" />);
-      addJoinedFilter(operator);
-
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'Joined date filter' })
-      );
-
-      await expectCenteredCalendar(await findPopup());
-    }
-  );
-
-  it('loads the range inputs for a between filter', async () => {
-    renderWithUrl(<Harness menu="command" />);
-
-    act(() => {
-      table?.addColumnFilter({
-        id: 'age',
-        variant: 'number',
-        operator: 'isBetween',
-        value: ['30', '40'],
-        filterId: 'age-range',
-      });
+      await expectCenteredCalendar(popup);
     });
 
-    const min = await screen.findByRole(
-      'spinbutton',
-      { name: 'Age minimum value' },
-      LAZY_LOAD
+    it.each(['eq', 'isBetween'] as const)(
+      'centers the calendar in the %s date value editor',
+      async (operator) => {
+        renderWithUrl(<Harness menu="command" />);
+        addJoinedFilter(operator);
+
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Joined date filter' })
+        );
+
+        await expectCenteredCalendar(await findPopup());
+      }
     );
-    const max = screen.getByRole('spinbutton', { name: 'Age maximum value' });
-    expect(min).toHaveProperty('value', '30');
-    expect(max).toHaveProperty('value', '40');
-  });
-});
+
+    it('loads the range inputs for a between filter', async () => {
+      renderWithUrl(<Harness menu="command" />);
+
+      act(() => {
+        table?.addColumnFilter({
+          id: 'age',
+          variant: 'number',
+          operator: 'isBetween',
+          value: ['30', '40'],
+          filterId: 'age-range',
+        });
+      });
+
+      const min = await screen.findByRole(
+        'spinbutton',
+        { name: 'Age minimum value' },
+        LAZY_LOAD
+      );
+      const max = screen.getByRole('spinbutton', { name: 'Age maximum value' });
+      expect(min).toHaveProperty('value', '30');
+      expect(max).toHaveProperty('value', '40');
+    });
+  }
+);
 
 function expectControlHeight(element: HTMLElement) {
   expect(element.classList).toContain('h-8');

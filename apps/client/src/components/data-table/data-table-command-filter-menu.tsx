@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from '@conduit/ui/components/select';
 import { Skeleton } from '@conduit/ui/components/skeleton';
+import { useIsMobile } from '@conduit/ui/hooks/use-mobile';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   IconCalendar,
@@ -146,6 +147,7 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
   ...props
 }: DataTableCommandFilterMenuContentProps<TData>) {
   const dir = useDirection();
+  const isMobile = useIsMobile();
   const id = React.useId();
   const { open, setOpen, triggerRef, composedTriggerRef } =
     useCommandFilterMenuOpen({
@@ -271,7 +273,14 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
         </PopoverTrigger>
         <PopoverContent
           dir={dir}
-          className={cn('w-full max-w-(--available-width) p-0', className)}
+          align={isMobile ? 'center' : 'start'}
+          className={cn(
+            'w-full max-w-(--available-width) p-0',
+            selectedColumn &&
+              getFilterVariant(selectedColumn.columnDef.meta) === 'date' &&
+              'w-fit',
+            className
+          )}
           {...props}
         >
           <Command loop className="[&_[cmdk-input-wrapper]_svg]:hidden">
@@ -762,6 +771,7 @@ function DateFilterValue<TData extends RowData>({
   onFilterUpdate,
 }: FilterValueInputProps<TData>) {
   const dir = useDirection();
+  const isMobile = useIsMobile();
   const listboxId = `${inputId}-listbox`;
   const label = column.columnDef.meta?.label ?? column.id;
   const [startDate, endDate] = getFilterDates(filter.value);
@@ -791,7 +801,7 @@ function DateFilterValue<TData extends RowData>({
       <PopoverContent
         dir={dir}
         id={listboxId}
-        align="start"
+        align={isMobile ? 'center' : 'start'}
         className="w-auto p-0"
       >
         {filter.operator === 'isBetween' ? (
