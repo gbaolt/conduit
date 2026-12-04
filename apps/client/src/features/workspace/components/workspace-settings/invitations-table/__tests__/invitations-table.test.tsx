@@ -1,11 +1,34 @@
+// @vitest-environment jsdom
+
 import type { WorkspaceInvitation } from '@conduit/contract';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useMutation,
+} from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { InvitationsTableContent } from '../invitations-table';
 import { getInviterOptions } from '../invitations-table-columns';
 
+const revokeMany = vi.hoisted(() =>
+  vi.fn(async ({ ids }: { ids: string[] }) => ({ done: ids, skipped: [] }))
+);
+vi.mock('@/services/workspaces/hooks', () => ({
+  useRevokeInvitations: () => useMutation({ mutationFn: revokeMany }),
+}));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/settings/invitations',
+}));
 const INVITATIONS: WorkspaceInvitation[] = [
   {
     id: 'inv-1',
@@ -37,12 +60,43 @@ const INVITATIONS: WorkspaceInvitation[] = [
   },
 ];
 
-function renderInvitations(searchParams = '') {
-  return renderToStaticMarkup(
-    <NuqsTestingAdapter searchParams={searchParams}>
-      <InvitationsTableContent invitations={INVITATIONS} onRevoke={() => {}} />
-    </NuqsTestingAdapter>
+beforeAll(() => {
+  window.matchMedia = vi.fn((media: string) => ({
+    matches: true,
+    media,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+afterEach(() => {
+  cleanup();
+  revokeMany.mockClear();
+});
+
+function invitationsTree(searchParams = '') {
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <NuqsTestingAdapter searchParams={searchParams}>
+        <InvitationsTableContent
+          invitations={INVITATIONS}
+          onRevoke={() => {}}
+        />
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
   );
+}
+
+function renderInvitations(searchParams = '') {
+  return renderToStaticMarkup(invitationsTree(searchParams));
 }
 
 function rowEmails(html: string) {
@@ -62,6 +116,52 @@ describe('getInviterOptions', () => {
 });
 
 describe('InvitationsTableContent', () => {
+  async function selectTwo() {
+    render(invitationsTree());
+    fireEvent.click(
+      screen.getAllByRole('checkbox', { name: 'Select row' })[0]!
+    );
+    fireEvent.click(
+      screen.getAllByRole('checkbox', { name: 'Select row' })[1]!
+    );
+    await screen.findByText('2 selected');
+  }
+  it('cancels without a request and keeps the selection', async () => {
+    await selectTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke selected' }));
+    await screen.findByRole('alertdialog', { name: 'Revoke 2 invitations?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(revokeMany).not.toHaveBeenCalled();
+    expect(
+      screen.getAllByRole('checkbox', { name: 'Select row', checked: true })
+    ).toHaveLength(2);
+  });
+  it('clears the selection on Escape', async () => {
+    await selectTwo();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(
+      screen.queryAllByRole('checkbox', { name: 'Select row', checked: true })
+    ).toHaveLength(0);
+    expect(revokeMany).not.toHaveBeenCalled();
+  });
+  it('confirms one batch and clears the selection', async () => {
+    await selectTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke selected' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Revoke invitations' })
+    );
+    await waitFor(() =>
+      expect(revokeMany).toHaveBeenCalledExactlyOnceWith(
+        { ids: ['inv-4', 'inv-2'] },
+        expect.anything()
+      )
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryAllByRole('checkbox', { name: 'Select row', checked: true })
+      ).toHaveLength(0)
+    );
+  });
   it('sorts by expiresAt ascending by default', () => {
     const html = renderInvitations();
 

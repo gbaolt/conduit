@@ -2,6 +2,7 @@ import type { WorkspaceInvitation } from '@conduit/contract';
 import type { ColumnDef } from '@tanstack/react-table';
 
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { getDataTableSelectColumn } from '@/components/data-table/data-table-select-column';
 import { createDataTableConfig } from '@/lib/data-table-config';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import type { ColumnSelectOption } from '@/lib/data-table-types';
@@ -59,13 +60,19 @@ export function createInvitationsTableColumns({
   const inviterOptions = getInviterOptions(invitations);
 
   return [
+    getDataTableSelectColumn<WorkspaceInvitation>({
+      meta: { className: 'w-10!' },
+    }),
     {
       id: 'email',
       accessorKey: 'email',
-      size: 140,
+      size: 90,
       enableGlobalFilter: true,
       enableHiding: false,
-      meta: { label: 'Email', className: 'ps-4' },
+      meta: {
+        label: 'Email',
+        className: 'w-[calc(100%-180px)]! sm:w-[calc(100%-392px)]!',
+      },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} label="Email" />
       ),
@@ -80,7 +87,7 @@ export function createInvitationsTableColumns({
       accessorKey: 'role',
       size: 64,
       enableGlobalFilter: false,
-      meta: { label: 'Role', options: ROLE_OPTIONS },
+      meta: { label: 'Role', options: ROLE_OPTIONS, className: 'w-16!' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} label="Role" />
       ),
@@ -95,6 +102,7 @@ export function createInvitationsTableColumns({
       enableGlobalFilter: false,
       meta: {
         label: 'Invited by',
+        className: 'w-28!',
         options: inviterOptions,
       },
       header: ({ column }) => (
@@ -115,7 +123,7 @@ export function createInvitationsTableColumns({
       size: 100,
       sortFn: 'datetime',
       enableGlobalFilter: false,
-      meta: { label: 'Expires', className: 'text-right' },
+      meta: { label: 'Expires', className: 'w-25! text-right' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -134,7 +142,7 @@ export function createInvitationsTableColumns({
       size: 76,
       enableGlobalFilter: false,
       enableHiding: false,
-      meta: { className: 'pe-4 text-right' },
+      meta: { className: 'w-19! pe-4 text-right' },
       header: () => <span className="sr-only">Actions</span>,
       cell: ({ row }) => <InvitationsTableRevoke invitation={row.original} />,
     },

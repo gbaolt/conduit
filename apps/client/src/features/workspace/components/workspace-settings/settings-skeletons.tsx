@@ -32,6 +32,7 @@ export function SettingsInvitationsSkeleton() {
     <div
       role="status"
       aria-label="Loading invitations"
+      data-stable-gutter=""
       className="flex w-full flex-col gap-2.5"
     >
       <div
@@ -50,15 +51,20 @@ export function SettingsInvitationsSkeleton() {
         <Table className="table-fixed">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[50%] ps-4 sm:w-[28.5%]">Email</TableHead>
-              <TableHead className="w-[23%] sm:w-[13%]">Role</TableHead>
-              <TableHead className="hidden sm:table-cell sm:w-[22.8%]">
+              <TableHead className="w-10">
+                <Skeleton className="size-4 rounded-[4px]" />
+              </TableHead>
+              <TableHead className="w-[calc(100%-180px)] sm:w-[calc(100%-392px)]">
+                Email
+              </TableHead>
+              <TableHead className="w-16">Role</TableHead>
+              <TableHead className="hidden w-28 sm:table-cell">
                 Invited by
               </TableHead>
-              <TableHead className="hidden text-right sm:table-cell sm:w-[20.3%]">
+              <TableHead className="hidden w-25 text-right sm:table-cell">
                 Expires
               </TableHead>
-              <TableHead className="w-[27%] pe-4 sm:w-[15.4%]">
+              <TableHead className="w-19 pe-4">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -66,7 +72,10 @@ export function SettingsInvitationsSkeleton() {
           <TableBody>
             {ROWS.map((width) => (
               <TableRow key={width} className="hover:bg-transparent">
-                <TableCell className="ps-4">
+                <TableCell>
+                  <Skeleton className="size-4 rounded-[4px]" />
+                </TableCell>
+                <TableCell>
                   <Skeleton className={`h-4 max-w-full ${width}`} />
                 </TableCell>
                 <TableCell>
