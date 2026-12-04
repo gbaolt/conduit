@@ -2,13 +2,13 @@ import { IconLayoutBoard } from '@tabler/icons-react';
 import { Suspense } from 'react';
 
 import { PageHeader } from '@/components/page-header';
+import { CanvasList } from '@/features/canvases/components/canvas-list/canvas-list';
+import { CanvasListSkeleton } from '@/features/canvases/components/canvas-list/canvas-list-skeleton';
 import {
-  CanvasList,
   CanvasListNewButton,
-  CanvasListSkeleton,
   CanvasListToolbar,
   CanvasListToolbarSkeleton,
-} from '@/features/canvases/components/canvas-list';
+} from '@/features/canvases/components/canvas-list/canvas-list-toolbar';
 
 export default function CanvasesPage() {
   return (

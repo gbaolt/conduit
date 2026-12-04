@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  CanvasDocument,
+  Canvas,
   CanvasMember,
   CanvasRole,
   WorkspaceMember,
@@ -255,7 +255,7 @@ export function CanvasShareDialog({
   open,
   onOpenChange,
 }: {
-  canvas: CanvasDocument;
+  canvas: Pick<Canvas, 'id' | 'title' | 'access'>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {

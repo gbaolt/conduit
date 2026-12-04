@@ -1,6 +1,6 @@
 'use client';
 
-import type { CanvasDocument } from '@conduit/contract';
+import type { Canvas, CanvasDocument } from '@conduit/contract';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -49,16 +49,16 @@ const STATUS_LABELS: Record<CanvasSaveStatus, string> = {
   failed: 'Couldn’t save',
 };
 
-function CanvasActionMenuDelete({
+export function CanvasActionMenuDelete({
   canvas,
   open,
   onOpenChange,
   onDeleted,
 }: {
-  canvas: CanvasDocument;
+  canvas: Pick<Canvas, 'id' | 'title'>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onDeleted: () => void;
+  onDeleted?: () => void;
 }) {
   const remove = useDeleteCanvas();
 
@@ -80,7 +80,7 @@ function CanvasActionMenuDelete({
               void remove.mutateAsync({ canvasId: canvas.id }).then(
                 () => {
                   onOpenChange(false);
-                  onDeleted();
+                  onDeleted?.();
                 },
                 (error: Error) => toast.error(error.message)
               );
