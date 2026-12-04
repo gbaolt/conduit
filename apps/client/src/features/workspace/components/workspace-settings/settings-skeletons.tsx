@@ -72,3 +72,83 @@ export function SettingsInvitationsSkeleton() {
     </SettingsPanel>
   );
 }
+
+const MEMBER_ROWS = [
+  { name: 'w-28', email: 'w-36' },
+  { name: 'w-24', email: 'w-40' },
+  { name: 'w-32', email: 'w-32' },
+];
+
+/** Stands in for `MembersView`: its header, the data-table toolbar, and three 60px member rows. */
+export function SettingsMembersSkeleton() {
+  return (
+    <div role="status" aria-label="Loading members">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-8">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex h-8 items-center">
+            <Skeleton className="h-6 w-32" />
+          </div>
+          <div className="flex h-5 items-center">
+            <Skeleton className="h-3.5 w-56" />
+          </div>
+        </div>
+        <Skeleton className="h-8 w-30 rounded-md" />
+      </div>
+      <div className="flex w-full flex-col gap-2.5">
+        <div className="flex w-full flex-wrap items-start justify-between gap-2 p-1">
+          <div className="flex min-w-[min(100%,24rem)] flex-1 flex-wrap items-center gap-2">
+            <Skeleton className="h-9 w-40 rounded-md lg:w-56" />
+            <Skeleton className="h-9 w-20 rounded-md" />
+          </div>
+          <div className="ms-auto flex items-center gap-2">
+            <Skeleton className="h-9 w-18 rounded-md" />
+          </div>
+        </div>
+        <div className="overflow-hidden rounded-md border">
+          <Table className="max-sm:table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Member</TableHead>
+                <TableHead className="max-sm:w-16.5">Role</TableHead>
+                <TableHead className="max-sm:w-15.5">Status</TableHead>
+                <TableHead className="hidden text-right sm:table-cell">
+                  Joined
+                </TableHead>
+                <TableHead className="w-12 max-sm:w-10">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody aria-hidden>
+              {MEMBER_ROWS.map((row) => (
+                <TableRow key={row.name} className="hover:bg-transparent">
+                  <TableCell>
+                    <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                      <Skeleton className="size-8 shrink-0 rounded-full sm:size-9" />
+                      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                        <Skeleton className={`h-4 max-w-full ${row.name}`} />
+                        <Skeleton className={`h-3.5 max-w-full ${row.email}`} />
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Skeleton className="h-4 w-12 max-w-full" />
+                  </TableCell>
+                  <TableCell>
+                    <Skeleton className="h-4 w-12 max-w-full" />
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">
+                    <Skeleton className="ms-auto h-4 w-20" />
+                  </TableCell>
+                  <TableCell>
+                    <Skeleton className="ms-auto size-8 rounded-md" />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    </div>
+  );
+}
