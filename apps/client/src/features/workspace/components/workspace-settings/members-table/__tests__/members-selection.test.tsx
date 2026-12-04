@@ -190,6 +190,9 @@ describe('member bulk selection after dataset changes', () => {
     refetchMembers(members.filter((member) => member.memberId === 'survivor'));
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
+    select('survivor');
+    expect(await screen.findByText('1 selected')).toBeTruthy();
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('retains a selected member hidden only by a filter', async () => {
