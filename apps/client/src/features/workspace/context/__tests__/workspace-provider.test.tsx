@@ -9,18 +9,11 @@ const { redirect } = vi.hoisted(() => ({
   }),
 }));
 
+const queryKey = ['organizations', 'list'];
+
 vi.mock('next/navigation', () => ({ redirect }));
-vi.mock('@/lib/orpc', () => ({
-  orpc: {
-    organizations: {
-      list: {
-        queryOptions: () => ({ queryKey: ['organizations', 'list'] }),
-      },
-    },
-  },
-}));
 vi.mock('@/services/workspaces/queries', () => ({
-  workspacesQuery: { queryKey: ['organizations', 'list'] },
+  workspacesQuery: { queryKey, staleTime: Infinity },
 }));
 vi.mock('@/services/workspaces/hooks', () => ({
   useActiveWorkspace: () => ({ data: null, isPending: true }),
@@ -31,10 +24,7 @@ vi.mock('../../hooks/use-workspace-transition', () => ({
 
 const { WorkspaceProvider } = await import('../workspace-provider');
 
-function renderShell(workspaces: Organization[]) {
-  const queryClient = new QueryClient();
-  queryClient.setQueryData(['organizations', 'list'], workspaces);
-
+function renderShell(queryClient: QueryClient) {
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
       <WorkspaceProvider>
@@ -44,20 +34,40 @@ function renderShell(workspaces: Organization[]) {
   );
 }
 
+function withWorkspaces(workspaces: Organization[]) {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(queryKey, workspaces);
+  return queryClient;
+}
+
 describe('WorkspaceProvider', () => {
   beforeEach(() => {
     redirect.mockClear();
   });
 
   it('sends a user whose workspace list loads empty to onboarding', () => {
-    expect(() => renderShell([])).toThrow('NEXT_REDIRECT /onboarding');
+    expect(() => renderShell(withWorkspaces([]))).toThrow(
+      'NEXT_REDIRECT /onboarding'
+    );
     expect(redirect).toHaveBeenCalledWith('/onboarding');
   });
 
   it('renders the dashboard for a user with a workspace', () => {
     const workspace = { id: 'org_1', name: 'Acme' } as Organization;
 
-    expect(renderShell([workspace])).toContain('dashboard');
+    expect(renderShell(withWorkspaces([workspace]))).toContain('dashboard');
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('waits for a cached empty list to refetch, as after creating a workspace', () => {
+    const queryClient = withWorkspaces([]);
+    void queryClient.prefetchQuery({
+      queryKey,
+      queryFn: () => new Promise<Organization[]>(() => {}),
+      staleTime: 0,
+    });
+
+    expect(renderShell(queryClient)).toContain('dashboard');
     expect(redirect).not.toHaveBeenCalled();
   });
 });
