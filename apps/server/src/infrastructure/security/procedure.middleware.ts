@@ -2,12 +2,17 @@ import { performance } from 'node:perf_hooks';
 
 import { type ArcjetNest, detectBot, slidingWindow } from '@arcjet/nest';
 import { CanvasIdInputSchema } from '@conduit/contract';
+import { Logger } from '@nestjs/common';
 import { ORPCError, os } from '@orpc/server';
 import type { Request, Response } from 'express';
 
 import type { Session, User } from '@/infrastructure/auth/auth.config';
 import { appendServerTiming } from '@/infrastructure/orpc/authorized';
 import type { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
+
+import { isTrustedSsrRequest } from './ssr-trust';
+
+const logger = new Logger('ArcjetProcedure');
 
 const bots = detectBot({
   mode: 'LIVE',
@@ -63,9 +68,30 @@ async function enforceArcjet(
   input: unknown
 ) {
   const start = performance.now();
-  const client = context.arcjet.withRule(bots).withRule(limits);
+  const headers = { ...context.request.headers };
+  const token = headers['x-conduit-ssr-secret'];
+  const trustedSsr = isTrustedSsrRequest({
+    token,
+    secret: process.env.ORPC_SSR_SECRET,
+    userId: context.user?.id,
+  });
+  const client = (
+    trustedSsr ? context.arcjet : context.arcjet.withRule(bots)
+  ).withRule(limits);
+  delete headers['x-conduit-ssr-secret'];
   const decision = await client.protect(
-    context.request,
+    token === undefined
+      ? context.request
+      : {
+          headers,
+          method: context.request.method,
+          url: context.request.url,
+          body: context.request.body,
+          ip: context.request.ip,
+          protocol: context.request.protocol,
+          host: context.request.host,
+          socket: context.request.socket,
+        },
     // Arcjet's type combines the characteristics of every possible rule.
     characteristicsOf(subject, context, input) as Parameters<
       typeof client.protect
@@ -78,6 +104,16 @@ async function enforceArcjet(
   }
 
   if (decision.isDenied()) {
+    logger.warn({
+      event: 'procedure_denied',
+      reason: decision.reason.type,
+      trustedSsr,
+      results: decision.results.map((result) => ({
+        conclusion: result.conclusion,
+        reason: result.reason.type,
+        state: result.state,
+      })),
+    });
     if (decision.reason.isRateLimit()) {
       throw new ORPCError('TOO_MANY_REQUESTS', {
         message: 'Too many requests. Please try again later.',
