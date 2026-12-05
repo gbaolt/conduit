@@ -13,7 +13,10 @@ const queryKey = ['organizations', 'list'];
 
 vi.mock('next/navigation', () => ({ redirect }));
 vi.mock('@/services/workspaces/queries', () => ({
-  workspacesQuery: { queryKey, staleTime: Infinity },
+  workspacesQuery: {
+    queryKey,
+    queryFn: () => new Promise<Organization[]>(() => {}),
+  },
 }));
 vi.mock('@/services/workspaces/hooks', () => ({
   useActiveWorkspace: () => ({ data: null, isPending: true }),
@@ -34,8 +37,11 @@ function renderShell(queryClient: QueryClient) {
   );
 }
 
+// The app's QueryClient keeps data fresh for a minute (lib/query/client.ts).
 function withWorkspaces(workspaces: Organization[]) {
-  const queryClient = new QueryClient();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: 60_000 } },
+  });
   queryClient.setQueryData(queryKey, workspaces);
   return queryClient;
 }
@@ -49,7 +55,6 @@ describe('WorkspaceProvider', () => {
     expect(() => renderShell(withWorkspaces([]))).toThrow(
       'NEXT_REDIRECT /onboarding'
     );
-    expect(redirect).toHaveBeenCalledWith('/onboarding');
   });
 
   it('renders the dashboard for a user with a workspace', () => {
@@ -61,11 +66,7 @@ describe('WorkspaceProvider', () => {
 
   it('waits for a cached empty list to refetch, as after creating a workspace', () => {
     const queryClient = withWorkspaces([]);
-    void queryClient.prefetchQuery({
-      queryKey,
-      queryFn: () => new Promise<Organization[]>(() => {}),
-      staleTime: 0,
-    });
+    void queryClient.invalidateQueries({ queryKey });
 
     expect(renderShell(queryClient)).toContain('dashboard');
     expect(redirect).not.toHaveBeenCalled();

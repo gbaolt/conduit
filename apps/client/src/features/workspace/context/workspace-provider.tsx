@@ -21,8 +21,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { data: workspaces, isFetching } = useSuspenseQuery(workspacesQuery);
-  // The layout redirects on the server only when its own fetch succeeds. A cached empty list still
-  // refetching, as right after creating or joining a workspace, is not a verdict.
+  // requireWorkspaces redirects only when the server fetch succeeds. A cached empty list that is still
+  // refetching, as right after creating or joining a workspace, may be out of date.
   if (workspaces.length === 0 && !isFetching) redirect('/onboarding');
 
   const { data: activeOrganization, isPending } = useActiveWorkspace();
