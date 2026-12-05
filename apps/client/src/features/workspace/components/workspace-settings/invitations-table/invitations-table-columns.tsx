@@ -1,0 +1,147 @@
+import type { WorkspaceInvitation } from '@conduit/contract';
+import type { ColumnDef } from '@tanstack/react-table';
+
+import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { getDataTableSelectColumn } from '@/components/data-table/data-table-select-column';
+import { createDataTableConfig } from '@/lib/data-table-config';
+import type { DataTableFeatures } from '@/lib/data-table-features';
+import type { ColumnSelectOption } from '@/lib/data-table-types';
+
+import { InvitationsTableRevoke } from './invitations-table-revoke';
+
+const expiresFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+});
+
+const ROLE_OPTIONS: ColumnSelectOption[] = [
+  { label: 'Member', value: 'member' },
+  { label: 'Admin', value: 'admin' },
+];
+
+export const invitationsTableConfig = createDataTableConfig({
+  columns: {
+    email: { enableSorting: true },
+    role: { enableSorting: false, variant: 'select' },
+    inviterName: { enableSorting: false, variant: 'select' },
+    expiresAt: { enableSorting: true, variant: 'date' },
+  },
+  defaultSorting: [{ id: 'expiresAt', desc: false }],
+  enableGlobalFilter: true,
+});
+
+export function getInviterOptions(
+  invitations: readonly WorkspaceInvitation[]
+): ColumnSelectOption[] {
+  const counts = new Map<string, number>();
+
+  for (const invitation of invitations) {
+    if (!invitation.inviterName) continue;
+    counts.set(
+      invitation.inviterName,
+      (counts.get(invitation.inviterName) ?? 0) + 1
+    );
+  }
+
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, count]) => ({ label: name, value: name, count }));
+}
+
+export function createInvitationsTableColumns({
+  invitations,
+}: {
+  invitations: readonly WorkspaceInvitation[];
+}): ColumnDef<DataTableFeatures, WorkspaceInvitation>[] {
+  return [
+    getDataTableSelectColumn<WorkspaceInvitation>({
+      meta: { className: 'w-10!' },
+    }),
+    {
+      id: 'email',
+      accessorKey: 'email',
+      size: 66,
+      enableGlobalFilter: true,
+      enableHiding: false,
+      meta: {
+        label: 'Email',
+        className: 'w-[calc(100%-204px)]! max-sm:px-1 sm:w-[calc(100%-428px)]!',
+      },
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          label="Email"
+          className="max-sm:ms-0 max-sm:gap-1 max-sm:px-0.5"
+        />
+      ),
+      cell: ({ row }) => (
+        <span className="block truncate font-medium" title={row.original.email}>
+          {row.original.email}
+        </span>
+      ),
+    },
+    {
+      id: 'role',
+      accessorKey: 'role',
+      size: 72,
+      enableGlobalFilter: false,
+      meta: { label: 'Role', options: ROLE_OPTIONS, className: 'w-18!' },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} label="Role" />
+      ),
+      cell: ({ row }) => (
+        <span className="capitalize">{row.original.role}</span>
+      ),
+    },
+    {
+      id: 'inviterName',
+      accessorKey: 'inviterName',
+      size: 112,
+      enableGlobalFilter: false,
+      meta: {
+        label: 'Invited by',
+        className: 'w-28!',
+        options: getInviterOptions(invitations),
+      },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} label="Invited by" />
+      ),
+      cell: ({ row }) => (
+        <span
+          className="text-muted-foreground block truncate"
+          title={row.original.inviterName}
+        >
+          {row.original.inviterName}
+        </span>
+      ),
+    },
+    {
+      id: 'expiresAt',
+      accessorKey: 'expiresAt',
+      size: 112,
+      sortFn: 'datetime',
+      enableGlobalFilter: false,
+      meta: { label: 'Expires', className: 'w-28! text-right' },
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          label="Expires"
+          className="ms-auto -me-1.5"
+        />
+      ),
+      cell: ({ row }) => (
+        <span className="text-muted-foreground block text-right tabular-nums">
+          {expiresFormat.format(row.original.expiresAt)}
+        </span>
+      ),
+    },
+    {
+      id: 'revoke',
+      size: 92,
+      enableGlobalFilter: false,
+      enableHiding: false,
+      meta: { className: 'w-23! pe-4 text-right' },
+      header: () => <span className="sr-only">Actions</span>,
+      cell: ({ row }) => <InvitationsTableRevoke invitation={row.original} />,
+    },
+  ];
+}

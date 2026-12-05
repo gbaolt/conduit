@@ -1,16 +1,16 @@
-import { InvitationsTable } from '@/features/workspace/components/workspace-settings/invitations-table';
+import { InvitationsTable } from '@/features/workspace/components/workspace-settings/invitations-table/invitations-table';
+import { InvitationsTableHeader } from '@/features/workspace/components/workspace-settings/invitations-table/invitations-table-header';
+import { InvitationsTableLoading } from '@/features/workspace/components/workspace-settings/invitations-table/invitations-table-loading';
 import { InvitePeopleButton } from '@/features/workspace/components/workspace-settings/invite-people-button';
-import { SettingsHeader } from '@/features/workspace/components/workspace-settings/settings-view';
+import { SettingsAdminGate } from '@/features/workspace/components/workspace-settings/settings-admin-gate';
 
 export default function InvitationsPage() {
   return (
-    <>
-      <SettingsHeader
-        title="Invitations"
-        description="People you invited who have not joined yet. Each invitation link works for 7 days."
-        action={<InvitePeopleButton />}
-      />
+    <SettingsAdminGate skeleton={<InvitationsTableLoading />}>
+      <InvitationsTableHeader>
+        <InvitePeopleButton />
+      </InvitationsTableHeader>
       <InvitationsTable />
-    </>
+    </SettingsAdminGate>
   );
 }

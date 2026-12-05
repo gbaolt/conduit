@@ -5,6 +5,7 @@ import type { WorkspaceRole } from '@/schemas/organizations';
 import {
   canWorkspace,
   type PolicyMember,
+  skipReason,
   type WorkspaceAction,
   workspacePolicy,
 } from './workspace-policy';
@@ -13,6 +14,41 @@ const actors: WorkspaceRole[] = ['owner', 'admin', 'member'];
 const target = (role: WorkspaceRole, rest: Partial<PolicyMember> = {}) => ({
   role,
   ...rest,
+});
+
+describe('skipReason', () => {
+  it('explains an admin acting on an owner or granting owner', () => {
+    expect(skipReason('changeRole', 'admin', target('owner'))).toBe('owner');
+    expect(
+      skipReason('changeRole', 'admin', target('member', { newRole: 'owner' }))
+    ).toBe('owner');
+  });
+
+  it('explains forbidden self actions', () => {
+    expect(
+      skipReason('deactivate', 'admin', target('admin', { isSelf: true }))
+    ).toBe('self');
+    expect(
+      skipReason('removeMember', 'owner', target('owner', { isSelf: true }))
+    ).toBe('self');
+  });
+
+  it.each(Object.keys(workspacePolicy) as WorkspaceAction[])(
+    'denies a member using %s before reporting target details',
+    (action) => {
+      expect(
+        skipReason(action, 'member', target('owner', { isSelf: true }))
+      ).toBe('forbidden');
+    }
+  );
+
+  it('returns null for allowed actions, including owner self-demotion', () => {
+    expect(skipReason('deactivate', 'admin', target('member'))).toBeNull();
+    expect(skipReason('revokeInvitation', 'admin')).toBeNull();
+    expect(
+      skipReason('changeRole', 'owner', target('owner', { isSelf: true }))
+    ).toBeNull();
+  });
 });
 const verdicts = (action: WorkspaceAction, member?: PolicyMember) =>
   actors.map((actor) => canWorkspace(action, actor, member));

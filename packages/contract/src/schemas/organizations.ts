@@ -73,6 +73,33 @@ export const UpdateMemberRoleInputSchema = z.object({
 
 export const InviteRoleSchema = z.enum(['member', 'admin']);
 
+export const BulkIdsInputSchema = z.object({
+  ids: z.array(z.string()).min(1).max(100),
+});
+export type BulkIdsInput = z.infer<typeof BulkIdsInputSchema>;
+
+export const BulkSkipReasonSchema = z.enum([
+  'not_found',
+  'owner',
+  'self',
+  'last_owner',
+  'forbidden',
+]);
+export type BulkSkipReason = z.infer<typeof BulkSkipReasonSchema>;
+
+export const BulkResultSchema = z.object({
+  done: z.array(z.string()),
+  skipped: z.array(z.object({ id: z.string(), reason: BulkSkipReasonSchema })),
+});
+export type BulkResult = z.infer<typeof BulkResultSchema>;
+
+export const UpdateMemberRolesInputSchema = BulkIdsInputSchema.extend({
+  role: InviteRoleSchema,
+});
+export type UpdateMemberRolesInput = z.infer<
+  typeof UpdateMemberRolesInputSchema
+>;
+
 export const CreateInvitationsInputSchema = z.object({
   emails: z
     .array(z.email('Enter a valid email address.'))

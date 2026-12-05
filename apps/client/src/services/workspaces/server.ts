@@ -8,7 +8,7 @@ import { workspacesQuery } from './queries';
 
 /**
  * Sends a user with no workspaces to onboarding. When the list fails to load, such as on a rate limit,
- * the shell renders anyway and the browser fetches the list itself.
+ * the shell renders anyway, the browser fetches the list itself, and `WorkspaceProvider` redirects once it settles empty.
  */
 export async function requireWorkspaces() {
   const workspaces = await getQueryClient()

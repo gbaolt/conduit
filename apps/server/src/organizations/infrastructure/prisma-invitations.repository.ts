@@ -42,4 +42,12 @@ export class PrismaInvitationsRepository implements InvitationsRepository {
         }
       : null;
   }
+
+  async findPendingIds(organizationId: string, invitationIds: string[]) {
+    const rows = await this.db.invitation.findMany({
+      where: { organizationId, id: { in: invitationIds }, ...stillPending() },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
 }

@@ -139,4 +139,81 @@ describe.skipIf(!connectionString)('WorkspaceMembersService', () => {
       })
     ).rejects.toMatchObject({ status: 'FORBIDDEN' });
   });
+
+  it('deactivates once, skips self, owners, and missing members, and retries', async () => {
+    await service.reactivate(viewer('owner'), people().admin.memberId);
+    const ids = [
+      people().member.memberId,
+      people().admin.memberId,
+      people().owner.memberId,
+      'unknown',
+      people().member.memberId,
+    ];
+    const expected = {
+      done: [people().member.memberId],
+      skipped: [
+        { id: people().admin.memberId, reason: 'self' },
+        { id: people().owner.memberId, reason: 'owner' },
+        { id: 'unknown', reason: 'not_found' },
+      ],
+    };
+    expect(await service.deactivateMany(viewer('admin'), ids)).toEqual(
+      expected
+    );
+    expect(await service.deactivateMany(viewer('admin'), ids)).toEqual(
+      expected
+    );
+    expect(await roleOf('member')).toBeNull();
+    expect(await roleOf('admin')).toBe('admin');
+    expect(await roleOf('owner')).toBe('owner');
+  });
+
+  it('reactivates inactive and active members as done and skips owners', async () => {
+    expect(
+      await service.reactivateMany(viewer('admin'), [
+        people().member.memberId,
+        people().admin.memberId,
+        people().owner.memberId,
+        'unknown',
+      ])
+    ).toEqual({
+      done: [people().member.memberId, people().admin.memberId],
+      skipped: [
+        { id: people().owner.memberId, reason: 'owner' },
+        { id: 'unknown', reason: 'not_found' },
+      ],
+    });
+    expect(await roleOf('member')).toBe('member');
+  });
+
+  it.each(['deactivateMany', 'reactivateMany'] as const)(
+    'rejects %s by a member',
+    async (method) => {
+      await expect(
+        service[method](viewer('member'), ['unknown'])
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
+  );
+
+  it('does not deactivate a member in another workspace', async () => {
+    const foreign = await createWorkspace();
+    try {
+      expect(
+        await service.deactivateMany(viewer('admin'), [
+          foreign.people.member.memberId,
+        ])
+      ).toEqual({
+        done: [],
+        skipped: [{ id: foreign.people.member.memberId, reason: 'not_found' }],
+      });
+      expect(
+        await repository.findRole(
+          foreign.organizationId,
+          foreign.people.member.userId
+        )
+      ).toBe('member');
+    } finally {
+      await foreign.cleanup();
+    }
+  });
 });

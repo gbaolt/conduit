@@ -1,5 +1,10 @@
 import type { WorkspaceMember, WorkspaceRole } from '@conduit/contract';
 
+export type WorkspaceMemberTarget = Pick<
+  WorkspaceMember,
+  'memberId' | 'userId' | 'role'
+>;
+
 /** Reads workspace membership. Better Auth owns the rows and does every write. */
 export abstract class WorkspaceMembersRepository {
   /** The user's role in the workspace, or null when they are not an active member. */
@@ -18,7 +23,12 @@ export abstract class WorkspaceMembersRepository {
   abstract findMember(
     organizationId: string,
     memberId: string
-  ): Promise<{ memberId: string; userId: string; role: WorkspaceRole } | null>;
+  ): Promise<WorkspaceMemberTarget | null>;
+
+  abstract findMembers(
+    organizationId: string,
+    memberIds: string[]
+  ): Promise<WorkspaceMemberTarget[]>;
 
   /** Whether the user is a member of the workspace whose access is switched off. */
   abstract isDeactivated(
@@ -34,4 +44,13 @@ export abstract class WorkspaceMembersRepository {
 
   /** Idempotent. */
   abstract reactivate(memberId: string): Promise<void>;
+
+  /** Idempotent, in one write. */
+  abstract deactivateMany(
+    memberIds: string[],
+    deactivatedById: string
+  ): Promise<void>;
+
+  /** Idempotent, in one write. */
+  abstract reactivateMany(memberIds: string[]): Promise<void>;
 }

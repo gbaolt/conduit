@@ -47,6 +47,18 @@ export class PrismaWorkspaceMembersRepository implements WorkspaceMembersReposit
       : null;
   }
 
+  async findMembers(organizationId: string, memberIds: string[]) {
+    const members = await this.db.member.findMany({
+      where: { organizationId, id: { in: memberIds } },
+      select: { id: true, userId: true, role: true },
+    });
+    return members.map((member) => ({
+      memberId: member.id,
+      userId: member.userId,
+      role: toWorkspaceRole(member.role),
+    }));
+  }
+
   async list(organizationId: string): Promise<WorkspaceMember[]> {
     const members = await this.db.member.findMany({
       where: { organizationId },
@@ -91,5 +103,18 @@ export class PrismaWorkspaceMembersRepository implements WorkspaceMembersReposit
 
   async reactivate(memberId: string) {
     await this.db.memberDeactivation.deleteMany({ where: { memberId } });
+  }
+
+  async deactivateMany(memberIds: string[], deactivatedById: string) {
+    await this.db.memberDeactivation.createMany({
+      data: memberIds.map((memberId) => ({ memberId, deactivatedById })),
+      skipDuplicates: true,
+    });
+  }
+
+  async reactivateMany(memberIds: string[]) {
+    await this.db.memberDeactivation.deleteMany({
+      where: { memberId: { in: memberIds } },
+    });
   }
 }
