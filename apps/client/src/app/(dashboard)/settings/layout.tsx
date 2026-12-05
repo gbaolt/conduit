@@ -33,7 +33,7 @@ async function SettingsShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** The shell every member sees. The workspace areas sit behind `(admin)/layout.tsx`, which sends members home. */
+/** The shell every member sees. Each page under `(admin)` renders `SettingsAdminGate`, which sends members home. */
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   return (
     <Suspense

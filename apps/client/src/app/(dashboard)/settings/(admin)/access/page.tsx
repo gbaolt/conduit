@@ -1,5 +1,6 @@
 import { AllowedDomainsForm } from '@/features/workspace/components/workspace-settings/allowed-domains-form';
 import { JoinLinkSection } from '@/features/workspace/components/workspace-settings/join-link-section';
+import { SettingsAdminGate } from '@/features/workspace/components/workspace-settings/settings-admin-gate';
 import {
   SettingsHeader,
   SettingsSection,
@@ -7,7 +8,7 @@ import {
 
 export default function AccessPage() {
   return (
-    <>
+    <SettingsAdminGate>
       <SettingsHeader
         title="Access"
         description="Ways to join this workspace without an invitation."
@@ -26,6 +27,6 @@ export default function AccessPage() {
       >
         <AllowedDomainsForm />
       </SettingsSection>
-    </>
+    </SettingsAdminGate>
   );
 }

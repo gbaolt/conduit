@@ -416,7 +416,7 @@ function FacetedContent({
         filter={filter}
         loop={loop}
         label={label}
-        className="p-0.5"
+        className="gap-0.5 bg-transparent p-0.5"
       >
         {children}
       </Command>

@@ -14,7 +14,11 @@ import {
   FacetedTrigger,
 } from '@conduit/ui/components/faceted';
 import { cn } from '@conduit/ui/lib/utils';
-import { IconSettings } from '@tabler/icons-react';
+import {
+  IconAdjustments,
+  IconAdjustmentsHorizontal,
+  IconSettings,
+} from '@tabler/icons-react';
 import {
   type ReactTable,
   type RowData,
@@ -80,7 +84,10 @@ export function DataTableViewOptions<TData extends RowData>({
               />
             }
           >
-            <IconSettings className="text-muted-foreground" />
+            <IconAdjustmentsHorizontal
+              data-icon="inline-start"
+              className="text-muted-foreground"
+            />
             View
           </FacetedTrigger>
           <FacetedContent

@@ -40,7 +40,7 @@ import { useIsMobile } from '@conduit/ui/hooks/use-mobile';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   IconCalendar,
-  IconListDetails,
+  IconFilter2,
   IconRosetteDiscountCheck,
   IconTextCaption,
   IconX,
@@ -55,7 +55,7 @@ import * as React from 'react';
 
 import { DataTableCalendar } from '@/components/data-table/data-table-calendar';
 import type { DataTableRangeFilter as RangeFilter } from '@/components/data-table/data-table-range-filter';
-import { useCommandFilterMenuOpen } from '@/components/data-table/use-command-filter-menu-open';
+import { useCommandFilterMenuOpen } from '@/hooks/use-command-filter-menu-open';
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import type {
   ColumnFilterItem,
@@ -271,7 +271,10 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
             />
           }
         >
-          <IconListDetails className="text-muted-foreground" />
+          <IconFilter2
+            data-icon="inline-start"
+            className="text-muted-foreground"
+          />
           {!hasFilters && 'Filter'}
         </PopoverTrigger>
         <PopoverContent
@@ -284,10 +287,13 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
           )}
           {...props}
         >
-          <Command loop className="[&_[cmdk-input-wrapper]_svg]:hidden">
+          <Command
+            loop
+            className="gap-0.5 bg-transparent p-0.5 [&_[cmdk-input-wrapper]_svg]:hidden"
+          >
             <CommandInput
               ref={inputRef}
-              className={cn(isDateQuery && 'w-0 min-w-0 flex-1')}
+              className={cn('mb-0.5', isDateQuery && 'w-0 min-w-0 flex-1')}
               placeholder={
                 selectedColumn
                   ? (selectedColumn.columnDef.meta?.label ?? selectedColumn.id)

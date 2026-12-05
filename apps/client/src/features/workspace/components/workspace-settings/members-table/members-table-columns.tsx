@@ -134,7 +134,6 @@ export function getMembersTableColumns({
       id: 'role',
       accessorKey: 'role',
       enableGlobalFilter: false,
-      enableHiding: false,
       size: 66,
       meta: {
         label: 'Role',
@@ -163,7 +162,6 @@ export function getMembersTableColumns({
       id: 'status',
       accessorKey: 'status',
       enableGlobalFilter: false,
-      enableHiding: false,
       size: 62,
       meta: {
         label: 'Status',
