@@ -587,7 +587,7 @@ function FilterValueInput<TData extends RowData>(
           inputMode={filter.variant === 'text' ? undefined : 'numeric'}
           placeholder={columnMeta?.placeholder ?? 'Enter value...'}
           className="h-8 w-24 min-w-0 shrink rounded-none px-1.5"
-          defaultValue={typeof filter.value === 'string' ? filter.value : ''}
+          value={typeof filter.value === 'string' ? filter.value : ''}
           onChange={(event) =>
             onFilterUpdate(filter.filterId, { value: event.target.value })
           }
