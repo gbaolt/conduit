@@ -566,3 +566,61 @@ function ServerToolbarHarness() {
     />
   );
 }
+
+function ToolbarWithCommandMenuHarness() {
+  const result = useDataTable({ mode: 'server', pageCount: 1, data, columns });
+  table = result.table;
+  return (
+    <>
+      <DataTableToolbar table={result.table} />
+      <DataTableCommandFilterMenu table={result.table} />
+    </>
+  );
+}
+
+describe('numeric filter typed into the toolbar', () => {
+  function renderAt(
+    searchParams: string,
+    onUrlUpdate?: (search: string) => void
+  ) {
+    return render(
+      <NuqsTestingAdapter
+        searchParams={searchParams}
+        onUrlUpdate={(event) => onUrlUpdate?.(event.queryString)}
+      >
+        <ToolbarWithCommandMenuHarness />
+      </NuqsTestingAdapter>
+    );
+  }
+
+  function getToolbarAge() {
+    return screen.getByRole('spinbutton', { name: 'Age' });
+  }
+
+  function getChipAge() {
+    return screen.getByRole('spinbutton', { name: 'Age filter value' });
+  }
+
+  it('keeps the chip, toolbar, URL and table state on the same value', async () => {
+    let search = '';
+    renderAt('', (next) => {
+      search = next;
+    });
+
+    fireEvent.change(getToolbarAge(), { target: { value: '2' } });
+    fireEvent.change(getToolbarAge(), { target: { value: '25' } });
+    fireEvent.blur(getToolbarAge());
+
+    await waitFor(() => expect(search).toContain('25'));
+    expect(getToolbarAge()).toHaveProperty('value', '25');
+    expect(getChipAge()).toHaveProperty('value', '25');
+    expect(table?.getColumn('age')?.getFilterValue()).toBe('25');
+
+    cleanup();
+    renderAt(search);
+
+    expect(getToolbarAge()).toHaveProperty('value', '25');
+    expect(getChipAge()).toHaveProperty('value', '25');
+    expect(table?.getColumn('age')?.getFilterValue()).toBe('25');
+  });
+});
