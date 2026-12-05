@@ -557,12 +557,83 @@ describe('sort and filter controls are 32px tall', { timeout: 20_000 }, () => {
   });
 });
 
-function ServerToolbarHarness() {
+function ServerToolbarHarness({ withCommandMenu = false }) {
   const result = useDataTable({ mode: 'server', pageCount: 1, data, columns });
+  table = result.table;
   return (
-    <DataTableToolbar
-      table={result.table}
-      globalFilterPlaceholder="Search members"
-    />
+    <>
+      <DataTableToolbar
+        table={result.table}
+        globalFilterPlaceholder="Search members"
+      />
+      {withCommandMenu && <DataTableCommandFilterMenu table={result.table} />}
+    </>
   );
 }
+
+describe('numeric filter shared by the toolbar and a chip', () => {
+  function renderAt(
+    searchParams: string,
+    onUrlUpdate?: (search: string) => void
+  ) {
+    return render(
+      <NuqsTestingAdapter
+        searchParams={searchParams}
+        onUrlUpdate={(event) => onUrlUpdate?.(event.queryString)}
+      >
+        <ServerToolbarHarness withCommandMenu />
+      </NuqsTestingAdapter>
+    );
+  }
+
+  function getToolbarAge() {
+    return screen.getByRole('spinbutton', { name: 'Age' });
+  }
+
+  function getChipAge() {
+    return screen.getByRole('spinbutton', { name: 'Age filter value' });
+  }
+
+  function expectAge(value: string, search: string) {
+    expect(getToolbarAge()).toHaveProperty('value', value);
+    expect(getChipAge()).toHaveProperty('value', value);
+    expect(new URLSearchParams(search).get('age')).toBe(value);
+    expect(table?.getColumn('age')?.getFilterValue()).toBe(value);
+  }
+
+  it('shows a toolbar edit in the chip once it settles', async () => {
+    let search = '';
+    renderAt('', (next) => {
+      search = next;
+    });
+
+    fireEvent.change(getToolbarAge(), { target: { value: '2' } });
+    fireEvent.change(getToolbarAge(), { target: { value: '25' } });
+    fireEvent.blur(getToolbarAge());
+
+    await waitFor(() =>
+      expect(new URLSearchParams(search).get('age')).toBe('25')
+    );
+    expectAge('25', search);
+  });
+
+  it('shows the URL value in both controls after a hard navigation', () => {
+    renderAt('?age=25');
+
+    expectAge('25', '?age=25');
+  });
+
+  it('shows a chip edit in the toolbar', async () => {
+    let search = '';
+    renderAt('?age=25', (next) => {
+      search = next;
+    });
+
+    fireEvent.change(getChipAge(), { target: { value: '30' } });
+
+    await waitFor(() =>
+      expect(new URLSearchParams(search).get('age')).toBe('30')
+    );
+    expectAge('30', search);
+  });
+});
