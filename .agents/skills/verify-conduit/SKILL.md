@@ -39,7 +39,7 @@ python .agents/skills/verify-conduit/scripts/drive.py run                      #
 python .agents/skills/verify-conduit/scripts/drive.py run account channel invite
 python .agents/skills/verify-conduit/scripts/drive.py run --reuse message      # reuse the last account's session
 python .agents/skills/verify-conduit/scripts/drive.py run --reuse --script my_check.py
-python .agents/skills/verify-conduit/scripts/drive.py run seed summary catchup # the seeded workspace
+python .agents/skills/verify-conduit/scripts/drive.py run seed catchup summary # the seeded workspace
 python .agents/skills/verify-conduit/scripts/drive.py run --headed ...         # watch the browser
 ```
 
@@ -98,7 +98,7 @@ Pick handles from `features/` first. For anything not there, read the live acces
 - Capture the action and the result. Take a screenshot before the click that matters and another of the state it produced. Don't capture only the final screen.
 - Prove side effects with a second, independent view. Reload the page, or open the page that lists the thing, and assert it is there. "The toast appeared" is not proof that a row was stored.
 - A journey fails on any false check. Never loosen a check to make a run pass. If the app is wrong, the journey stays red and the report says why.
-- `report.md` ends with "Browser console errors". That section lists every response with status 400 or higher as `status method path (journey)`, plus page errors. A new entry there after your change is evidence even when every check passed. The 403s and 400s right after sign-in are known (see `features/account-onboarding.md`).
+- `report.md` ends with "Browser console errors". That section lists every response with status 400 or higher as `status method path (journey)`, plus page errors. A new entry there after your change is evidence even when every check passed. A `400` on `/auth/organization/get-active-member-role` right after sign-in for an existing workspace is known (see `features/account-onboarding.md`).
 - Everything lands in `.verify/runs/<stamp>/`: numbered PNGs, `.aria.txt` snapshots, `<journey>-traceback.txt` on failure, and `report.md`. `.verify/` is git-ignored.
 
 ## Cleanup

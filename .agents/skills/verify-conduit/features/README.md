@@ -15,7 +15,7 @@ This directory is the maintained source for verifying Conduit's user-facing beha
 - Prefer `get_by_role` with the accessible name. The names below come from the live accessibility tree.
 - Wait on a visible role or name with `expect(...)`, never on a fixed sleep. The first visit to a route in `next dev` compiles for 60 to 90 seconds.
 - Navigate with `run.visit(url)`, which waits for hydration. A fill made before hydration is silently wiped.
-- A sidebar channel link is named `<channel> , unread` while it has unread messages. Match it with `channel_link(name)` in `drive.py`, not an exact name.
+- A sidebar channel link's accessible name includes `, unread`, `, draft`, or `, muted` suffixes when those states apply. Match it with `channel_link(name)` in `drive.py`, not an exact name.
 - Prove each mutation through a second view: a reload, or the page that lists the thing.
 - A journey creates its own rows. Never edit or delete data that a run did not create.
 
@@ -32,4 +32,4 @@ This directory is the maintained source for verifying Conduit's user-facing beha
 - [Workspace members and invitations](./workspace-invitations.md) covers the members table and inviting people. Journey: `invite`.
 - [AI summaries](./ai-summaries.md) covers channel summaries, sources, and Catch me up in the seeded workspace. Journeys: `seed`, `summary`, `catchup`.
 
-Not mapped yet: DMs (`/dms/[roomId]`), threads, the rest of Activity (`/activity`), Saved (`/saved`), notification settings, and the admin settings pages `access`, `ai`, `general`, and `permissions`.
+Not mapped yet: Canvases (`/canvases`, `/canvases/[canvasId]`), Directories (`/directories`, `/directories/people`, `/directories/channels`, `/directories/invitations`), Threads (`/threads`), DMs (`/dms`, `/dms/[roomId]`), Files (`/files`), Search (`/search`), invitation join routes (`/accept-invitation`, `/join/[token]`), the rest of Activity (`/activity`), Saved (`/saved`), notification settings, and the admin settings pages `access`, `ai`, `general`, and `permissions`.
