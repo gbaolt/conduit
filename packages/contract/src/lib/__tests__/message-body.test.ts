@@ -7,7 +7,7 @@ import {
   MessageBodySchema,
   parseMentions,
   plainText,
-} from './message-body';
+} from '../message-body';
 
 describe('MessageBodySchema', () => {
   it('accepts a body up to the cap', () => {

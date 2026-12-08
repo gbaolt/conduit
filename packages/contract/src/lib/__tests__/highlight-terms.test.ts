@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { highlightTerms } from './highlight-terms';
+import { highlightTerms } from '../highlight-terms';
 
 describe('highlightTerms', () => {
   it('marks each match, case aside', () => {

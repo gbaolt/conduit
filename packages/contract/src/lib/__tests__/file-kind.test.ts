@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { contentTypesOf, fileKind } from './file-kind';
+import { contentTypesOf, fileKind } from '../file-kind';
 
 describe('fileKind', () => {
   it.each([

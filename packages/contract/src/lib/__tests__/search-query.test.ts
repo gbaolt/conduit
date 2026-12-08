@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseSearchQuery, startOfDayIn, withoutFilter } from './search-query';
+import { parseSearchQuery, startOfDayIn, withoutFilter } from '../search-query';
 
 const filters = (text: string) =>
   parseSearchQuery(text).filters.map(({ raw: _raw, ...filter }) => filter);

@@ -8,7 +8,7 @@ import {
   ONLINE_WINDOW_MS,
   presenceStatus,
   TYPING_PING_INTERVAL_MS,
-} from './activity-pacing';
+} from '../activity-pacing';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

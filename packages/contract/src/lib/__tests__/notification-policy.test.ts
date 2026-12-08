@@ -4,7 +4,7 @@ import {
   effectiveNotify,
   isDndActive,
   isValidTimeZone,
-} from './notification-policy';
+} from '../notification-policy';
 
 const overnight = { days: [0, 1, 2, 3, 4, 5, 6], start: '22:00', end: '08:00' };
 const settings = (

@@ -7,8 +7,8 @@ import {
   type CanvasViewer,
   checkCanvas,
   type PolicyCanvas,
-} from './canvas-policy';
-import type { PolicyChannel } from './channel-policy';
+} from '../canvas-policy';
+import type { PolicyChannel } from '../channel-policy';
 
 const joined = {
   starredAt: null,

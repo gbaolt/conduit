@@ -5,7 +5,7 @@ import {
   ASK_IMAGE_SIZE_MAX,
   askAttachmentKind,
   askAttachmentProblem,
-} from './ask-attachments';
+} from '../ask-attachments';
 
 describe('ask attachments', () => {
   it.each([

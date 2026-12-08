@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BulkIdsInputSchema,
   UpdateMemberRolesInputSchema,
-} from './organizations';
+} from '../organizations';
 
 describe('bulk member inputs', () => {
   it.each([0, 101])('rejects %i ids before executing a batch', (count) => {

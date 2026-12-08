@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { citedSourceIds } from './summary-sources';
+import { citedSourceIds } from '../summary-sources';
 
 describe('citedSourceIds', () => {
   it('lists each cited message once, in order of first citation', () => {
