@@ -35,7 +35,8 @@ const permitted =
   (permission: keyof ChannelPermissions) =>
   (role: WorkspaceRole, channel: PolicyChannel) =>
     isIn(channel) &&
-    (channel.permissions[permission] === 'everyone' ||
+    (channel.kind === 'dm' ||
+      channel.permissions[permission] === 'everyone' ||
       adminOrManager(role, channel));
 const memberOfDm = (_role: WorkspaceRole, channel: PolicyChannel) =>
   channel.kind === 'dm' && isIn(channel);
@@ -101,6 +102,8 @@ export const channelPolicy = {
   sendMessage: { allow: permitted('post') },
   reply: { allow: permitted('reply') },
   mentionEveryone: { allow: permitted('mentionEveryone') },
+  editTabs: { allow: permitted('tabs') },
+  editFolders: { allow: anyMember },
   setPermissions: { allow: adminOrManager, notInDm: true },
   deleteOthersMessages: { allow: adminOrManager, notInDm: true },
   moveToSection: { allow: anyMember, notInDm: true },

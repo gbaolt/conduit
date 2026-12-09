@@ -30,6 +30,7 @@ const channel = (name: string, extra: Partial<Room> = {}): Room => ({
     post: 'everyone',
     reply: 'everyone',
     mentionEveryone: 'everyone',
+    tabs: 'everyone',
   },
   isDefault: false,
   archivedAt: null,

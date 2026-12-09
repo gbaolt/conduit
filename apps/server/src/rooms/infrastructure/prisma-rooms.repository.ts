@@ -90,6 +90,7 @@ export function toChannel(row: ChannelRow): Room {
       post: toAudience(row.postAudience),
       reply: toAudience(row.replyAudience),
       mentionEveryone: toAudience(row.mentionEveryoneAudience),
+      tabs: toAudience(row.tabAudience),
     },
     isDefault: row.defaultForOrganizationId !== null,
     archivedAt: row.archivedAt,
@@ -233,7 +234,7 @@ export class PrismaRoomsRepository implements RoomsRepository {
   async setPermissions(
     scope: RoomScope,
     roomId: string,
-    { post, reply, mentionEveryone }: Partial<ChannelPermissions>
+    { post, reply, mentionEveryone, tabs }: Partial<ChannelPermissions>
   ) {
     const row = await this.db.room.update({
       where: { id: roomId },
@@ -242,6 +243,7 @@ export class PrismaRoomsRepository implements RoomsRepository {
         replyAudience: reply && fromAudience(reply),
         mentionEveryoneAudience:
           mentionEveryone && fromAudience(mentionEveryone),
+        tabAudience: tabs && fromAudience(tabs),
       },
       include: include(scope),
     });

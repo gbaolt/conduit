@@ -41,6 +41,7 @@ const channel = (overrides: Partial<PolicyChannel> = {}): PolicyChannel => ({
     post: 'everyone',
     reply: 'everyone',
     mentionEveryone: 'everyone',
+    tabs: 'everyone',
   },
   isDefault: false,
   archivedAt: null,
@@ -53,6 +54,7 @@ const managersOnly = {
     post: 'managers',
     reply: 'managers',
     mentionEveryone: 'managers',
+    tabs: 'managers',
   },
 } as const;
 
@@ -77,6 +79,10 @@ const table: [ChannelAction, string, Partial<PolicyChannel>?][] = [
   ['reply', 'nyynn', managersOnly],
   ['mentionEveryone', 'nyyyn'],
   ['mentionEveryone', 'nyynn', managersOnly],
+  ['editTabs', 'nyyyn'],
+  ['editTabs', 'nyynn', managersOnly],
+  ['editFolders', 'nyyyn'],
+  ['editFolders', 'nyyyn', managersOnly],
   ['setPermissions', 'yyynn'],
   ['leave', 'nyyyn'],
   ['star', 'nyyyn'],
@@ -190,6 +196,8 @@ describe('channelPolicy for a DM', () => {
       'sendMessage',
       'reply',
       'mentionEveryone',
+      'editTabs',
+      'editFolders',
       'join',
       'star',
       'addDmPeople',
@@ -233,6 +241,17 @@ describe('channelPolicy for a DM', () => {
     const inChannel = channel({ membership: member });
     expect(checkChannel('addDmPeople', 'admin', inChannel)).toBe('FORBIDDEN');
     expect(checkChannel('convertDm', 'admin', inChannel)).toBe('FORBIDDEN');
+  });
+
+  it('always allows DM members to edit tabs regardless of permissions.tabs', () => {
+    const dmWithManagers = channel({
+      kind: 'dm',
+      visibility: 'private',
+      membership: member,
+      ...managersOnly,
+    });
+    expect(checkChannel('editTabs', 'member', dmWithManagers)).toBeNull();
+    expect(checkChannel('editFolders', 'member', dmWithManagers)).toBeNull();
   });
 });
 
