@@ -53,7 +53,7 @@ export const RoomBookmarkSchema = z.object({
   canvasId: z.string().nullable(),
   fileId: z.string().nullable(),
   position: z.number().int(),
-  createdBy: RoomBookmarkAuthorSchema,
+  createdBy: RoomBookmarkAuthorSchema.nullable(),
   createdAt: z.coerce.date(),
 });
 export type RoomBookmark = z.infer<typeof RoomBookmarkSchema>;
@@ -136,40 +136,29 @@ export const RoomFolderIdInputSchema = z.object({
   folderId: z.string(),
 });
 
-export const AddRoomBookmarkInputSchema = z
-  .object({
-    roomId: z.string(),
+const AddRoomBookmarkBaseSchema = z.object({
+  roomId: z.string(),
+  title: RoomBookmarkTitleSchema.optional(),
+  emoji: RoomBookmarkEmojiSchema.nullable().optional(),
+});
+
+export const AddRoomBookmarkInputSchema = z.discriminatedUnion('kind', [
+  AddRoomBookmarkBaseSchema.extend({
+    kind: z.literal('link'),
     folderId: z.string().nullable().default(null),
-    kind: RoomBookmarkKindSchema,
-    url: RoomBookmarkUrlSchema.optional(),
-    canvasId: z.string().optional(),
-    fileId: z.string().optional(),
-    title: RoomBookmarkTitleSchema.optional(),
-    emoji: RoomBookmarkEmojiSchema.nullable().optional(),
-  })
-  .superRefine((input, ctx) => {
-    if (input.kind === 'link' && !input.url) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['url'],
-        message: 'A link bookmark requires a URL.',
-      });
-    }
-    if (input.kind === 'canvas' && !input.canvasId) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['canvasId'],
-        message: 'A canvas bookmark requires a canvasId.',
-      });
-    }
-    if (input.kind === 'file' && !input.fileId) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['fileId'],
-        message: 'A file bookmark requires a fileId.',
-      });
-    }
-  });
+    url: RoomBookmarkUrlSchema,
+  }),
+  AddRoomBookmarkBaseSchema.extend({
+    kind: z.literal('canvas'),
+    folderId: z.string().min(1),
+    canvasId: z.string().min(1),
+  }),
+  AddRoomBookmarkBaseSchema.extend({
+    kind: z.literal('file'),
+    folderId: z.string().min(1),
+    fileId: z.string().min(1),
+  }),
+]);
 export type AddRoomBookmarkInput = z.infer<typeof AddRoomBookmarkInputSchema>;
 
 export const UpdateRoomBookmarkInputSchema = z.object({

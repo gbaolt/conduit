@@ -11,7 +11,7 @@ CREATE TABLE "RoomFolder" (
     "organizationId" TEXT NOT NULL,
     "channelId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
-    "createdById" TEXT NOT NULL,
+    "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "RoomFolder_pkey" PRIMARY KEY ("id")
@@ -30,7 +30,7 @@ CREATE TABLE "RoomBookmark" (
     "canvasId" TEXT,
     "fileId" TEXT,
     "position" INTEGER NOT NULL,
-    "createdById" TEXT NOT NULL,
+    "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "RoomBookmark_pkey" PRIMARY KEY ("id")
@@ -58,6 +58,9 @@ CREATE UNIQUE INDEX "RoomFolder_channelId_name_key" ON "RoomFolder"("channelId",
 CREATE INDEX "RoomBookmark_channelId_folderId_position_idx" ON "RoomBookmark"("channelId", "folderId", "position");
 
 -- CreateIndex
+CREATE INDEX "RoomBookmark_folderId_idx" ON "RoomBookmark"("folderId");
+
+-- CreateIndex
 CREATE INDEX "RoomBookmark_organizationId_idx" ON "RoomBookmark"("organizationId");
 
 -- CreateIndex
@@ -76,7 +79,7 @@ ALTER TABLE "RoomFolder" ADD CONSTRAINT "RoomFolder_organizationId_fkey" FOREIGN
 ALTER TABLE "RoomFolder" ADD CONSTRAINT "RoomFolder_channelId_fkey" FOREIGN KEY ("channelId") REFERENCES "Channel"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "RoomFolder" ADD CONSTRAINT "RoomFolder_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "RoomFolder" ADD CONSTRAINT "RoomFolder_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "RoomBookmark" ADD CONSTRAINT "RoomBookmark_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -94,7 +97,7 @@ ALTER TABLE "RoomBookmark" ADD CONSTRAINT "RoomBookmark_canvasId_fkey" FOREIGN K
 ALTER TABLE "RoomBookmark" ADD CONSTRAINT "RoomBookmark_fileId_fkey" FOREIGN KEY ("fileId") REFERENCES "File"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "RoomBookmark" ADD CONSTRAINT "RoomBookmark_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "RoomBookmark" ADD CONSTRAINT "RoomBookmark_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "MessageLink" ADD CONSTRAINT "MessageLink_messageId_fkey" FOREIGN KEY ("messageId") REFERENCES "Message"("id") ON DELETE CASCADE ON UPDATE CASCADE;

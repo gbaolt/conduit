@@ -5,6 +5,7 @@ import {
   MAX_ROOM_BOOKMARKS,
   MAX_ROOM_TABS,
   RoomTabKeySchema,
+  SetRoomTabLayoutInputSchema,
 } from '../../schemas/room-tabs';
 
 import { resolveRoomTabs } from '../room-tabs';
@@ -164,9 +165,28 @@ describe('resolveRoomTabs', () => {
 });
 
 describe('room-tabs schemas and limits', () => {
-  it('exposes the locked tab and bookmark limits', () => {
+  it('enforces the 15-tab limit on SetRoomTabLayoutInputSchema', () => {
     expect(MAX_ROOM_TABS).toBe(15);
     expect(MAX_ROOM_BOOKMARKS).toBe(100);
+
+    const fifteen = Array.from({ length: MAX_ROOM_TABS }, (_, i) =>
+      i === 0 ? 'messages' : i === 1 ? 'files' : `link:l${i}`
+    );
+    expect(
+      SetRoomTabLayoutInputSchema.safeParse({
+        roomId: 'r1',
+        order: fifteen,
+        hidden: [],
+      }).success
+    ).toBe(true);
+
+    expect(
+      SetRoomTabLayoutInputSchema.safeParse({
+        roomId: 'r1',
+        order: [...fifteen, 'link:overflow'],
+        hidden: [],
+      }).success
+    ).toBe(false);
   });
 
   it('validates RoomTabKey format', () => {
@@ -209,6 +229,17 @@ describe('room-tabs schemas and limits', () => {
       AddRoomBookmarkInputSchema.safeParse({
         roomId: 'r1',
         kind: 'canvas',
+        folderId: 'f1',
+        canvasId: 'c1',
+      }).success
+    ).toBe(true);
+
+    expect(
+      AddRoomBookmarkInputSchema.safeParse({
+        roomId: 'r1',
+        kind: 'canvas',
+        folderId: null,
+        canvasId: 'c1',
       }).success
     ).toBe(false);
 
@@ -216,6 +247,17 @@ describe('room-tabs schemas and limits', () => {
       AddRoomBookmarkInputSchema.safeParse({
         roomId: 'r1',
         kind: 'file',
+        folderId: 'f1',
+        fileId: 'file1',
+      }).success
+    ).toBe(true);
+
+    expect(
+      AddRoomBookmarkInputSchema.safeParse({
+        roomId: 'r1',
+        kind: 'file',
+        folderId: null,
+        fileId: 'file1',
       }).success
     ).toBe(false);
   });

@@ -848,8 +848,8 @@ model RoomFolder {
   roomId         String         @map("channelId")
   room           Room           @relation(fields: [roomId], references: [id], onDelete: Cascade)
   name           String
-  createdById    String
-  createdBy      User           @relation("RoomFolderCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdById    String?
+  createdBy      User?          @relation("RoomFolderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt      DateTime       @default(now())
   bookmarks      RoomBookmark[]
 
@@ -875,11 +875,12 @@ model RoomBookmark {
   fileId         String?
   file           File?            @relation(fields: [fileId], references: [id], onDelete: Cascade)
   position       Int
-  createdById    String
-  createdBy      User             @relation("RoomBookmarkCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdById    String?
+  createdBy      User?            @relation("RoomBookmarkCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt      DateTime         @default(now())
 
   @@index([roomId, folderId, position])
+  @@index([folderId])
   @@index([organizationId])
   @@index([canvasId])
   @@index([fileId])
