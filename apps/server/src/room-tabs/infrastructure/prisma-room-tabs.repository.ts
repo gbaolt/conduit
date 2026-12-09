@@ -86,6 +86,38 @@ function rethrowNameTaken(error: unknown): never {
   throw error;
 }
 
+export type BookmarkSibling = { id: string; position: number };
+
+/** Computes the clamped target position and the minimal sibling renumbers for a bookmark move. */
+export function planBookmarkMove(input: {
+  bookmarkId: string;
+  targetFolderId: string | null;
+  position: number;
+  targetSiblings: readonly BookmarkSibling[];
+  sourceSiblings?: readonly BookmarkSibling[];
+}) {
+  const movedPosition = Math.max(
+    0,
+    Math.min(input.position, input.targetSiblings.length)
+  );
+  const siblingUpdates: BookmarkSibling[] = [];
+
+  for (const [index, sibling] of input.targetSiblings.entries()) {
+    const next = index < movedPosition ? index : index + 1;
+    if (sibling.position !== next) {
+      siblingUpdates.push({ id: sibling.id, position: next });
+    }
+  }
+
+  for (const [next, sibling] of (input.sourceSiblings ?? []).entries()) {
+    if (sibling.position !== next) {
+      siblingUpdates.push({ id: sibling.id, position: next });
+    }
+  }
+
+  return { movedPosition, siblingUpdates };
+}
+
 /** Room tab layouts, folders, and bookmarks. Returns contract types, so no Prisma row leaves this file. */
 @Injectable()
 export class PrismaRoomTabsRepository implements RoomTabsRepository {
@@ -171,7 +203,12 @@ export class PrismaRoomTabsRepository implements RoomTabsRepository {
 
   findFileTarget(fileId: string) {
     return this.db.file.findFirst({
-      where: { id: fileId, deletedAt: null },
+      where: {
+        id: fileId,
+        status: 'READY',
+        messageId: { not: null },
+        deletedAt: null,
+      },
       select: { id: true, roomId: true, name: true },
     });
   }
@@ -222,34 +259,36 @@ export class PrismaRoomTabsRepository implements RoomTabsRepository {
           orderBy: bookmarkOrder,
         });
 
-      const target = await siblingsIn(folderId);
-      const index = Math.max(0, Math.min(position, target.length));
-      target.splice(index, 0, { id: bookmarkId, position: -1 });
-      for (const [next, sibling] of target.entries()) {
-        if (sibling.position === next && sibling.id !== bookmarkId) continue;
-        await tx.roomBookmark.update({
-          where: { id: sibling.id },
-          data: { folderId, position: next },
-        });
-      }
+      const [targetSiblings, sourceSiblings] = await Promise.all([
+        siblingsIn(folderId),
+        moving.folderId !== folderId
+          ? siblingsIn(moving.folderId)
+          : Promise.resolve([]),
+      ]);
 
-      if (moving.folderId !== folderId) {
-        const source = await siblingsIn(moving.folderId);
-        for (const [next, sibling] of source.entries()) {
-          if (sibling.position === next) continue;
-          await tx.roomBookmark.update({
-            where: { id: sibling.id },
-            data: { position: next },
-          });
-        }
-      }
+      const plan = planBookmarkMove({
+        bookmarkId,
+        targetFolderId: folderId,
+        position,
+        targetSiblings,
+        sourceSiblings,
+      });
 
-      return toBookmark(
-        await tx.roomBookmark.findUniqueOrThrow({
+      const [moved] = await Promise.all([
+        tx.roomBookmark.update({
           where: { id: bookmarkId },
+          data: { folderId, position: plan.movedPosition },
           select: bookmarkSelect,
-        })
-      );
+        }),
+        ...plan.siblingUpdates.map((update) =>
+          tx.roomBookmark.update({
+            where: { id: update.id },
+            data: { position: update.position },
+          })
+        ),
+      ]);
+
+      return toBookmark(moved);
     });
   }
 

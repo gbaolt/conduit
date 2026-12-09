@@ -129,8 +129,7 @@ export function useMoveRoomBookmark() {
 
   return useMutation(
     orpc.roomTabs.moveBookmark.mutationOptions({
-      onSuccess: ({ roomId, kind }) =>
-        invalidate(roomId, { canvases: kind === 'canvas' }),
+      onSuccess: ({ roomId }) => invalidate(roomId),
     })
   );
 }

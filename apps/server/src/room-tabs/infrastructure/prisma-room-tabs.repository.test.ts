@@ -1,109 +1,48 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PrismaService } from '@/infrastructure/database/prisma.service';
+import {
+  type BookmarkSibling,
+  planBookmarkMove,
+} from './prisma-room-tabs.repository';
 
-import { PrismaRoomTabsRepository } from './prisma-room-tabs.repository';
-
-const ROOM_ID = 'room';
-
-type BookmarkRow = {
-  id: string;
-  roomId: string;
-  folderId: string | null;
-  position: number;
-  createdAt: Date;
-};
-
-/** Just enough of a Prisma transaction client to run `moveBookmark` over rows held in memory. */
-function prismaOver(rows: BookmarkRow[]) {
-  const row = (id: string) => {
-    const found = rows.find((candidate) => candidate.id === id);
-    if (!found) throw new Error(`No row ${id}`);
-    return found;
-  };
-  const tx = {
-    roomBookmark: {
-      findUniqueOrThrow: ({ where }: { where: { id: string } }) =>
-        Promise.resolve({
-          ...row(where.id),
-          kind: 'LINK',
-          title: 'Link',
-          emoji: null,
-          url: 'https://example.com',
-          canvasId: null,
-          fileId: null,
-          createdBy: null,
-        }),
-      findMany: ({
-        where,
-      }: {
-        where: { roomId: string; folderId: string | null; id: { not: string } };
-      }) =>
-        Promise.resolve(
-          rows
-            .filter(
-              (candidate) =>
-                candidate.roomId === where.roomId &&
-                candidate.folderId === where.folderId &&
-                candidate.id !== where.id.not
-            )
-            .sort(
-              (a, b) =>
-                a.position - b.position ||
-                a.createdAt.getTime() - b.createdAt.getTime()
-            )
-        ),
-      update: ({
-        where,
-        data,
-      }: {
-        where: { id: string };
-        data: { folderId?: string | null; position: number };
-      }) => {
-        Object.assign(row(where.id), data);
-        return Promise.resolve(row(where.id));
-      },
-    },
-  };
-  return {
-    $transaction: (run: (client: typeof tx) => Promise<unknown>) => run(tx),
-  } as unknown as PrismaService;
+function applyPlan(
+  siblings: readonly BookmarkSibling[],
+  moved: { id: string; position: number },
+  updates: readonly BookmarkSibling[]
+) {
+  const byId = new Map(siblings.map((row) => [row.id, row.position]));
+  for (const update of updates) {
+    if (byId.has(update.id)) byId.set(update.id, update.position);
+  }
+  byId.set(moved.id, moved.position);
+  return [...byId.entries()]
+    .map(([id, position]) => ({ id, position }))
+    .sort((a, b) => a.position - b.position);
 }
 
-describe('PrismaRoomTabsRepository moveBookmark', () => {
-  const bookmark = (
-    id: string,
-    folderId: string | null,
-    position: number
-  ): BookmarkRow => ({
-    id,
-    roomId: ROOM_ID,
-    folderId,
-    position,
-    createdAt: new Date(0),
-  });
-
-  const layoutOf = (rows: BookmarkRow[], folderId: string | null) =>
-    rows
-      .filter((candidate) => candidate.folderId === folderId)
-      .sort((a, b) => a.position - b.position)
-      .map(({ id, position }) => ({ id, position }));
-
-  it('renumbers a folder from 0 when a bookmark moves within it', async () => {
-    const rows = [
-      bookmark('a', 'f1', 0),
-      bookmark('b', 'f1', 1),
-      bookmark('c', 'f1', 2),
-      bookmark('d', 'f1', 3),
+describe('planBookmarkMove', () => {
+  it('renumbers a folder from 0 when a bookmark moves within it', () => {
+    const targetSiblings = [
+      { id: 'a', position: 0 },
+      { id: 'b', position: 1 },
+      { id: 'c', position: 2 },
     ];
 
-    await new PrismaRoomTabsRepository(prismaOver(rows)).moveBookmark(
-      'd',
-      'f1',
-      1
-    );
+    const plan = planBookmarkMove({
+      bookmarkId: 'd',
+      targetFolderId: 'f1',
+      position: 1,
+      targetSiblings,
+    });
 
-    expect(layoutOf(rows, 'f1')).toEqual([
+    expect(plan.movedPosition).toBe(1);
+    expect(
+      applyPlan(
+        targetSiblings,
+        { id: 'd', position: plan.movedPosition },
+        plan.siblingUpdates
+      )
+    ).toEqual([
       { id: 'a', position: 0 },
       { id: 'd', position: 1 },
       { id: 'b', position: 2 },
@@ -111,52 +50,50 @@ describe('PrismaRoomTabsRepository moveBookmark', () => {
     ]);
   });
 
-  it('renumbers both folders from 0 when a bookmark moves between them', async () => {
-    const rows = [
-      bookmark('a', 'f1', 0),
-      bookmark('b', 'f1', 1),
-      bookmark('c', 'f1', 2),
-      bookmark('x', 'f2', 0),
-      bookmark('y', 'f2', 1),
+  it('renumbers both folders from 0 when a bookmark moves between them', () => {
+    const sourceSiblings = [
+      { id: 'a', position: 0 },
+      { id: 'c', position: 2 },
+    ];
+    const targetSiblings = [
+      { id: 'x', position: 0 },
+      { id: 'y', position: 1 },
     ];
 
-    const moved = await new PrismaRoomTabsRepository(
-      prismaOver(rows)
-    ).moveBookmark('b', 'f2', 1);
+    const plan = planBookmarkMove({
+      bookmarkId: 'b',
+      targetFolderId: 'f2',
+      position: 1,
+      targetSiblings,
+      sourceSiblings,
+    });
 
-    expect(moved).toMatchObject({ id: 'b', folderId: 'f2', position: 1 });
-    expect(layoutOf(rows, 'f1')).toEqual([
-      { id: 'a', position: 0 },
-      { id: 'c', position: 1 },
-    ]);
-    expect(layoutOf(rows, 'f2')).toEqual([
-      { id: 'x', position: 0 },
-      { id: 'b', position: 1 },
+    expect(plan.movedPosition).toBe(1);
+    expect(plan.siblingUpdates).toEqual([
       { id: 'y', position: 2 },
+      { id: 'c', position: 1 },
     ]);
   });
 
-  it('closes gaps left behind and clamps a position past the end', async () => {
-    const rows = [
-      bookmark('a', 'f1', 0),
-      bookmark('b', 'f1', 4),
-      bookmark('c', 'f1', 9),
-      bookmark('t', null, 7),
-    ];
-
-    await new PrismaRoomTabsRepository(prismaOver(rows)).moveBookmark(
-      'b',
-      null,
-      99
-    );
-
-    expect(layoutOf(rows, 'f1')).toEqual([
+  it('closes gaps left behind and clamps a position past the end', () => {
+    const sourceSiblings = [
       { id: 'a', position: 0 },
-      { id: 'c', position: 1 },
-    ]);
-    expect(layoutOf(rows, null)).toEqual([
+      { id: 'c', position: 9 },
+    ];
+    const targetSiblings = [{ id: 't', position: 7 }];
+
+    const plan = planBookmarkMove({
+      bookmarkId: 'b',
+      targetFolderId: null,
+      position: 99,
+      targetSiblings,
+      sourceSiblings,
+    });
+
+    expect(plan.movedPosition).toBe(1);
+    expect(plan.siblingUpdates).toEqual([
       { id: 't', position: 0 },
-      { id: 'b', position: 1 },
+      { id: 'c', position: 1 },
     ]);
   });
 });

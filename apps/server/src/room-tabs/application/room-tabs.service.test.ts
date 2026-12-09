@@ -34,11 +34,6 @@ class FakeRoomTabsRepository extends RoomTabsRepository {
   readonly canvases: { id: string; roomId: string | null; title: string }[] =
     [];
   readonly files: { id: string; roomId: string; name: string }[] = [];
-  readonly moves: {
-    bookmarkId: string;
-    folderId: string | null;
-    position: number;
-  }[] = [];
   folders: RoomFolder[] = [];
   bookmarks: RoomBookmark[] = [];
   private sequence = 0;
@@ -151,7 +146,6 @@ class FakeRoomTabsRepository extends RoomTabsRepository {
   moveBookmark(bookmarkId: string, folderId: string | null, position: number) {
     const bookmark = this.bookmarks.find((b) => b.id === bookmarkId);
     if (!bookmark) return Promise.reject(roomTabError('NOT_FOUND'));
-    this.moves.push({ bookmarkId, folderId, position });
     Object.assign(bookmark, { folderId, position });
     return Promise.resolve(bookmark);
   }
@@ -841,18 +835,27 @@ describe('RoomTabsService updateBookmark', () => {
 });
 
 describe('RoomTabsService moveBookmark', () => {
-  it('passes the target folder and position to the repository', async () => {
+  it('moves a bookmark to the target folder and position', async () => {
     const f = await fixture();
 
-    await f.service.moveBookmark(f.viewer, {
+    const moved = await f.service.moveBookmark(f.viewer, {
       bookmarkId: f.folderLink.id,
       folderId: f.otherFolder.id,
       position: 3,
     });
 
-    expect(f.repo.moves).toEqual([
-      { bookmarkId: f.folderLink.id, folderId: f.otherFolder.id, position: 3 },
-    ]);
+    expect(moved).toMatchObject({
+      id: f.folderLink.id,
+      folderId: f.otherFolder.id,
+      position: 3,
+    });
+    const state = await f.service.get(f.viewer, ROOM_ID);
+    expect(state.bookmarks.find((b) => b.id === f.folderLink.id)).toMatchObject(
+      {
+        folderId: f.otherFolder.id,
+        position: 3,
+      }
+    );
   });
 
   it('refuses to move a canvas or file to the top level with INVALID_TARGET', async () => {
@@ -881,7 +884,13 @@ describe('RoomTabsService moveBookmark', () => {
         })
       ).rejects.toMatchObject({ code: 'INVALID_TARGET' });
     }
-    expect(f.repo.moves).toEqual([]);
+    const state = await f.service.get(f.viewer, ROOM_ID);
+    expect(state.bookmarks.find((b) => b.id === canvas.id)?.folderId).toBe(
+      f.folder.id
+    );
+    expect(state.bookmarks.find((b) => b.id === file.id)?.folderId).toBe(
+      f.folder.id
+    );
   });
 
   it('answers NOT_FOUND for a target folder that is missing', async () => {
@@ -907,7 +916,10 @@ describe('RoomTabsService moveBookmark', () => {
         position: 0,
       })
     ).rejects.toMatchObject({ code: 'TAB_LIMIT_REACHED' });
-    expect(f.repo.moves).toEqual([]);
+    const state = await f.service.get(f.viewer, ROOM_ID);
+    expect(
+      state.bookmarks.find((b) => b.id === f.folderLink.id)?.folderId
+    ).toBe(f.folder.id);
   });
 });
 
