@@ -25,6 +25,7 @@ import {
   IconChevronRight,
   IconLayoutBoard,
   IconMessageCircle,
+  IconPaperclip,
   IconPlus,
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -34,6 +35,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CanvasViewSkeleton } from '@/features/canvases/components/canvas-view-skeleton';
+import { RoomLibrary } from '@/features/room-library/components/room-library';
 import { useCreateCanvas } from '@/services/canvases/hooks';
 import { canvasQuery, roomCanvasesQuery } from '@/services/canvases/queries';
 import { roomQuery } from '@/services/rooms/queries';
@@ -321,6 +323,13 @@ export function RoomTabs({
                   <span className="truncate">{canvas.title}</span>
                 </TabsTrigger>
               ))}
+              <TabsTrigger
+                value="files"
+                className="h-10 shrink-0 px-2 after:bottom-1!"
+              >
+                <IconPaperclip />
+                Files &amp; links
+              </TabsTrigger>
             </TabsList>
           </div>
           <Button
@@ -372,6 +381,10 @@ export function RoomTabs({
           />
         </TabsContent>
       ))}
+
+      <TabsContent value="files" className="flex min-h-0 flex-col">
+        <RoomLibrary key={roomId} roomId={roomId} onOpenCanvas={selectTab} />
+      </TabsContent>
 
       {active === null && tab !== 'messages' && (
         <TabsContent value={tab} className="flex min-h-0 flex-col">
