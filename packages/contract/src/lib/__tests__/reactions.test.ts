@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addReaction, REACTION_EMOJI_MAX, removeReaction } from './reactions';
+import { addReaction, REACTION_EMOJI_MAX, removeReaction } from '../reactions';
 
 describe('addReaction', () => {
   it('adds the first reaction of an emoji', () => {

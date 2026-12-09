@@ -7,8 +7,8 @@ import {
   type CanvasViewer,
   checkCanvas,
   type PolicyCanvas,
-} from './canvas-policy';
-import type { PolicyChannel } from './channel-policy';
+} from '../canvas-policy';
+import type { PolicyChannel } from '../channel-policy';
 
 const joined = {
   starredAt: null,
@@ -25,6 +25,7 @@ const channel = (overrides: Partial<PolicyChannel> = {}): PolicyChannel => ({
     post: 'everyone',
     reply: 'everyone',
     mentionEveryone: 'everyone',
+    tabs: 'everyone',
   },
   isDefault: false,
   archivedAt: null,

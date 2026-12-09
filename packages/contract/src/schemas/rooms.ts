@@ -24,6 +24,8 @@ export const ChannelPermissionsSchema = z.object({
   reply: ChannelAudienceSchema,
   /** Use @channel and @here. */
   mentionEveryone: ChannelAudienceSchema,
+  /** Add, remove, hide, and reorder tabs. */
+  tabs: ChannelAudienceSchema,
 });
 export type ChannelPermissions = z.infer<typeof ChannelPermissionsSchema>;
 

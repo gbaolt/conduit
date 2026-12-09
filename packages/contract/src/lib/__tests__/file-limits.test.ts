@@ -6,7 +6,7 @@ import {
   formatFileSize,
   storageFullMessage,
   WORKSPACE_STORAGE_MAX,
-} from './file-limits';
+} from '../file-limits';
 
 describe('file limits', () => {
   it('caps a file at 50 MB and a workspace at 10 GB', () => {

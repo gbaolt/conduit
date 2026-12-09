@@ -288,6 +288,7 @@ describe('CanvasCommentsService', () => {
           post: 'everyone',
           reply: 'everyone',
           mentionEveryone: 'everyone',
+          tabs: 'everyone',
         },
         membership: {
           role: 'member',

@@ -93,6 +93,7 @@ function metaSelect(scope: CanvasScopeOf) {
         postAudience: true,
         replyAudience: true,
         mentionEveryoneAudience: true,
+        tabAudience: true,
         defaultForOrganizationId: true,
         archivedAt: true,
         members: {
@@ -169,6 +170,7 @@ function toRoomPolicy(room: RoomPolicyRow): PolicyChannel {
       post: toAudience(room.postAudience),
       reply: toAudience(room.replyAudience),
       mentionEveryone: toAudience(room.mentionEveryoneAudience),
+      tabs: toAudience(room.tabAudience),
     },
     isDefault: room.defaultForOrganizationId !== null,
     archivedAt: room.archivedAt,
@@ -262,7 +264,7 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
     const [row] = await this.db.$queryRaw<AppendAccessRow[]>`
       SELECT canvas."createdById", canvas."channelId" AS "roomId",
         share."role" AS "shareRole", room."kind", room."visibility", room."postAudience",
-        room."replyAudience", room."mentionEveryoneAudience", room."defaultForOrganizationId",
+        room."replyAudience", room."mentionEveryoneAudience", room."tabAudience", room."defaultForOrganizationId",
         room."archivedAt", room_member."role" AS "roomMemberRole", room_member."starredAt",
         room_member."sectionId", room_member."notify", room_member."mutedAt", room_member."closedAt"
       FROM "Canvas" AS canvas

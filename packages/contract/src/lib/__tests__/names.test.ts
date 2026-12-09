@@ -5,7 +5,7 @@ import {
   hasNonLatinLetters,
   toAscii,
   toChannelName,
-} from './names';
+} from '../names';
 
 describe('toChannelName', () => {
   it.each([

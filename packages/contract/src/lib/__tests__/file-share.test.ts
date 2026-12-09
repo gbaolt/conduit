@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canAttachToRoom } from './file-share';
+import { canAttachToRoom } from '../file-share';
 
 const from = (
   id: string,

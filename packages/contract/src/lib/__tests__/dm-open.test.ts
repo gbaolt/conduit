@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isDmOpen } from './dm-open';
+import { isDmOpen } from '../dm-open';
 
 const closed = new Date('2026-11-10T10:00:00Z');
 
