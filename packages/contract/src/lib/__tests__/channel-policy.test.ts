@@ -9,7 +9,7 @@ import {
   channelPolicy,
   checkChannel,
   type PolicyChannel,
-} from './channel-policy';
+} from '../channel-policy';
 
 type Persona = {
   role: WorkspaceRole;

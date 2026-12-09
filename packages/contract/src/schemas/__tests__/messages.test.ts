@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ReactionInputSchema } from './messages';
+import { ReactionInputSchema } from '../messages';
 
 const accepts = (emoji: string) =>
   ReactionInputSchema.safeParse({ messageId: 'm1', emoji }).success;

@@ -322,7 +322,8 @@ def journey_channel(run):
 
     page = run.page
     run.visit(APP)
-    page.get_by_role("button", name="Add channels").click(timeout=NAV_TIMEOUT)
+    nav = page.get_by_role("navigation", name="Channels and direct messages")
+    nav.get_by_role("group", name="Channels").get_by_role("button", name="Add channels").click(timeout=NAV_TIMEOUT)
     page.get_by_role("menuitem", name="Create a new channel").click()
     dialog = page.get_by_role("dialog", name="Create a channel")
     name = f"verify-{int(time.time())}"
@@ -333,8 +334,8 @@ def journey_channel(run):
     expect(page.get_by_role("heading", name=name, level=1)).to_be_visible(timeout=NAV_TIMEOUT)
     run.shot("new channel open")
     run.visit()
-    nav = page.get_by_role("navigation", name="Channels")
-    expect(nav.get_by_role("link", name=name)).to_be_visible(timeout=NAV_TIMEOUT)
+    nav = page.get_by_role("navigation", name="Channels and direct messages")
+    expect(nav.get_by_role("link", name=channel_link(name))).to_be_visible(timeout=NAV_TIMEOUT)
     run.shot("channel in sidebar after reload")
     run.check(True, f"#{name} is in the sidebar after a reload")
 
@@ -365,8 +366,8 @@ def journey_invite(run):
 
 
 def channel_link(name):
-    """A sidebar channel link's accessible name, which reads "<name> , unread" while it has unread messages."""
-    return re.compile(rf"^{re.escape(name)}( , unread)?$")
+    """A sidebar channel link's accessible name, which may end with `, unread`, `, draft`, or `, muted`."""
+    return re.compile(rf"^{re.escape(name)}( , (unread|draft|muted))*$")
 
 
 def journey_seed(run):
@@ -389,7 +390,7 @@ def sign_in_seeded(run, email, seed):
     page.get_by_label("Email").fill(email)
     page.get_by_label("Password", exact=True).fill(seed["password"])
     page.get_by_role("button", name="Sign in").click()
-    nav = page.get_by_role("navigation", name="Channels")
+    nav = page.get_by_role("navigation", name="Channels and direct messages")
     # The sidebar first renders a "Workspace" placeholder and an empty list, so wait for the real names.
     expect(nav.get_by_role("button", name=seed["workspace"])).to_be_visible(timeout=NAV_TIMEOUT)
     expect(nav.get_by_role("link", name=channel_link(seed["channel"]))).to_be_visible(timeout=NAV_TIMEOUT)
@@ -407,7 +408,7 @@ def journey_catchup(run):
     if button.is_disabled():
         run.shot("nothing unread")
         sign_in_seeded(run, seed["poster"], seed)
-        page.get_by_role("navigation", name="Channels").get_by_role("link", name=channel_link(seed["channel"])).click()
+        page.get_by_role("navigation", name="Channels and direct messages").get_by_role("link", name=channel_link(seed["channel"])).click()
         box = page.get_by_role("textbox", name=f"Message #{seed['channel']}")
         text = f"Verification ping {int(time.time())}: the launch checklist is on track."
         box.click(timeout=NAV_TIMEOUT)
@@ -447,7 +448,7 @@ def journey_summary(run):
     seed = json.loads(SEED.read_text())
     page = run.page
     channel = seed["channel"]
-    page.get_by_role("navigation", name="Channels").get_by_role("link", name=channel_link(channel)).click(timeout=NAV_TIMEOUT)
+    page.get_by_role("navigation", name="Channels and direct messages").get_by_role("link", name=channel_link(channel)).click(timeout=NAV_TIMEOUT)
     expect(page.get_by_role("heading", name=channel, level=1)).to_be_visible(timeout=NAV_TIMEOUT)
     page.wait_for_load_state("networkidle", timeout=NAV_TIMEOUT)
     # The header's copy of the actions button comes after the sidebar's, and only it carries the summary rows.

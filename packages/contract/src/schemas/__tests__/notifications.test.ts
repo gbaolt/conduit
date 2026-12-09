@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { UpdateNotificationSettingsInputSchema } from './notifications';
+import { UpdateNotificationSettingsInputSchema } from '../notifications';
 
 const parse = (input: unknown) =>
   UpdateNotificationSettingsInputSchema.safeParse(input).success;

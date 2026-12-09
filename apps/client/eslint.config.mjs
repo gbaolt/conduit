@@ -13,7 +13,7 @@ const featureDeps = {
   messages: ['rooms', 'channels', 'dms'],
   feed: ['rooms', 'messages'],
   threads: ['rooms', 'messages'],
-  directoris: ['workspace', 'channels'],
+  directories: ['workspace', 'channels'],
   files: ['rooms', 'messages'],
   search: ['rooms', 'messages', 'files', 'ask'],
   ask: ['rooms', 'messages'],

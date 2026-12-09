@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ActivityKind, FeedEntry } from '@/schemas/feed';
 
-import { foldFeed, rankFeed } from './feed-ranking';
+import { foldFeed, rankFeed } from '../feed-ranking';
 
 const MINUTE = 60_000;
 
