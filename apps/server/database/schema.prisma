@@ -55,6 +55,8 @@ model User {
   canvasComments        CanvasComment[]
   canvasVersions        CanvasVersion[]
   canvasAwareness       CanvasAwareness[]
+  roomFoldersCreated    RoomFolder[]           @relation("RoomFolderCreatedBy")
+  roomBookmarksCreated  RoomBookmark[]         @relation("RoomBookmarkCreatedBy")
 }
 
 model Session {
@@ -97,6 +99,8 @@ model Organization {
   canvases             Canvas[]
   canvasCommentThreads CanvasCommentThread[]
   canvasVersions       CanvasVersion[]
+  roomFolders          RoomFolder[]
+  roomBookmarks        RoomBookmark[]
 }
 
 model Member {
@@ -248,6 +252,8 @@ model Room {
   postAudience             ChannelAudience   @default(EVERYONE) // who can start a message
   replyAudience            ChannelAudience   @default(EVERYONE) // who can reply in a thread
   mentionEveryoneAudience  ChannelAudience   @default(EVERYONE) // who can use @channel and @here
+  tabAudience              ChannelAudience   @default(EVERYONE) // who can add, remove, hide, and reorder tabs
+  tabLayout                Json              @default("{\"order\":[],\"hidden\":[]}")
   defaultForOrganizationId String?           @unique // set only on the workspace's default channel
   createdById              String?
   createdBy                User?             @relation("ChannelCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -265,6 +271,9 @@ model Room {
   activityItems            ActivityItem[]
   files                    File[]
   canvases                 Canvas[]
+  folders                  RoomFolder[]
+  bookmarks                RoomBookmark[]
+  messageLinks             MessageLink[]
 
   @@unique([organizationId, name])
   @@map("Channel")
@@ -333,6 +342,7 @@ model Message {
   /// `MessageFile[]`, copied from the attached `File` rows when the message is sent, so the live stream carries them.
   files             Json           @default("[]")
   attachedFiles     File[]
+  links             MessageLink[]
   pinnedAt          DateTime?
   pinnedById        String?
   editedAt          DateTime?
@@ -381,6 +391,7 @@ model File {
   /// The original a copy was attached from, or null for an upload. A copy of a copy points at the original.
   /// No foreign key, so the link outlives the original's row and an admin can still find every copy.
   sourceFileId   String?
+  bookmarks      RoomBookmark[]
 
   @@index([sourceFileId])
   @@index([organizationId, createdAt, id])
@@ -709,6 +720,7 @@ model Canvas {
   versions         CanvasVersion[]
   yjsUpdates       CanvasYjsUpdate[]
   awareness        CanvasAwareness[]
+  bookmarks        RoomBookmark[]
 
   @@index([organizationId, roomId])
   @@index([organizationId, updatedAt(sort: Desc)])
@@ -820,4 +832,70 @@ model CanvasVersion {
   createdAt      DateTime             @default(now())
 
   @@index([canvasId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
+enum RoomBookmarkKind {
+  LINK
+  CANVAS
+  FILE
+}
+
+/// App-owned. A folder tab in a room's tab strip that groups links, canvases, and files.
+model RoomFolder {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  roomId         String         @map("channelId")
+  room           Room           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  name           String
+  createdById    String
+  createdBy      User           @relation("RoomFolderCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt      DateTime       @default(now())
+  bookmarks      RoomBookmark[]
+
+  @@unique([roomId, name])
+  @@index([organizationId])
+}
+
+/// App-owned. A link, canvas, or file pinned to a room's tab strip or inside a folder.
+model RoomBookmark {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  roomId         String           @map("channelId")
+  room           Room             @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  folderId       String?
+  folder         RoomFolder?      @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  kind           RoomBookmarkKind
+  title          String
+  emoji          String?
+  url            String?
+  canvasId       String?
+  canvas         Canvas?          @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  fileId         String?
+  file           File?            @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  position       Int
+  createdById    String
+  createdBy      User             @relation("RoomBookmarkCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt      DateTime         @default(now())
+
+  @@index([roomId, folderId, position])
+  @@index([organizationId])
+  @@index([canvasId])
+  @@index([fileId])
+}
+
+/// App-owned. Every http/https URL extracted from a message, for the room's Files & links tab.
+model MessageLink {
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  roomId    String   @map("channelId")
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  url       String
+  domain    String
+  position  Int
+  createdAt DateTime @default(now())
+
+  @@id([messageId, position])
+  @@index([roomId, createdAt])
 }

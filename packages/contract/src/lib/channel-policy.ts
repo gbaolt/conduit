@@ -101,6 +101,11 @@ export const channelPolicy = {
   sendMessage: { allow: permitted('post') },
   reply: { allow: permitted('reply') },
   mentionEveryone: { allow: permitted('mentionEveryone') },
+  editTabs: {
+    allow: (role, channel) =>
+      channel.kind === 'dm' ? isIn(channel) : permitted('tabs')(role, channel),
+  },
+  editFolders: { allow: anyMember },
   setPermissions: { allow: adminOrManager, notInDm: true },
   deleteOthersMessages: { allow: adminOrManager, notInDm: true },
   moveToSection: { allow: anyMember, notInDm: true },

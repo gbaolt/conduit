@@ -28,6 +28,7 @@ const room = {
   postAudience: 'MANAGERS',
   replyAudience: 'EVERYONE',
   mentionEveryoneAudience: 'MANAGERS',
+  tabAudience: 'EVERYONE',
   defaultForOrganizationId: scope.organizationId,
   archivedAt: new Date(1),
   members: [
@@ -83,6 +84,7 @@ it('uses the same document projection and room policy for reads and writes', asy
         post: 'managers',
         reply: 'everyone',
         mentionEveryone: 'managers',
+        tabs: 'everyone',
       },
       isDefault: true,
       archivedAt: room.archivedAt,
