@@ -21,7 +21,7 @@ export function ComposerAttachments({
   if (uploads.length === 0) return null;
 
   return (
-    <Attachments className="px-2 pb-2">
+    <Attachments className="p-1 pb-0">
       {uploads.map((upload) => (
         <Attachment
           key={upload.localId}

@@ -6,7 +6,7 @@ import {
   formatFileSize,
   type MessageFile,
 } from '@conduit/contract';
-import { buttonVariants } from '@conduit/ui/components/button';
+import { Button, buttonVariants } from '@conduit/ui/components/button';
 import {
   Dialog,
   DialogContent,
@@ -38,10 +38,11 @@ function FileViewerText({ file }: { file: MessageFile }) {
       </p>
     );
   }
+
   if (!data) return <Skeleton className="absolute inset-0" />;
 
   return (
-    <CodeBlock className="my-0 h-full [&_pre]:h-full [&_pre]:max-h-none">
+    <CodeBlock className="my-0 h-full rounded-lg [&_pre]:h-full [&_pre]:max-h-none">
       <CodeBlockHeader language={file.name}>
         {data.truncated && (
           <span className="pr-1 font-sans">Showing the first 64 KB</span>
@@ -71,10 +72,10 @@ export function FileViewer({
 
   return (
     <Dialog open={file !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex h-[min(90vh,960px)] flex-col gap-3 sm:max-w-[min(92vw,1200px)]">
+      <DialogContent className="bg-background flex h-[min(90vh,960px)] flex-col gap-3 rounded-xl p-2.5 sm:max-w-[min(92vw,1200px)]">
         {file && (
           <>
-            <DialogHeader className="flex-row items-center gap-2 pr-10">
+            <DialogHeader className="flex-row items-center gap-2 px-2 pr-10">
               <DialogTitle className="min-w-0 truncate">
                 {file.name}
               </DialogTitle>
@@ -82,21 +83,24 @@ export function FileViewer({
                 {formatFileSize(file.size)}
               </span>
               {url && (
-                <a
-                  href={url.downloadUrl}
-                  download={file.name}
-                  className={buttonVariants({
-                    variant: 'outline',
-                    size: 'sm',
-                    className: 'ml-auto',
-                  })}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  nativeButton={false}
+                  render={
+                    <a
+                      href={url.downloadUrl}
+                      download={file.name}
+                      className="ml-auto"
+                    />
+                  }
                 >
                   <IconDownload data-icon="inline-start" />
                   Download
-                </a>
+                </Button>
               )}
             </DialogHeader>
-            <div className="bg-muted relative min-h-0 flex-1 overflow-hidden rounded-md">
+            <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg">
               {kind === 'text' && <FileViewerText file={file} />}
               {kind !== 'text' && !url?.viewUrl && (
                 <Skeleton className="absolute inset-0" />
