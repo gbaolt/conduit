@@ -51,7 +51,7 @@ import { isUnread, sidebarStateQuery } from '@/services/activity/queries';
 import { useMarkRoomsRead } from '@/services/rooms/hooks';
 
 import { useStoredGroups } from '../hooks/use-stored-groups';
-import { useRoomDndDrop } from './room-dnd';
+import { RoomDndSection, useRoomDndDrop } from './room-dnd';
 
 const RoomGroupContext = createContext<{
   collapsed: boolean;
@@ -61,6 +61,7 @@ const RoomGroupContext = createContext<{
   activeRoomId: string | undefined;
   /** The id of the element that names the group. */
   labelId: string | undefined;
+  sortable: boolean;
 }>({
   collapsed: false,
   toggle: () => {},
@@ -68,17 +69,21 @@ const RoomGroupContext = createContext<{
   toggleUnreadsOnly: () => {},
   activeRoomId: undefined,
   labelId: undefined,
+  sortable: false,
 });
 
 /**
  * A collapsible sidebar group of rooms. Collapsing it, and showing only its unread rooms, are remembered per
- * workspace under `id`. Inside `RoomDnd` it is also where a dragged row lands.
+ * workspace under `id`. Inside `RoomDnd` it is also where a dragged row lands, and a `sortable` group moves
+ * by its `RoomDndSectionHandle`.
  */
 export function RoomGroup({
   id,
+  sortable = false,
   children,
 }: {
   id: string;
+  sortable?: boolean;
   children: ReactNode;
 }) {
   const { activeWorkspace } = useWorkspace();
@@ -93,6 +98,15 @@ export function RoomGroup({
   const { roomId } = useParams<{ roomId?: string }>();
   const drop = useRoomDndDrop(id);
   const labelId = useId();
+  const groupProps = {
+    ref: drop.ref,
+    role: 'group',
+    'aria-labelledby': labelId,
+    'data-drop-over': drop.over || undefined,
+    className:
+      'data-drop-over:bg-sidebar-accent/60 data-drop-over:ring-sidebar-ring/60 rounded-md transition-[background-color,box-shadow] duration-150 ease-out ring-inset data-drop-over:ring-1',
+    children,
+  };
 
   return (
     <RoomGroupContext
@@ -103,17 +117,14 @@ export function RoomGroup({
         toggleUnreadsOnly: () => unreadsOnly.toggle(id),
         activeRoomId: roomId,
         labelId,
+        sortable,
       }}
     >
-      <SidebarGroup
-        ref={drop.ref}
-        role="group"
-        aria-labelledby={labelId}
-        data-drop-over={drop.over || undefined}
-        className="data-drop-over:bg-sidebar-accent/60 data-drop-over:ring-sidebar-ring/60 rounded-md transition-[background-color,box-shadow] duration-150 ease-out ring-inset data-drop-over:ring-1"
-      >
-        {children}
-      </SidebarGroup>
+      {sortable ? (
+        <RoomDndSection value={id} {...groupProps} />
+      ) : (
+        <SidebarGroup {...groupProps} />
+      )}
     </RoomGroupContext>
   );
 }
@@ -278,7 +289,7 @@ export function RoomGroupJump({
   name: string;
   items: RoomGroupJumpItem[];
 }) {
-  const { collapsed } = use(RoomGroupContext);
+  const { collapsed, sortable } = use(RoomGroupContext);
   if (!collapsed || items.length === 0) return null;
 
   return (
@@ -287,8 +298,8 @@ export function RoomGroupJump({
         render={
           <SidebarGroupAction
             aria-label={`More conversations in ${name}`}
-            // Left of the "More actions" button.
-            className="right-9"
+            // Left of the "More actions" button, and of a sortable group's grip.
+            className={sortable ? 'right-15' : 'right-9'}
           />
         }
       >
