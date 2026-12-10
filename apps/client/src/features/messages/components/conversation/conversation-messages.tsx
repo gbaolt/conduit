@@ -26,6 +26,7 @@ import { buildLog, dayLabel } from '../../lib/group-messages';
 import type { Author } from '../message/message';
 import { MessagePending } from '../message/message-pending';
 import { MessageRow } from '../message/message-row';
+import { ConversationTyping } from './conversation-typing';
 import { NewMarker } from './new-marker';
 
 function DayDivider({ date }: { date: Date }) {
@@ -285,6 +286,7 @@ export function ConversationMessages({
                 )}
               </MessageScrollerItem>
             ))}
+            <ConversationTyping roomId={roomId} parentId={parentId} />
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-height,8rem)+0.5rem)]" />
