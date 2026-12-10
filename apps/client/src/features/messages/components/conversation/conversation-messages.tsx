@@ -142,15 +142,17 @@ function ScrollToTarget({
   return null;
 }
 
-/** Up and Down move between rows. Escape hands focus back to the composer. */
+/** Up and Down move between focusable message rows. Escape hands focus back to the composer. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const row = (event.target as HTMLElement).closest<HTMLElement>(
-    '[data-slot="message"]'
+    '[data-slot="message"][tabindex]'
   );
   if (!row || event.target !== row) return;
 
   const rows = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="message"]')
+    event.currentTarget.querySelectorAll<HTMLElement>(
+      '[data-slot="message"][tabindex]'
+    )
   );
   const next = rows[rows.indexOf(row) + (event.key === 'ArrowUp' ? -1 : 1)];
   if (next) {

@@ -75,10 +75,10 @@ export function ConversationTyping({
       variant="log"
       className="animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:slide-in-from-bottom-0 items-center px-5 pt-2 duration-150 ease-out"
     >
-      <UI.MessageAvatar className="flex items-center">
+      <UI.MessageAvatar>
         <TypingAvatars authors={authors} />
       </UI.MessageAvatar>
-      <UI.MessageContent className="flex items-center">
+      <UI.MessageContent>
         <UI.TypingIndicator>{text}</UI.TypingIndicator>
       </UI.MessageContent>
     </UI.Message>
