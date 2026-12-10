@@ -14,6 +14,7 @@ import {
   RoomItemDraft,
   RoomItemLabel,
   RoomItemMuted,
+  RoomItemUnreadDot,
 } from '@/features/rooms/components/room-sidebar';
 import { sessionQuery } from '@/services/auth/queries';
 import { dmTitle } from '@/services/dms/dm-title';
@@ -85,6 +86,7 @@ export function DmItem({ dm }: { dm: Dm }) {
           <RoomItemLabel>{title}</RoomItemLabel>
           <RoomItemDraft />
           <RoomItemMuted />
+          <RoomItemUnreadDot />
         </RoomItemButton>
         <DmActionsDropdown
           dm={dm}
