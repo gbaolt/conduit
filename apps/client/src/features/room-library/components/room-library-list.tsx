@@ -59,7 +59,8 @@ export function RoomLibraryList({
   });
   const sentinel = useLoadMore(
     onLoadMore,
-    hasNextPage && !isFetchingNextPage && !isFetchNextPageError,
+    // Dimmed rows are the last filter's, so their next page is not this filter's.
+    hasNextPage && !dimmed && !isFetchingNextPage && !isFetchNextPageError,
     items.length
   );
 

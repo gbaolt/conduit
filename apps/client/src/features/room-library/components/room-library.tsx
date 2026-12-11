@@ -46,9 +46,13 @@ export function RoomLibrary({
   let content: ReactNode;
   if (library.isError && !library.data && !library.isFetching) {
     content = <RoomLibraryError onRetry={() => void library.refetch()} />;
-  } else if (!library.data) {
+  } else if (
+    !library.data ||
+    // The last filter's empty result says nothing about the next one.
+    (library.isPlaceholderData && items.length === 0)
+  ) {
     content = <RoomLibrarySkeleton />;
-  } else if (items.length === 0) {
+  } else if (items.length === 0 && !library.hasNextPage) {
     content = <RoomLibraryEmpty filter={filter} query={query} />;
   } else {
     content = (

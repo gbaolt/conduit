@@ -46,7 +46,6 @@ function RoomLibraryFileDownload({ file }: { file: ListedFile }) {
         // The link is not signed yet, as on a first tap: sign it now, then download.
         event.preventDefault();
         setWanted(true);
-        const anchor = event.currentTarget;
         void queryClient
           .fetchQuery(fileUrlsQuery([file.id]))
           .catch(() => null)
@@ -57,8 +56,11 @@ function RoomLibraryFileDownload({ file }: { file: ListedFile }) {
               toast.error('Could not download the file. Try again.');
               return;
             }
-            anchor.href = url;
-            anchor.click();
+            // A detached anchor, so the click does not come back into this handler.
+            Object.assign(document.createElement('a'), {
+              href: url,
+              download: file.name,
+            }).click();
           });
       }}
     >

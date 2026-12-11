@@ -27,15 +27,14 @@ export function RoomLibrarySkeleton() {
   return (
     <RoomLibraryItems>
       {SKELETON_TITLE_WIDTHS.map((width) => (
-        <li
-          key={width}
-          // The transparent border matches the loaded rows' height, so nothing moves when they arrive.
-          className="flex items-center gap-3 border border-transparent px-4 py-2.5"
-        >
-          <Skeleton className="size-9 shrink-0 rounded-md" />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className={`h-4 max-w-full ${width}`} />
-            <Skeleton className="h-3 w-32 max-w-full" />
+        <li key={width}>
+          {/* Bordered like the row buttons inside each loaded `li`, so nothing moves when they arrive. */}
+          <div className="flex items-center gap-3 border border-transparent px-4 py-2.5">
+            <Skeleton className="size-9 shrink-0 rounded-md" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <Skeleton className={`h-4 max-w-full ${width}`} />
+              <Skeleton className="h-3 w-32 max-w-full" />
+            </div>
           </div>
         </li>
       ))}
