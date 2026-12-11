@@ -19,6 +19,7 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate-deploy": "prisma migrate deploy",
     "db:backfill-default-channels": "tsx scripts/backfill-default-channels.ts",
+    "db:backfill-message-links": "tsx scripts/backfill-message-links.ts",
     "db:backfill-search": "tsx scripts/backfill-search.ts",
     "probe:search": "tsx scripts/probe-search.ts",
     "measure:delivery": "tsx scripts/measure-delivery.ts",

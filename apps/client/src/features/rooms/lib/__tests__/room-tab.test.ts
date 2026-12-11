@@ -13,6 +13,12 @@ describe('resolveRoomTab', () => {
     expect(resolveRoomTab('messages', 'pending')).toBe('messages');
   });
 
+  it('opens Files & links without waiting for the canvases', () => {
+    expect(resolveRoomTab('files', 'pending')).toBe('files');
+    expect(resolveRoomTab('files', 'failed')).toBe('files');
+    expect(resolveRoomTab('files', ['c1'])).toBe('files');
+  });
+
   it('waits for the canvases before opening one', () => {
     expect(resolveRoomTab('c1', 'pending')).toBeNull();
     expect(resolveRoomTab('canvas', 'pending')).toBeNull();
@@ -44,6 +50,11 @@ describe('prefetchTargetCanvasId', () => {
     expect(prefetchTargetCanvasId('c1', 'c1')).toBe('c1');
     expect(prefetchTargetCanvasId('canvas', 'c1')).toBe('c1');
     expect(prefetchTargetCanvasId(validCuid, validCuid)).toBe(validCuid);
+  });
+
+  it('never treats Files & links as a canvas to warm', () => {
+    expect(prefetchTargetCanvasId('files', 'files')).toBeNull();
+    expect(prefetchTargetCanvasId('files', null)).toBeNull();
   });
 
   it('returns null when active resolved to Messages', () => {
@@ -103,6 +114,12 @@ describe('updateMountedCanvasTabs', () => {
       2
     );
     expect(evicted).toEqual(['c1', 'c3']);
+  });
+
+  it('never mounts Files & links as a canvas', () => {
+    expect(updateMountedCanvasTabs([], 'files', null)).toEqual([]);
+    expect(updateMountedCanvasTabs(['c1'], 'files', ['c1'])).toEqual(['c1']);
+    expect(updateMountedCanvasTabs(['c1'], 'files', null)).toEqual(['c1']);
   });
 
   it('prunes canvases removed from the room', () => {

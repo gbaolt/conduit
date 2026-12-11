@@ -10,6 +10,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { NewActivityItem } from '@/feed/domain/feed.repository';
 import { createActivityItems } from '@/feed/infrastructure/activity-items';
 import { PrismaService } from '@/infrastructure/database/prisma.service';
+import { messageLinksIn } from '@/messages/domain/message-links';
 import type {
   MessageMentions,
   MessagesRepository,
@@ -52,6 +53,26 @@ function mentionColumns(mentions: MessageMentions) {
     mentionsChannel: mentions.channel,
     mentionsHere: mentions.here,
   };
+}
+
+/**
+ * Writes the body's links for the room's Files & links tab. They keep the message's original `createdAt`, so an edit
+ * does not move them in the tab.
+ */
+async function writeLinks(
+  tx: Prisma.TransactionClient,
+  message: Pick<MessageRow, 'id' | 'roomId' | 'body' | 'createdAt'>
+) {
+  const links = messageLinksIn(message.body);
+  if (links.length === 0) return;
+  await tx.messageLink.createMany({
+    data: links.map((link) => ({
+      ...link,
+      messageId: message.id,
+      roomId: message.roomId,
+      createdAt: message.createdAt,
+    })),
+  });
 }
 
 /** Message rows. Returns contract types, so no Prisma row leaves this file. */
@@ -290,6 +311,7 @@ export class PrismaMessagesRepository implements MessagesRepository {
         });
       }
       await createActivityItems(tx, input.items(toMessage(row)));
+      await writeLinks(tx, row);
       await markForSearch(tx, row.roomId, [
         { kind: 'message', targetId: row.id },
         ...files.map((file) => ({ kind: 'file' as const, targetId: file.id })),
@@ -321,6 +343,8 @@ export class PrismaMessagesRepository implements MessagesRepository {
         },
       });
       await createActivityItems(tx, mentionItems);
+      await tx.messageLink.deleteMany({ where: { messageId } });
+      await writeLinks(tx, row);
       await markForSearch(tx, row.roomId, [
         { kind: 'message', targetId: row.id },
       ]);
@@ -346,6 +370,7 @@ export class PrismaMessagesRepository implements MessagesRepository {
       if (count === 0) return;
 
       await tx.activityItem.deleteMany({ where: { messageId } });
+      await tx.messageLink.deleteMany({ where: { messageId } });
       // The cleanup sweep removes the objects. Until then the bytes still count toward the cap.
       const removed = await tx.file.updateManyAndReturn({
         where: { messageId, deletedAt: null },
