@@ -42,7 +42,7 @@ export function RoomLibrary({
   const items = library.data?.pages.flatMap((page) => page.items) ?? [];
 
   let content: ReactNode;
-  if (library.isError && !library.data) {
+  if (library.isError && !library.data && !library.isFetching) {
     content = <RoomLibraryError onRetry={() => void library.refetch()} />;
   } else if (!library.data) {
     content = <RoomLibrarySkeleton />;

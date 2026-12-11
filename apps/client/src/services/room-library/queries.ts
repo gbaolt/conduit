@@ -30,5 +30,7 @@ export const roomLibraryQuery = ({
     queryKey: [...roomLibraryKey(roomId), filter, sort, search ?? ''],
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    // Messages add and remove items without invalidating this key, so each visit refetches.
+    staleTime: 0,
   });
 };

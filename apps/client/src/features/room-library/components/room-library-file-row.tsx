@@ -34,13 +34,16 @@ function RoomLibraryFileDownload({ file }: { file: ListedFile }) {
 
   return (
     <a
-      href={href}
+      href={href ?? '#'}
       download={file.name}
       className={roomLibraryAnchorClass}
       onPointerEnter={() => setWanted(true)}
       onFocus={() => setWanted(true)}
       onClick={(event) => {
-        if (!href) event.preventDefault();
+        if (!href) {
+          event.preventDefault();
+          setWanted(true);
+        }
       }}
     >
       <RoomLibraryFileBody file={file} />
