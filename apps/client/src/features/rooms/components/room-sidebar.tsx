@@ -73,7 +73,7 @@ const RoomGroupContext = createContext<{
 /**
  * A collapsible sidebar group of rooms. Collapsing it, and showing only its unread rooms, are remembered per
  * workspace under `id`. Inside `RoomDnd` it is also where a dragged row lands, and a `sortable` group moves
- * by its `RoomDndSectionHandle`.
+ * when the viewer drags it.
  */
 export function RoomGroup({
   id,
@@ -143,8 +143,7 @@ export function RoomGroupLabel({
           type="button"
           aria-expanded={!collapsed}
           onClick={toggle}
-          // Room for the action row on the right, so a long name truncates before the grip and the menu.
-          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 pr-12 text-left"
+          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 text-left"
         />
       }
     >

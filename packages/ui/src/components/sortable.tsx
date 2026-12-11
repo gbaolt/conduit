@@ -508,8 +508,9 @@ function SortableItem({
           className
         ),
       },
-      props,
-      handleProps
+      // The caller's props come last, so it can replace an attribute such as the handle's button role.
+      handleProps,
+      props
     ),
     render,
     state: {

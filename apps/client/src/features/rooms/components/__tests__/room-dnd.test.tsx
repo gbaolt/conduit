@@ -22,7 +22,6 @@ import {
   RoomDnd,
   RoomDndItem,
   RoomDndSection,
-  RoomDndSectionHandle,
   useRoomDndDrop,
 } from '../room-dnd';
 
@@ -113,18 +112,26 @@ function Harness({
     >
       <Group id="starred" testId="group-starred" />
       {SECTIONS.map(({ id, name }) => (
-        <RoomDndSection key={id} value={id} data-testid={`section-${id}`}>
-          <RoomDndSectionHandle name={name} />
+        <RoomDndSection
+          key={id}
+          value={id}
+          role="group"
+          aria-label={name}
+          data-testid={`section-${id}`}
+        >
           <Group id={id} testId={`drop-${id}`} />
+          {/* The row sits inside a section, so a press on it must drag the row, not the section. */}
+          {id === 'c' && (
+            <RoomDndItem
+              item={item}
+              preview={<span>Dragging general</span>}
+              data-testid="row"
+            >
+              <a href="#general">general</a>
+            </RoomDndItem>
+          )}
         </RoomDndSection>
       ))}
-      <RoomDndItem
-        item={item}
-        preview={<span>Dragging general</span>}
-        data-testid="row"
-      >
-        <a href="#general">general</a>
-      </RoomDndItem>
     </RoomDnd>
   );
 }
@@ -151,12 +158,11 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 100));
   });
 
-const handle = (name: string) =>
-  screen.getByRole('button', { name: `Reorder ${name}` });
+const section = (name: string) => screen.getByRole('group', { name });
 const announcement = () => screen.getByRole('status').textContent;
 
 async function pickUp(name: string) {
-  fireEvent.keyDown(handle(name), { code: 'Space', key: ' ' });
+  fireEvent.keyDown(section(name), { code: 'Space', key: ' ' });
   await settle();
 }
 
@@ -268,17 +274,52 @@ describe('row drop on a group', () => {
   });
 });
 
-describe('drag handles', () => {
-  it('gives a handle to each section and to nothing else', () => {
+describe('whole section as the drag trigger', () => {
+  it('renders no grip and keeps each section a focusable group', () => {
     setup();
 
-    const handles = screen.getAllByRole('button', { name: /^Reorder / });
-
-    expect(handles.map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Reorder Alpha',
-      'Reorder Beta',
-      'Reorder Gamma',
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(SECTIONS.map(({ name }) => section(name).tabIndex)).toEqual([
+      0, 0, 0,
     ]);
-    expect(screen.getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('does not start a section move from Space on a link inside it', async () => {
+    const { onSectionsChange } = setup();
+
+    fireEvent.keyDown(screen.getByRole('link', { name: 'general' }), {
+      code: 'Space',
+      key: ' ',
+    });
+    await settle();
+
+    expect(announcement()).not.toContain('Grabbed');
+    expect(onSectionsChange).not.toHaveBeenCalled();
+  });
+
+  // The TouchSensor waits 250ms before it picks anything up.
+  const holdTouch = async (target: Element) => {
+    fireEvent.touchStart(target, {
+      touches: [{ clientX: 10, clientY: 320 }],
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+  };
+
+  it('picks the section up on a touch long-press outside its rows', async () => {
+    setup();
+
+    await holdTouch(section('Gamma'));
+
+    expect(announcement()).toContain('Grabbed Gamma');
+  });
+
+  it('leaves a touch long-press on a row to the row menu', async () => {
+    setup();
+
+    await holdTouch(screen.getByRole('link', { name: 'general' }));
+
+    expect(announcement()).not.toContain('Grabbed');
   });
 });
