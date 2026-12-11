@@ -143,8 +143,8 @@ export function RoomGroupLabel({
           type="button"
           aria-expanded={!collapsed}
           onClick={toggle}
-          // Room for the jump and menu buttons, so a long name truncates before them.
-          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 pr-14 text-left md:pr-12"
+          // Room for the jump and menu buttons plus 4px, so a long name truncates before them.
+          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 pr-16 text-left md:pr-13"
         />
       }
     >

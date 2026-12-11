@@ -352,13 +352,17 @@ describe('whole section as the drag trigger', () => {
     await holdTouch(section('Gamma'));
     expect(announcement()).toContain('Grabbed Gamma');
     // Touch events stay on the element the touch started on.
+    fireEvent.touchMove(section('Gamma'), {
+      touches: [{ clientX: 10, clientY: 120 }],
+    });
+    await settle();
     fireEvent.touchEnd(section('Gamma'), {
-      changedTouches: [{ clientX: 10, clientY: 320 }],
+      changedTouches: [{ clientX: 10, clientY: 120 }],
     });
     await settle();
 
     expect(announcement()).toContain('Dropped Gamma');
-    expect(onSectionsChange).not.toHaveBeenCalled();
+    expect(onSectionsChange).toHaveBeenCalledWith(['c', 'a', 'b']);
   });
 
   it('leaves a touch long-press on a row to the row menu', async () => {

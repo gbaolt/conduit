@@ -73,7 +73,7 @@ const MODIFIERS = [sectionsMoveVertically];
 
 /** Marks a row, and the header buttons that open a menu. A press on either never moves its section. */
 const ROW = '[data-room-dnd-row]';
-const MENU_BUTTONS = '[data-room-dnd-skip]';
+const SKIP = '[data-room-dnd-skip]';
 
 // A press on a header button opens its menu, and the press may slide onto an item. The row's own drag
 // still starts, because a row is not inside the header buttons.
@@ -82,8 +82,7 @@ class RoomMouseSensor extends MouseSensor {
     ({ eventName, handler }) => ({
       eventName,
       handler: (event, options) =>
-        !(event.target as Element).closest(MENU_BUTTONS) &&
-        handler(event, options),
+        !(event.target as Element).closest(SKIP) && handler(event, options),
     })
   );
 }
@@ -94,7 +93,7 @@ class SectionTouchSensor extends TouchSensor {
     ({ eventName, handler }) => ({
       eventName,
       handler: (event, options) =>
-        !(event.target as Element).closest(`${ROW}, ${MENU_BUTTONS}`) &&
+        !(event.target as Element).closest(`${ROW}, ${SKIP}`) &&
         handler(event, options),
     })
   );
