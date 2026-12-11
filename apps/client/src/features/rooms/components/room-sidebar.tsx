@@ -143,7 +143,8 @@ export function RoomGroupLabel({
           type="button"
           aria-expanded={!collapsed}
           onClick={toggle}
-          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 text-left"
+          // Room for the action row on the right, so a long name truncates before the grip and the menu.
+          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 pr-12 text-left"
         />
       }
     >
@@ -240,7 +241,8 @@ export function RoomGroupMenu({
 export function RoomGroupActions({ children }: { children: ReactNode }) {
   return (
     // The buttons are absolutely placed on their own; inside the row they flow, keeping relative for their hit area.
-    <div className="absolute top-3.5 right-3 flex items-center gap-1 *:relative *:top-auto *:right-auto group-data-[collapsible=icon]:hidden">
+    // Below md each button's hit area reaches 8px past it, so a 16px gap keeps neighbouring areas apart.
+    <div className="absolute top-3.5 right-3 flex items-center gap-4 *:relative *:top-auto *:right-auto md:gap-1">
       {children}
     </div>
   );

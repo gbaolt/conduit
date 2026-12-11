@@ -34,6 +34,7 @@ import {
   createContext,
   type ReactNode,
   use,
+  useEffect,
   useRef,
   useState,
 } from 'react';
@@ -121,6 +122,8 @@ export function RoomDnd({
   const [row, setRow] = useState<RoomDndDrag | null>(null);
   const [sorting, setSorting] = useState(false);
   const restoreClick = useRef<(() => void) | null>(null);
+  // A drag cut short by unmounting fires no end event, so the click listener goes with the component.
+  useEffect(() => () => restoreClick.current?.(), []);
 
   const end = () => {
     setRow(null);
@@ -188,7 +191,7 @@ export function RoomDndSection({
       render={<SidebarGroup />}
       // The group itself moves, lifted above the others, so it stays opaque.
       className={cn(
-        'group/room-dnd-section data-dragging:bg-sidebar data-dragging:ring-sidebar-border data-dragging:z-10 data-dragging:opacity-100 data-dragging:shadow-md data-dragging:ring-1',
+        'group/room-dnd-section data-dragging:bg-sidebar data-dragging:ring-sidebar-border dark:data-dragging:bg-sidebar-accent data-dragging:z-10 data-dragging:opacity-100 data-dragging:shadow-md data-dragging:ring-1 dark:data-dragging:shadow-black/60',
         className
       )}
       {...props}
