@@ -73,7 +73,7 @@ const RoomGroupContext = createContext<{
 /**
  * A collapsible sidebar group of rooms. Collapsing it, and showing only its unread rooms, are remembered per
  * workspace under `id`. Inside `RoomDnd` it is also where a dragged row lands, and a `sortable` group moves
- * by its `RoomDndSectionHandle`.
+ * when the viewer drags it.
  */
 export function RoomGroup({
   id,
@@ -143,8 +143,8 @@ export function RoomGroupLabel({
           type="button"
           aria-expanded={!collapsed}
           onClick={toggle}
-          // Room for the action row on the right, so a long name truncates before the grip and the menu.
-          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 pr-12 text-left"
+          // Room for the jump and menu buttons plus 4px, so a long name truncates before them.
+          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 pr-16 text-left md:pr-13"
         />
       }
     >
@@ -235,14 +235,18 @@ export function RoomGroupMenu({
 }
 
 /**
- * The buttons at the end of the group's header, in a row from left to right: `RoomGroupJump`, a section's grip,
- * then `RoomGroupMenu`. Each one keeps its own size, so one that hides leaves no gap.
+ * The buttons at the end of the group's header, in a row from left to right: `RoomGroupJump`, then
+ * `RoomGroupMenu`. Each one keeps its own size, so one that hides leaves no gap. A press on them opens their
+ * menu and never drags the section.
  */
 export function RoomGroupActions({ children }: { children: ReactNode }) {
   return (
     // The buttons are absolutely placed on their own; inside the row they flow, keeping relative for their hit area.
     // Below md each button's hit area reaches 8px past it, so a 16px gap keeps neighbouring areas apart.
-    <div className="absolute top-3.5 right-3 flex items-center gap-4 *:relative *:top-auto *:right-auto md:gap-1">
+    <div
+      data-room-dnd-skip=""
+      className="absolute top-3.5 right-3 flex items-center gap-4 *:relative *:top-auto *:right-auto md:gap-1"
+    >
       {children}
     </div>
   );

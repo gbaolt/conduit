@@ -28,10 +28,7 @@ import {
 import { ChannelItem } from '@/features/channels/components/sidebar/channel-item';
 import { DmGroupMenuItems } from '@/features/dms/components/sidebar/dm-group';
 import { DmItem } from '@/features/dms/components/sidebar/dm-item';
-import {
-  RoomDnd,
-  RoomDndSectionHandle,
-} from '@/features/rooms/components/room-dnd';
+import { RoomDnd } from '@/features/rooms/components/room-dnd';
 import {
   RoomGroup,
   RoomGroupActions,
@@ -203,7 +200,6 @@ export function WorkspaceRooms() {
                 name={group.name}
                 items={group.items.map((item) => jumpItem(item, viewerId))}
               />
-              {group.section && <RoomDndSectionHandle name={group.name} />}
               <RoomGroupMenu name={group.name} roomIds={roomIds}>
                 {group.kind === 'channels' && <ChannelGroupMenuItems />}
                 {group.section && (
