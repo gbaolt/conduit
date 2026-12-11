@@ -1,6 +1,6 @@
 'use client';
 
-import { canWorkspace } from '@conduit/contract';
+import { canWorkspace, type ChannelSection } from '@conduit/contract';
 import {
   SidebarGroup,
   SidebarMenu,
@@ -28,9 +28,13 @@ import {
 import { ChannelItem } from '@/features/channels/components/sidebar/channel-item';
 import { DmGroupMenuItems } from '@/features/dms/components/sidebar/dm-group';
 import { DmItem } from '@/features/dms/components/sidebar/dm-item';
-import { RoomDnd } from '@/features/rooms/components/room-dnd';
+import {
+  RoomDnd,
+  RoomDndSectionHandle,
+} from '@/features/rooms/components/room-dnd';
 import {
   RoomGroup,
+  RoomGroupActions,
   RoomGroupAdd,
   RoomGroupContent,
   RoomGroupEmpty,
@@ -49,7 +53,10 @@ import { InviteDialog } from '@/features/workspace/components/workspace-settings
 import { useWorkspace } from '@/features/workspace/context/workspace-provider';
 import { sidebarStateQuery } from '@/services/activity/queries';
 import { sessionQuery } from '@/services/auth/queries';
-import { useMoveChannelToSection } from '@/services/channels/hooks';
+import {
+  useMoveChannelToSection,
+  useReorderChannelSections,
+} from '@/services/channels/hooks';
 import {
   channelSectionsQuery,
   channelsQuery,
@@ -116,8 +123,26 @@ function jumpItem(item: SidebarItem, viewerId: string): RoomGroupJumpItem {
 }
 
 /**
+ * The sections in the order a reorder still in flight gives them, so a dropped section stays where it landed
+ * until the refetch confirms it. A section the order does not name keeps its place after the named ones.
+ */
+function reordered(
+  sections: ChannelSection[],
+  sectionIds: string[] | undefined
+): ChannelSection[] {
+  if (!sectionIds) return sections;
+  return sections.map((section) => {
+    const index = sectionIds.indexOf(section.id);
+    return {
+      ...section,
+      position: index === -1 ? sectionIds.length + section.position : index,
+    };
+  });
+}
+
+/**
  * Home's rooms: Favorites, the viewer's own sections, Channels, then Direct messages. A row drags onto another
- * group to star it, unstar it, or file a channel under a section.
+ * group to star it, unstar it, or file a channel under a section, and a section drags into a new order.
  */
 export function WorkspaceRooms() {
   // Empty lists stand in until WorkspaceProvider activates a workspace and the queries refetch.
@@ -130,12 +155,17 @@ export function WorkspaceRooms() {
   const { mutate: star } = useStarRoom();
   const { mutate: unstar } = useUnstarRoom();
   const { mutate: move } = useMoveChannelToSection();
+  const reorder = useReorderChannelSections();
   const viewerId = session?.user.id ?? '';
 
   const groups = groupSidebar({
     channels,
     dms,
-    sections,
+    sections: reordered(
+      sections,
+      // Only while it is in flight: a failed reorder leaves its variables behind.
+      reorder.isPending ? reorder.variables.sectionIds : undefined
+    ),
     lastMessageAt: Object.fromEntries(
       entries.map((entry) => [entry.roomId, entry.lastMessageAt])
     ),
@@ -148,6 +178,8 @@ export function WorkspaceRooms() {
 
   return (
     <RoomDnd
+      sections={groups.filter((group) => group.section)}
+      onSectionsChange={(sectionIds) => reorder.mutate({ sectionIds })}
       accepts={(item, groupId) => dropOn(item, groupId) !== null}
       onDrop={(item, groupId) => {
         const drop = dropOn(item, groupId);
@@ -164,19 +196,22 @@ export function WorkspaceRooms() {
         const roomIds = group.items.map(({ id }) => id);
 
         return (
-          <RoomGroup key={group.id} id={group.id}>
+          <RoomGroup key={group.id} id={group.id} sortable={!!group.section}>
             <RoomGroupLabel icon={<Icon />}>{group.name}</RoomGroupLabel>
-            <RoomGroupJump
-              name={group.name}
-              items={group.items.map((item) => jumpItem(item, viewerId))}
-            />
-            <RoomGroupMenu name={group.name} roomIds={roomIds}>
-              {group.kind === 'channels' && <ChannelGroupMenuItems />}
-              {group.section && (
-                <ChannelGroupSectionMenuItems section={group.section} />
-              )}
-              {group.kind === 'dms' && <DmGroupMenuItems roomIds={roomIds} />}
-            </RoomGroupMenu>
+            <RoomGroupActions>
+              <RoomGroupJump
+                name={group.name}
+                items={group.items.map((item) => jumpItem(item, viewerId))}
+              />
+              {group.section && <RoomDndSectionHandle name={group.name} />}
+              <RoomGroupMenu name={group.name} roomIds={roomIds}>
+                {group.kind === 'channels' && <ChannelGroupMenuItems />}
+                {group.section && (
+                  <ChannelGroupSectionMenuItems section={group.section} />
+                )}
+                {group.kind === 'dms' && <DmGroupMenuItems roomIds={roomIds} />}
+              </RoomGroupMenu>
+            </RoomGroupActions>
             <RoomGroupContent>
               {group.items.map((item) =>
                 item.kind === 'channel' ? (
