@@ -473,10 +473,10 @@ export function Composer({
   const [isLinkEditMode, setIsLinkEditMode] = useState(false);
 
   return (
-    <div className="border-border bg-background rounded-xl border p-1 shadow-sm">
+    <div className="border-border bg-input/30 dark:bg-background rounded-2xl border p-1 shadow-sm not-dark:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,1),0_0_0_1px_rgba(0,0,0,0.04)]">
       <div
         ref={setAnchor}
-        className="gradient-border bg-pane relative flex flex-col rounded-lg border shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
+        className="outline-shadow bg-background dark:bg-pane relative flex flex-col rounded-xl border"
       >
         <LexicalExtensionEditorComposer
           key={editor.getKey()}

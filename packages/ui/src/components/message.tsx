@@ -104,6 +104,43 @@ function MessageFooter({ className, ...props }: React.ComponentProps<'div'>) {
   );
 }
 
+const TYPING_DOT_DELAYS = ['0ms', '150ms', '300ms'] as const;
+
+function TypingIndicator({
+  className,
+  children = 'Someone is typing',
+  ...props
+}: React.ComponentProps<'span'>) {
+  return (
+    <span
+      role="status"
+      data-slot="typing-indicator"
+      className={cn(
+        'inline-flex items-baseline gap-[0.35em]',
+        'group-data-[variant=bubble]/message:px-3 group-data-[variant=bubble]/message:py-2',
+        'group-data-[variant=log]/message:text-muted-foreground',
+        className
+      )}
+      {...props}
+    >
+      <span>{children}</span>
+      <span
+        aria-hidden="true"
+        data-slot="typing-indicator-dots"
+        className="inline-flex items-center gap-[0.2em]"
+      >
+        {TYPING_DOT_DELAYS.map((delay) => (
+          <span
+            key={delay}
+            style={{ animationDelay: delay }}
+            className="animate-typing-dot motion-reduce:animate-typing-dot-fade size-[0.32em] rounded-full bg-current opacity-35"
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
+
 export {
   Message,
   MessageAvatar,
@@ -112,4 +149,5 @@ export {
   MessageGroup,
   MessageHeader,
   messageVariants,
+  TypingIndicator,
 };

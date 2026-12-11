@@ -50,7 +50,6 @@ import { ConversationComposer } from './conversation-composer';
 import { ConversationDropOverlay, useFileDrop } from './conversation-drop';
 import { ConversationLoading } from './conversation-loading';
 import { ConversationMessages } from './conversation-messages';
-import { ConversationTyping } from './conversation-typing';
 
 const OFFLINE_AFTER_MS = 10_000;
 // A normal connect takes a moment, so the line waits before it appears.
@@ -343,7 +342,7 @@ export function Conversation({
             <div
               ref={composerRef}
               data-room-composer={parentId ? undefined : roomId}
-              className="absolute inset-x-0 bottom-0 z-20 px-4"
+              className="absolute inset-x-0 bottom-0 z-20 px-4 pb-4"
             >
               {history.isRefetchError && (
                 <p
@@ -363,48 +362,45 @@ export function Conversation({
                 </p>
               )}
               {footer === 'composer' && (
-                <>
-                  <ConversationComposer
-                    roomId={roomId}
-                    parentId={parentId}
-                    uploads={uploads}
-                    placeholder={PLACEHOLDERS[kind](title)}
-                    autoFocus={Boolean(parentId)}
-                    onSubmit={(body) => {
-                      send(body, alsoSend, uploads.ready);
-                      uploads.clear();
-                      setAlsoSend(false);
-                    }}
-                    onEditLast={
-                      lastOwn ? () => setEditingId(lastOwn.id) : undefined
-                    }
-                    actions={
-                      parentId &&
-                      canAlsoSend && (
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <Checkbox
-                            id={`also-send-${parentId}`}
-                            checked={alsoSend}
-                            onCheckedChange={setAlsoSend}
-                          />
-                          <Label
-                            htmlFor={`also-send-${parentId}`}
-                            title={`Also send to ${title}`}
-                            className={cn(
-                              'block truncate text-xs font-normal',
-                              alsoSend
-                                ? 'text-foreground'
-                                : 'text-muted-foreground'
-                            )}
-                          >
-                            Also send to {title}
-                          </Label>
-                        </div>
-                      )
-                    }
-                  />
-                  <ConversationTyping roomId={roomId} parentId={parentId} />
-                </>
+                <ConversationComposer
+                  roomId={roomId}
+                  parentId={parentId}
+                  uploads={uploads}
+                  placeholder={PLACEHOLDERS[kind](title)}
+                  autoFocus={Boolean(parentId)}
+                  onSubmit={(body) => {
+                    send(body, alsoSend, uploads.ready);
+                    uploads.clear();
+                    setAlsoSend(false);
+                  }}
+                  onEditLast={
+                    lastOwn ? () => setEditingId(lastOwn.id) : undefined
+                  }
+                  actions={
+                    parentId &&
+                    canAlsoSend && (
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Checkbox
+                          id={`also-send-${parentId}`}
+                          checked={alsoSend}
+                          onCheckedChange={setAlsoSend}
+                        />
+                        <Label
+                          htmlFor={`also-send-${parentId}`}
+                          title={`Also send to ${title}`}
+                          className={cn(
+                            'block truncate text-xs font-normal',
+                            alsoSend
+                              ? 'text-foreground'
+                              : 'text-muted-foreground'
+                          )}
+                        >
+                          Also send to {title}
+                        </Label>
+                      </div>
+                    )
+                  }
+                />
               )}
               {footer === 'restricted' && (
                 <p className="border-input text-muted-foreground rounded-lg border px-3 py-2 text-sm">

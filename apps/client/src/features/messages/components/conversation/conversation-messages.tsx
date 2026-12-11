@@ -26,6 +26,7 @@ import { buildLog, dayLabel } from '../../lib/group-messages';
 import type { Author } from '../message/message';
 import { MessagePending } from '../message/message-pending';
 import { MessageRow } from '../message/message-row';
+import { ConversationTyping } from './conversation-typing';
 import { NewMarker } from './new-marker';
 
 function DayDivider({ date }: { date: Date }) {
@@ -141,15 +142,17 @@ function ScrollToTarget({
   return null;
 }
 
-/** Up and Down move between rows. Escape hands focus back to the composer. */
+/** Up and Down move between focusable message rows. Escape hands focus back to the composer. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const row = (event.target as HTMLElement).closest<HTMLElement>(
-    '[data-slot="message"]'
+    '[data-slot="message"][tabindex]'
   );
   if (!row || event.target !== row) return;
 
   const rows = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="message"]')
+    event.currentTarget.querySelectorAll<HTMLElement>(
+      '[data-slot="message"][tabindex]'
+    )
   );
   const next = rows[rows.indexOf(row) + (event.key === 'ArrowUp' ? -1 : 1)];
   if (next) {
@@ -285,6 +288,7 @@ export function ConversationMessages({
                 )}
               </MessageScrollerItem>
             ))}
+            <ConversationTyping roomId={roomId} parentId={parentId} />
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-height,8rem)+0.5rem)]" />
