@@ -16,7 +16,10 @@ export type RoomTabRow = { key: RoomTabKey; hidden: boolean } & (
   | { kind: 'link'; bookmark: RoomBookmark }
 );
 
-/** The room's tabs, as `resolveRoomTabItems` decides them, each joined to the item it shows. */
+/**
+ * The room's tabs, as `resolveRoomTabItems` decides them, each joined to the item it shows. `canvases` is the
+ * room's live canvas list, so a deleted canvas is never a tab.
+ */
 export function roomTabRows(
   state: RoomTabsState,
   canvases: Canvas[]
