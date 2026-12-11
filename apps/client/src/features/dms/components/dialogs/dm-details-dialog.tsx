@@ -193,7 +193,15 @@ function DmDetailsPeople({ dm, viewerId }: { dm: Dm; viewerId: string }) {
 }
 
 /** Who a DM is with and what can be done with it. It reads the live DM, so people added while it is open show up. */
-export function DmDetailsDialog({ roomId }: { roomId: string }) {
+export type DmDetailsTab = 'about' | 'people' | 'tabs';
+
+export function DmDetailsDialog({
+  roomId,
+  tab = 'about',
+}: {
+  roomId: string;
+  tab?: DmDetailsTab;
+}) {
   const { close } = useDmDialogs();
   const { data: session } = useQuery(sessionQuery);
   const dm = useDm(roomId);
@@ -213,7 +221,7 @@ export function DmDetailsDialog({ roomId }: { roomId: string }) {
           </div>
           <RoomDetailsActions room={{ ...dm, kind: 'dm' }} />
         </RoomDetailsHeader>
-        <Tabs defaultValue="about" className="min-h-0 gap-0">
+        <Tabs defaultValue={tab} className="min-h-0 gap-0">
           <RoomDetailsTabList>
             <RoomDetailsTab value="about">About</RoomDetailsTab>
             <RoomDetailsTab value="people" count={dm.members.length}>
