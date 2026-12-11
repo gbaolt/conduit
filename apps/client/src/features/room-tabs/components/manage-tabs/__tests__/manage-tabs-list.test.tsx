@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from '@conduit/ui/components/dialog';
+import {
   act,
   cleanup,
   fireEvent,
@@ -156,6 +161,43 @@ describe('ManageTabsList', () => {
     await settle();
 
     expect(edit.reorder).toHaveBeenCalledTimes(1);
+    expect(edit.reorder.mock.calls[0]?.[0].map((row) => row.key)).toEqual([
+      'messages',
+      'files',
+      'folder:f1',
+      'canvas:c1',
+      'link:l1',
+    ]);
+  });
+
+  it('moves a tab by keyboard inside a dialog, and Escape cancels without closing it', async () => {
+    const edit = editSpies();
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+    render(
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogTitle>Tabs</DialogTitle>
+          <ManageTabsList rows={rows} edit={edit} />
+        </DialogContent>
+      </Dialog>
+    );
+    // Real keys go to the focused handle, so the dialog's popup sees them on their way to the document.
+    const press = async (code: string, key: string) => {
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Move Plan' }), {
+        code,
+        key,
+      });
+      await settle();
+    };
+
+    await press('Space', ' ');
+    await press('Escape', 'Escape');
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(edit.reorder).not.toHaveBeenCalled();
+
+    await press('Space', ' ');
+    await press('ArrowDown', 'ArrowDown');
+    await press('Space', ' ');
     expect(edit.reorder.mock.calls[0]?.[0].map((row) => row.key)).toEqual([
       'messages',
       'files',

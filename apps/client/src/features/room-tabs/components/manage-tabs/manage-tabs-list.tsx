@@ -35,6 +35,7 @@ import {
 } from '@tabler/icons-react';
 import type { ComponentProps } from 'react';
 
+import { useDialogKeyboardDrag } from '../../hooks/use-dialog-keyboard-drag';
 import {
   roomTabCan,
   type RoomTabRow,
@@ -174,11 +175,15 @@ export function ManageTabsList({
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
+  const { ref, ...keyboardDrag } = useDialogKeyboardDrag<HTMLDivElement>();
   const pinned = rows.filter((row) => !roomTabCan.move(row));
   const movable = rows.filter(roomTabCan.move);
 
   return (
-    <div className="divide-border bg-card flex flex-col divide-y overflow-hidden rounded-lg border">
+    <div
+      ref={ref}
+      className="divide-border bg-card flex flex-col divide-y overflow-hidden rounded-lg border"
+    >
       {pinned.map((row) => (
         <ManageTabsRow key={row.key} row={row} edit={edit} />
       ))}
@@ -188,6 +193,7 @@ export function ManageTabsList({
         getItemLabel={roomTabTitle}
         onValueChange={(next) => edit?.reorder([...pinned, ...next])}
         sensors={sensors}
+        {...keyboardDrag}
       >
         <SortableContent className="divide-border flex flex-col divide-y">
           {movable.map((row) => (
