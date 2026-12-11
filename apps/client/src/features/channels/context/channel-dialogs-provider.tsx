@@ -1,12 +1,18 @@
 'use client';
 
-import type { ChannelSection, Room } from '@conduit/contract';
+import type { ChannelSection, Room, RoomFolder } from '@conduit/contract';
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
+
+import { RoomFolderDialog } from '@/features/room-tabs/components/room-folder-dialog';
+import { RoomLinkDialog } from '@/features/room-tabs/components/room-link-dialog';
 
 import { AddMembersDialog } from '../components/dialogs/add-members-dialog';
 import { ArchiveChannelDialog } from '../components/dialogs/archive-channel-dialog';
 import { ChangeVisibilityDialog } from '../components/dialogs/change-visibility-dialog';
-import { ChannelDetailsDialog } from '../components/dialogs/channel-details-dialog';
+import {
+  ChannelDetailsDialog,
+  type ChannelDetailsTab,
+} from '../components/dialogs/channel-details-dialog';
 import { CreateChannelDialog } from '../components/dialogs/create-channel-dialog';
 import { DeleteChannelDialog } from '../components/dialogs/delete-channel-dialog';
 import { SectionNameDialog } from '../components/dialogs/section-name-dialog';
@@ -19,7 +25,7 @@ export type ChannelDialog =
   | {
       kind: 'details';
       channel: Room;
-      tab?: 'about' | 'members';
+      tab?: ChannelDetailsTab;
       renaming?: boolean;
     }
   | { kind: 'add-members'; channel: Room }
@@ -27,7 +33,11 @@ export type ChannelDialog =
   | { kind: 'archive'; channel: Room }
   | { kind: 'visibility'; channel: Room }
   /** Renames `section`, or creates one (and moves `channel` into it) when there is no `section`. */
-  | { kind: 'section-name'; section?: ChannelSection; channel?: Room };
+  | { kind: 'section-name'; section?: ChannelSection; channel?: Room }
+  /** Adds a link to the room's tabs, or into `folderId` when given. */
+  | { kind: 'add-link'; roomId: string; folderId?: string }
+  /** Renames `folder`, or creates a folder in the room when there is no `folder`. */
+  | { kind: 'folder-name'; roomId: string; folder?: RoomFolder };
 
 type ChannelDialogsValue = {
   open: (dialog: ChannelDialog) => void;
@@ -37,6 +47,9 @@ type ChannelDialogsValue = {
 const ChannelDialogsContext = createContext<ChannelDialogsValue | null>(null);
 
 function OpenChannelDialog({ dialog }: { dialog: ChannelDialog }) {
+  const { close } = useChannelDialogs();
+  const onOpenChange = (open: boolean) => !open && close();
+
   switch (dialog.kind) {
     case 'create':
       return <CreateChannelDialog />;
@@ -59,6 +72,24 @@ function OpenChannelDialog({ dialog }: { dialog: ChannelDialog }) {
     case 'section-name':
       return (
         <SectionNameDialog section={dialog.section} channel={dialog.channel} />
+      );
+    case 'add-link':
+      return (
+        <RoomLinkDialog
+          open
+          roomId={dialog.roomId}
+          folderId={dialog.folderId}
+          onOpenChange={onOpenChange}
+        />
+      );
+    case 'folder-name':
+      return (
+        <RoomFolderDialog
+          open
+          roomId={dialog.roomId}
+          folder={dialog.folder}
+          onOpenChange={onOpenChange}
+        />
       );
   }
 }

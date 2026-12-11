@@ -8,8 +8,8 @@ const featureDeps = {
   onboarding: ['auth'],
   workspace: ['rooms', 'channels', 'dms'],
   rooms: ['workspace', 'messages', 'canvases'],
-  channels: ['rooms'],
-  dms: ['rooms'],
+  channels: ['rooms', 'room-tabs'],
+  dms: ['rooms', 'room-tabs'],
   messages: ['rooms', 'channels', 'dms'],
   feed: ['rooms', 'messages'],
   threads: ['rooms', 'messages'],
@@ -18,6 +18,7 @@ const featureDeps = {
   search: ['rooms', 'messages', 'files', 'ask'],
   ask: ['rooms', 'messages'],
   canvases: ['rooms', 'workspace', 'messages'],
+  'room-tabs': ['rooms', 'messages'],
 };
 
 const services = [

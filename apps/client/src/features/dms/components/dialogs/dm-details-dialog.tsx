@@ -11,6 +11,7 @@ import { format } from 'date-fns';
 
 import { PresenceDot } from '@/components/presence-dot';
 import { UserAvatar } from '@/components/user-avatar';
+import { ManageTabs } from '@/features/room-tabs/components/manage-tabs/manage-tabs';
 import {
   RoomDetailsActions,
   RoomDetailsBody,
@@ -218,6 +219,7 @@ export function DmDetailsDialog({ roomId }: { roomId: string }) {
             <RoomDetailsTab value="people" count={dm.members.length}>
               People
             </RoomDetailsTab>
+            <RoomDetailsTab value="tabs">Tabs</RoomDetailsTab>
           </RoomDetailsTabList>
           <RoomDetailsBody>
             <TabsContent value="about">
@@ -225,6 +227,9 @@ export function DmDetailsDialog({ roomId }: { roomId: string }) {
             </TabsContent>
             <TabsContent value="people">
               <DmDetailsPeople dm={dm} viewerId={viewerId} />
+            </TabsContent>
+            <TabsContent value="tabs">
+              <ManageTabs roomId={dm.id} />
             </TabsContent>
           </RoomDetailsBody>
         </Tabs>
