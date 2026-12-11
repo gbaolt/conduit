@@ -269,8 +269,11 @@ function TabsPermissionCard({ channel }: { channel: Room }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
-                <SelectItem value="everyone">Everyone</SelectItem>
-                <SelectItem value="managers">Channel managers</SelectItem>
+                {Object.entries(TABS_AUDIENCE).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           )

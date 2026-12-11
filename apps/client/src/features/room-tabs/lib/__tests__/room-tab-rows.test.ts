@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  roomTabCan,
-  roomTabLayoutOf,
-  roomTabRows,
-  roomTabTitle,
-} from '../room-tab-rows';
+import { roomTabCan, roomTabRows, roomTabTitle } from '../room-tab-rows';
 import { canvas, folder, link, tabsState } from './fixtures';
 
 describe('roomTabRows', () => {
@@ -125,17 +120,5 @@ describe('roomTabCan', () => {
     expect(roomTabCan.delete(row('link:l1'))).toBe(true);
     expect(roomTabCan.delete(row('canvas:mine'))).toBe(true);
     expect(roomTabCan.delete(row('canvas:theirs'))).toBe(false);
-  });
-});
-
-describe('roomTabLayoutOf', () => {
-  it('saves the rows in order with their hidden keys', () => {
-    expect(
-      roomTabLayoutOf([
-        { key: 'messages', hidden: false },
-        { key: 'link:l1', hidden: true },
-        { key: 'files', hidden: false },
-      ])
-    ).toEqual({ order: ['messages', 'link:l1', 'files'], hidden: ['link:l1'] });
   });
 });

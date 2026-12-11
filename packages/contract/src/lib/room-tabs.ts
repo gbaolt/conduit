@@ -53,3 +53,46 @@ export function resolveRoomTabs(
 
   return result;
 }
+
+/** The parts of a room's folders and bookmarks that decide which of them are tabs. */
+export type RoomTabItems = {
+  layout: RoomTabLayout;
+  /** Every canvas in the room, filed or not. */
+  roomCanvasIds: readonly string[];
+  folders: readonly { id: string }[];
+  bookmarks: readonly {
+    id: string;
+    folderId: string | null;
+    canvasId: string | null;
+  }[];
+};
+
+/**
+ * The room's tabs from its items. Folders and top-level links are tabs, and so are canvases not filed into a
+ * folder. The server and the client both resolve tabs through this.
+ */
+export function resolveRoomTabItems(items: RoomTabItems): ResolvedRoomTab[] {
+  const filed = new Set(
+    items.bookmarks.flatMap((bookmark) =>
+      bookmark.folderId !== null && bookmark.canvasId ? [bookmark.canvasId] : []
+    )
+  );
+  return resolveRoomTabs({
+    layout: items.layout,
+    canvasIds: items.roomCanvasIds.filter((id) => !filed.has(id)),
+    folderIds: items.folders.map((folder) => folder.id),
+    topLevelLinkIds: items.bookmarks
+      .filter((bookmark) => bookmark.folderId === null)
+      .map((bookmark) => bookmark.id),
+  });
+}
+
+/** The layout that saves `tabs` in their order, with their hidden flags. */
+export function roomTabLayoutOf(
+  tabs: readonly ResolvedRoomTab[]
+): RoomTabLayout {
+  return {
+    order: tabs.map((tab) => tab.key),
+    hidden: tabs.filter((tab) => tab.hidden).map((tab) => tab.key),
+  };
+}

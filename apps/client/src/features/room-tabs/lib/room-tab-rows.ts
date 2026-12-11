@@ -1,10 +1,9 @@
 import {
   type Canvas,
-  resolveRoomTabs,
+  resolveRoomTabItems,
   type RoomBookmark,
   type RoomFolder,
   type RoomTabKey,
-  type RoomTabLayout,
   type RoomTabsState,
 } from '@conduit/contract';
 
@@ -17,38 +16,21 @@ export type RoomTabRow = { key: RoomTabKey; hidden: boolean } & (
   | { kind: 'link'; bookmark: RoomBookmark }
 );
 
-/**
- * The room's tabs in `resolveRoomTabs` order. A canvas filed into a folder lives in that folder, so it is not a
- * tab, and a link is a tab only when it sits outside every folder. This matches what the server resolves.
- */
+/** The room's tabs, as `resolveRoomTabItems` decides them, each joined to the item it shows. */
 export function roomTabRows(
   state: RoomTabsState,
   canvases: Canvas[]
 ): RoomTabRow[] {
-  const filed = new Set(
-    state.bookmarks.flatMap((bookmark) =>
-      bookmark.folderId !== null && bookmark.canvasId ? [bookmark.canvasId] : []
-    )
-  );
-  const canvasById = new Map(
-    canvases
-      .filter((canvas) => !filed.has(canvas.id))
-      .map((canvas) => [canvas.id, canvas])
-  );
+  const canvasById = new Map(canvases.map((canvas) => [canvas.id, canvas]));
   const folderById = new Map(
     state.folders.map((folder) => [folder.id, folder])
   );
   const linkById = new Map(
-    state.bookmarks
-      .filter((bookmark) => bookmark.folderId === null)
-      .map((bookmark) => [bookmark.id, bookmark])
+    state.bookmarks.map((bookmark) => [bookmark.id, bookmark])
   );
-
-  const tabs = resolveRoomTabs({
-    layout: state.layout,
-    canvasIds: [...canvasById.keys()],
-    folderIds: [...folderById.keys()],
-    topLevelLinkIds: [...linkById.keys()],
+  const tabs = resolveRoomTabItems({
+    ...state,
+    roomCanvasIds: [...canvasById.keys()],
   });
 
   return tabs.flatMap(({ key, hidden }): RoomTabRow[] => {
@@ -71,16 +53,6 @@ export function roomTabRows(
 function splitKey(key: RoomTabKey) {
   const colon = key.indexOf(':');
   return [key.slice(0, colon), key.slice(colon + 1)] as const;
-}
-
-/** The layout that saves `rows` in their order, with their hidden flags. */
-export function roomTabLayoutOf(
-  rows: Pick<RoomTabRow, 'key' | 'hidden'>[]
-): RoomTabLayout {
-  return {
-    order: rows.map((row) => row.key),
-    hidden: rows.filter((row) => row.hidden).map((row) => row.key),
-  };
 }
 
 /** Messages is always first and always shown. Files & links can be hidden but stays. The rest can go. */

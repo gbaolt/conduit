@@ -8,7 +8,11 @@ import {
   SetRoomTabLayoutInputSchema,
 } from '../../schemas/room-tabs';
 
-import { resolveRoomTabs } from '../room-tabs';
+import {
+  resolveRoomTabItems,
+  resolveRoomTabs,
+  roomTabLayoutOf,
+} from '../room-tabs';
 
 describe('resolveRoomTabs', () => {
   it('places Messages first and never hides it', () => {
@@ -260,5 +264,40 @@ describe('room-tabs schemas and limits', () => {
         fileId: 'file1',
       }).success
     ).toBe(false);
+  });
+});
+
+describe('resolveRoomTabItems', () => {
+  it('leaves out filed canvases and links inside folders', () => {
+    const tabs = resolveRoomTabItems({
+      layout: { order: [], hidden: ['folder:f1'] },
+      roomCanvasIds: ['c1', 'c2'],
+      folders: [{ id: 'f1' }],
+      bookmarks: [
+        { id: 'b1', folderId: 'f1', canvasId: 'c2' },
+        { id: 'b2', folderId: 'f1', canvasId: null },
+        { id: 'b3', folderId: null, canvasId: null },
+      ],
+    });
+
+    expect(tabs).toEqual([
+      { key: 'messages', hidden: false },
+      { key: 'files', hidden: false },
+      { key: 'canvas:c1', hidden: false },
+      { key: 'folder:f1', hidden: true },
+      { key: 'link:b3', hidden: false },
+    ]);
+  });
+});
+
+describe('roomTabLayoutOf', () => {
+  it('keeps the order and lists the hidden keys', () => {
+    expect(
+      roomTabLayoutOf([
+        { key: 'messages', hidden: false },
+        { key: 'link:b1', hidden: true },
+        { key: 'files', hidden: false },
+      ])
+    ).toEqual({ order: ['messages', 'link:b1', 'files'], hidden: ['link:b1'] });
   });
 });

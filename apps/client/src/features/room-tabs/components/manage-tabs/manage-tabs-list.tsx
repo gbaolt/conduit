@@ -174,16 +174,19 @@ export function ManageTabsList({
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
-  const [first, ...movable] = rows;
+  const pinned = rows.filter((row) => !roomTabCan.move(row));
+  const movable = rows.filter(roomTabCan.move);
 
   return (
     <div className="divide-border bg-card flex flex-col divide-y overflow-hidden rounded-lg border">
-      {first && <ManageTabsRow row={first} edit={edit} />}
+      {pinned.map((row) => (
+        <ManageTabsRow key={row.key} row={row} edit={edit} />
+      ))}
       <Sortable
         value={movable}
         getItemValue={(row: RoomTabRow) => row.key}
         getItemLabel={roomTabTitle}
-        onValueChange={(next) => first && edit?.reorder([first, ...next])}
+        onValueChange={(next) => edit?.reorder([...pinned, ...next])}
         sensors={sensors}
       >
         <SortableContent className="divide-border flex flex-col divide-y">

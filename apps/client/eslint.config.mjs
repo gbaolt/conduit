@@ -18,7 +18,7 @@ const featureDeps = {
   search: ['rooms', 'messages', 'files', 'ask'],
   ask: ['rooms', 'messages'],
   canvases: ['rooms', 'workspace', 'messages'],
-  'room-tabs': ['rooms', 'messages'],
+  'room-tabs': ['messages'],
 };
 
 const services = [

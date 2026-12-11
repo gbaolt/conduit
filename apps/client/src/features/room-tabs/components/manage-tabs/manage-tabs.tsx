@@ -1,6 +1,6 @@
 'use client';
 
-import { canChannel } from '@conduit/contract';
+import { canChannel, roomTabLayoutOf } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import {
   Empty,
@@ -19,11 +19,7 @@ import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
-import {
-  roomTabLayoutOf,
-  type RoomTabRow,
-  roomTabRows,
-} from '../../lib/room-tab-rows';
+import { type RoomTabRow, roomTabRows } from '../../lib/room-tab-rows';
 import { ManageTabsDelete } from './manage-tabs-delete';
 import { type ManageTabsEdit, ManageTabsList } from './manage-tabs-list';
 import { ManageTabsNew } from './manage-tabs-new';
