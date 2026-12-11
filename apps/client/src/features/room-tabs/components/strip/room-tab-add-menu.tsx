@@ -1,0 +1,141 @@
+'use client';
+
+import { canChannel } from '@conduit/contract';
+import { Button } from '@conduit/ui/components/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@conduit/ui/components/dropdown-menu';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@conduit/ui/components/tooltip';
+import {
+  IconFolderPlus,
+  IconLayoutBoard,
+  IconLink,
+  IconPlus,
+} from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
+import { toast } from 'sonner';
+
+import { useCreateCanvas } from '@/services/canvases/hooks';
+import { roomTabsQuery } from '@/services/room-tabs/queries';
+import { roomQuery } from '@/services/rooms/queries';
+import { useWorkspaceRole } from '@/services/workspaces/hooks';
+
+import { RoomFolderDialog } from '../room-folder-dialog';
+import { RoomLinkDialog } from '../room-link-dialog';
+
+/**
+ * The `+` after the tabs, styled like the composer's attach button. It adds a link, a folder or a canvas, and
+ * `customize` opens the room's Tabs page. A link goes into a folder for a viewer who may not edit tabs, so Link
+ * shows to them once the room has a folder. Folder and `customize` show only to viewers who may edit tabs.
+ */
+export function RoomTabAddMenu({
+  roomId,
+  onCanvasCreated,
+  customize,
+}: {
+  roomId: string;
+  onCanvasCreated: (canvasId: string) => void;
+  /** A `DropdownMenuItem` that opens the room's Tabs page, which only a channel or a DM knows how to open. */
+  customize?: ReactNode;
+}) {
+  const [dialog, setDialog] = useState<'link' | 'folder' | null>(null);
+  const { data: room } = useQuery(roomQuery(roomId));
+  const { data: hasFolders = false } = useQuery({
+    ...roomTabsQuery(roomId),
+    select: (state) => state.folders.length > 0,
+  });
+  const workspaceRole = useWorkspaceRole();
+  const create = useCreateCanvas();
+
+  if (!room) return null;
+  const canEditTabs = canChannel('editTabs', workspaceRole, room);
+  const canAddLink =
+    canEditTabs ||
+    (hasFolders && canChannel('editFolders', workspaceRole, room));
+  const canPost = canChannel('post', workspaceRole, room);
+  if (!canAddLink && !canPost && !canEditTabs) return null;
+  const label = room.kind === 'dm' ? 'Add to conversation' : 'Add to channel';
+  const closeDialog = (open: boolean) => !open && setDialog(null);
+
+  return (
+    <>
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={label}
+                    disabled={create.isPending}
+                    className="group text-muted-foreground hover:text-foreground shrink-0 rounded-full"
+                  />
+                }
+              />
+            }
+          >
+            <IconPlus className="size-4 transition-[rotate] duration-200 ease-out group-aria-expanded:rotate-135" />
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="start" className="w-48">
+          {canAddLink && (
+            <DropdownMenuItem onClick={() => setDialog('link')}>
+              <IconLink data-slot="icon" />
+              Link
+            </DropdownMenuItem>
+          )}
+          {canEditTabs && (
+            <DropdownMenuItem onClick={() => setDialog('folder')}>
+              <IconFolderPlus data-slot="icon" />
+              Folder
+            </DropdownMenuItem>
+          )}
+          {canPost && (
+            <DropdownMenuItem
+              onClick={() =>
+                create.mutate(
+                  { roomId },
+                  {
+                    onSuccess: (canvas) => onCanvasCreated(canvas.id),
+                    onError: (error) => toast.error(error.message),
+                  }
+                )
+              }
+            >
+              <IconLayoutBoard data-slot="icon" />
+              Canvas
+            </DropdownMenuItem>
+          )}
+          {canEditTabs && customize && (
+            <>
+              <DropdownMenuSeparator />
+              {customize}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <RoomLinkDialog
+        roomId={roomId}
+        open={dialog === 'link'}
+        onOpenChange={closeDialog}
+      />
+      <RoomFolderDialog
+        roomId={roomId}
+        open={dialog === 'folder'}
+        onOpenChange={closeDialog}
+      />
+    </>
+  );
+}

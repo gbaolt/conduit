@@ -1,7 +1,12 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { IconDots, IconUsers } from '@tabler/icons-react';
+import { DropdownMenuItem } from '@conduit/ui/components/dropdown-menu';
+import {
+  IconAdjustmentsHorizontal,
+  IconDots,
+  IconUsers,
+} from '@tabler/icons-react';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -15,6 +20,20 @@ import { roomQuery } from '@/services/rooms/queries';
 
 import { useDmDialogs } from '../context/dm-dialogs-provider';
 import { DmActionsDropdown } from './actions/dm-actions';
+
+/** The `+` menu's Customize tabs row for a DM: it opens the DM's details on the Tabs page. */
+export function DmCustomizeTabsItem({ roomId }: { roomId: string }) {
+  const { open } = useDmDialogs();
+
+  return (
+    <DropdownMenuItem
+      onClick={() => open({ kind: 'dm-details', roomId, tab: 'tabs' })}
+    >
+      <IconAdjustmentsHorizontal data-slot="icon" />
+      Customize tabs
+    </DropdownMenuItem>
+  );
+}
 
 /** The bar above a DM: who it is with, which opens its details, and the DM's actions menu. */
 export function DmHeader({

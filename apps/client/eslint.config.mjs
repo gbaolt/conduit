@@ -7,7 +7,7 @@ const featureDeps = {
   auth: [],
   onboarding: ['auth'],
   workspace: ['rooms', 'channels', 'dms'],
-  rooms: ['workspace', 'messages', 'canvases', 'room-library'],
+  rooms: ['workspace', 'messages', 'canvases', 'room-library', 'room-tabs'],
   channels: ['rooms', 'room-tabs'],
   dms: ['rooms', 'room-tabs'],
   messages: ['rooms', 'channels', 'dms'],
@@ -18,7 +18,7 @@ const featureDeps = {
   search: ['rooms', 'messages', 'files', 'ask'],
   ask: ['rooms', 'messages'],
   canvases: ['rooms', 'workspace', 'messages'],
-  'room-tabs': ['messages'],
+  'room-tabs': ['messages', 'room-library'],
   'room-library': [],
 };
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   prefetchTargetCanvasId,
   readTabStripOverflow,
+  reorderRoomTabs,
   resolveRoomTab,
   tabStripScrollDelta,
   updateMountedCanvasTabs,
@@ -197,5 +198,43 @@ describe('tabStripScrollDelta', () => {
   it('enforces a 120px minimum step on narrow viewports', () => {
     expect(tabStripScrollDelta(100, 'next')).toBe(120);
     expect(tabStripScrollDelta(100, 'prev')).toBe(-120);
+  });
+});
+
+describe('reorderRoomTabs', () => {
+  const tabs = [
+    { key: 'messages', hidden: false },
+    { key: 'canvas:a', hidden: false },
+    { key: 'files', hidden: false },
+    { key: 'folder:f', hidden: true },
+    { key: 'link:l', hidden: false },
+  ] as const;
+
+  it('saves the shown tabs in their new order behind Messages', () => {
+    expect(
+      reorderRoomTabs(tabs, ['link:l', 'canvas:a', 'files']).order
+    ).toEqual(['messages', 'link:l', 'canvas:a', 'folder:f', 'files']);
+  });
+
+  it('keeps a hidden tab in its slot and hidden', () => {
+    const layout = reorderRoomTabs(tabs, ['files', 'link:l', 'canvas:a']);
+    expect(layout.order[3]).toBe('folder:f');
+    expect(layout.hidden).toEqual(['folder:f']);
+  });
+
+  it('keeps Messages first even when the drop names it', () => {
+    expect(
+      reorderRoomTabs(tabs, ['link:l', 'canvas:a', 'files']).order[0]
+    ).toBe('messages');
+  });
+
+  it('keeps the saved order when the shown tabs changed during the drag', () => {
+    const unchanged = ['messages', 'canvas:a', 'files', 'folder:f', 'link:l'];
+    expect(reorderRoomTabs(tabs, ['files', 'canvas:a']).order).toEqual(
+      unchanged
+    );
+    expect(
+      reorderRoomTabs(tabs, ['files', 'canvas:a', 'link:gone']).order
+    ).toEqual(unchanged);
   });
 });

@@ -1,7 +1,14 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { IconDots, IconHash, IconLock, IconUsers } from '@tabler/icons-react';
+import { DropdownMenuItem } from '@conduit/ui/components/dropdown-menu';
+import {
+  IconAdjustmentsHorizontal,
+  IconDots,
+  IconHash,
+  IconLock,
+  IconUsers,
+} from '@tabler/icons-react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -17,6 +24,21 @@ import { ArchivedBanner } from './archived-banner';
 export function ChannelArchivedBanner({ roomId }: { roomId: string }) {
   const { data: channel } = useSuspenseQuery(roomQuery(roomId));
   return <ArchivedBanner channel={channel} />;
+}
+
+/** The `+` menu's Customize tabs row for a channel: it opens the channel's details on the Tabs page. */
+export function ChannelCustomizeTabsItem({ roomId }: { roomId: string }) {
+  const { data: channel } = useSuspenseQuery(roomQuery(roomId));
+  const { open } = useChannelDialogs();
+
+  return (
+    <DropdownMenuItem
+      onClick={() => open({ kind: 'details', channel, tab: 'tabs' })}
+    >
+      <IconAdjustmentsHorizontal data-slot="icon" />
+      Customize tabs
+    </DropdownMenuItem>
+  );
 }
 
 export function ChannelHeader({

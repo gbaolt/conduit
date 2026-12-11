@@ -4,7 +4,10 @@ import {
   CanvasDraftMenuItem,
   CanvasDraftProvider,
 } from '@/features/canvases/components/canvas-draft-dialog';
-import { DmHeader } from '@/features/dms/components/dm-header';
+import {
+  DmCustomizeTabsItem,
+  DmHeader,
+} from '@/features/dms/components/dm-header';
 import { DmIntro } from '@/features/dms/components/dm-intro';
 import { DmName } from '@/features/dms/components/dm-name';
 import { Conversation } from '@/features/messages/components/conversation/conversation';
@@ -39,7 +42,10 @@ async function Dm({
               <DmHeader roomId={roomId} menu={<SummaryChannelItems isDm />}>
                 <PinnedButton roomId={roomId} />
               </DmHeader>
-              <RoomTabs roomId={roomId}>
+              <RoomTabs
+                roomId={roomId}
+                customizeTabs={<DmCustomizeTabsItem roomId={roomId} />}
+              >
                 <Conversation
                   key={roomId}
                   roomId={roomId}
