@@ -76,7 +76,13 @@ function RoomLinkEmojiField({ control }: { control: Control<RoomLinkValues> }) {
   const emoji = useWatch({ control, name: 'emoji' });
 
   return (
-    <FormBase control={control} name="emoji" label="Emoji">
+    <FormBase
+      control={control}
+      name="emoji"
+      label="Emoji"
+      // The picker button keeps its icon size, so the name field next to it takes the rest of the row.
+      className="w-auto shrink-0 *:w-auto"
+    >
       {(field) => (
         <EmojiPickerButton
           id={field.id}
@@ -194,7 +200,7 @@ export function RoomLinkForm({
             label="Display name"
             placeholder="Defaults to the site's address"
             autoComplete="off"
-            fieldClassName="flex-1"
+            fieldClassName="min-w-0 flex-1"
           />
         </div>
         <FormSelect
