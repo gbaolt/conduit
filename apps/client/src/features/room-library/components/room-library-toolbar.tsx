@@ -113,7 +113,7 @@ export function RoomLibrarySortSelect({
         if (picked) onChange(picked.value);
       }}
     >
-      <SelectTrigger size="sm" aria-label="Sort by">
+      <SelectTrigger size="sm" aria-label="Sort by" className="w-24">
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">

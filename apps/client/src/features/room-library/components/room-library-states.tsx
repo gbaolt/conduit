@@ -9,7 +9,13 @@ import {
   EmptyTitle,
 } from '@conduit/ui/components/empty';
 import { Skeleton } from '@conduit/ui/components/skeleton';
-import { IconCloudOff, IconFiles, IconSearch } from '@tabler/icons-react';
+import {
+  IconCloudOff,
+  IconFiles,
+  IconLink,
+  IconPhoto,
+  IconSearch,
+} from '@tabler/icons-react';
 
 import { libraryEmptyCopy } from '../lib/room-library';
 import { RoomLibraryItems } from './room-library-list';
@@ -21,7 +27,11 @@ export function RoomLibrarySkeleton() {
   return (
     <RoomLibraryItems>
       {SKELETON_TITLE_WIDTHS.map((width) => (
-        <li key={width} className="flex items-center gap-3 px-4 py-2.5">
+        <li
+          key={width}
+          // The transparent border matches the loaded rows' height, so nothing moves when they arrive.
+          className="flex items-center gap-3 border border-transparent px-4 py-2.5"
+        >
           <Skeleton className="size-9 shrink-0 rounded-md" />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Skeleton className={`h-4 max-w-full ${width}`} />
@@ -31,6 +41,12 @@ export function RoomLibrarySkeleton() {
       ))}
     </RoomLibraryItems>
   );
+}
+
+function EmptyFilterIcon({ filter }: { filter: RoomLibraryFilter }) {
+  if (filter === 'media') return <IconPhoto />;
+  if (filter === 'links') return <IconLink />;
+  return <IconFiles />;
 }
 
 /** Nothing matched: what the filter would hold, or the search that found nothing. */
@@ -46,7 +62,7 @@ export function RoomLibraryEmpty({
     <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          {query ? <IconSearch /> : <IconFiles />}
+          {query ? <IconSearch /> : <EmptyFilterIcon filter={filter} />}
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>

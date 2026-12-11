@@ -1,6 +1,7 @@
 import type { LibraryItem, ListedFile } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import { Spinner } from '@conduit/ui/components/spinner';
+import { cn } from '@conduit/ui/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -12,14 +13,29 @@ import { useLoadMore } from '../hooks/use-load-more';
 import { roomLibraryItemKey, RoomLibraryRow } from './room-library-row';
 
 /** The one bordered list that rows, and their loading skeletons, sit in. */
-export function RoomLibraryItems({ children }: { children: ReactNode }) {
+export function RoomLibraryItems({
+  children,
+  dimmed = false,
+}: {
+  children: ReactNode;
+  dimmed?: boolean;
+}) {
   return (
-    <ul className="divide-y overflow-hidden rounded-lg border">{children}</ul>
+    <ul
+      aria-busy={dimmed || undefined}
+      className={cn(
+        'divide-y overflow-hidden rounded-lg border transition-opacity',
+        dimmed && 'opacity-60'
+      )}
+    >
+      {children}
+    </ul>
   );
 }
 
 /** The loaded items, then a sentinel that loads the next page as it nears the viewport. */
 export function RoomLibraryList({
+  dimmed,
   items,
   hasNextPage,
   isFetchingNextPage,
@@ -27,6 +43,8 @@ export function RoomLibraryList({
   onLoadMore,
   onOpenCanvas,
 }: {
+  /** The rows are the last filter's, shown while the next one loads. */
+  dimmed: boolean;
   items: LibraryItem[];
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
@@ -47,7 +65,7 @@ export function RoomLibraryList({
 
   return (
     <>
-      <RoomLibraryItems>
+      <RoomLibraryItems dimmed={dimmed}>
         {items.map((item) => (
           <li key={roomLibraryItemKey(item)}>
             <RoomLibraryRow

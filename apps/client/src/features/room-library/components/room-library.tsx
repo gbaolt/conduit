@@ -1,7 +1,7 @@
 'use client';
 
 import type { RoomLibraryFilter, RoomLibrarySort } from '@conduit/contract';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -36,9 +36,11 @@ export function RoomLibrary({
   const [sort, setSort] = useState<RoomLibrarySort>('newest');
   const [search, setSearch] = useState('');
   const query = useDebouncedValue(search, SEARCH_DEBOUNCE_MS).trim();
-  const library = useInfiniteQuery(
-    roomLibraryQuery({ roomId, filter, query, sort })
-  );
+  // The last filter's rows stay, dimmed, while the next filter or search loads.
+  const library = useInfiniteQuery({
+    ...roomLibraryQuery({ roomId, filter, query, sort }),
+    placeholderData: keepPreviousData,
+  });
   const items = library.data?.pages.flatMap((page) => page.items) ?? [];
 
   let content: ReactNode;
@@ -51,6 +53,7 @@ export function RoomLibrary({
   } else {
     content = (
       <RoomLibraryList
+        dimmed={library.isPlaceholderData}
         items={items}
         hasNextPage={library.hasNextPage}
         isFetchingNextPage={library.isFetchingNextPage}
@@ -63,11 +66,14 @@ export function RoomLibrary({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex min-h-full flex-col gap-3 p-4">
-        <RoomLibrarySearch value={search} onChange={setSearch} />
-        <div className="flex items-center justify-between gap-2">
-          <RoomLibraryFilters value={filter} onChange={setFilter} />
-          <RoomLibrarySortSelect value={sort} onChange={setSort} />
+      <div className="flex min-h-full flex-col gap-3 px-4 pb-4">
+        {/* Stays in view while the list scrolls under it. */}
+        <div className="bg-background sticky top-0 z-10 flex flex-col gap-3 pt-4 pb-1">
+          <RoomLibrarySearch value={search} onChange={setSearch} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <RoomLibraryFilters value={filter} onChange={setFilter} />
+            <RoomLibrarySortSelect value={sort} onChange={setSort} />
+          </div>
         </div>
         {content}
       </div>

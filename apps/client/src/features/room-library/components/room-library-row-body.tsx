@@ -27,7 +27,10 @@ export function RoomLibraryRowBody({
         {icon}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm leading-5 font-semibold">
+        <span
+          title={title}
+          className="truncate text-sm leading-5 font-semibold"
+        >
           {title}
         </span>
         <span className="text-muted-foreground truncate text-xs leading-4">
