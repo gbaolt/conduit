@@ -22,6 +22,7 @@ import { MessagesModule } from '@/messages/messages.module';
 import { NotificationsModule } from '@/notifications/notifications.module';
 import { OrganizationsModule } from '@/organizations/organizations.module';
 import { RealtimeModule } from '@/realtime/realtime.module';
+import { RoomTabsModule } from '@/room-tabs/room-tabs.module';
 import { RoomsModule } from '@/rooms/rooms.module';
 import { SummariesModule } from '@/summaries/summaries.module';
 import { UsersModule } from '@/users/users.module';
@@ -35,6 +36,7 @@ import { WorkspacesModule } from '@/workspaces/workspaces.module';
     OrganizationsModule,
     AiModule,
     RoomsModule,
+    RoomTabsModule,
     ChannelsModule,
     DmsModule,
     MessagesModule,
