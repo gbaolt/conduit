@@ -34,6 +34,7 @@ import {
 } from '@/features/rooms/components/room-dnd';
 import {
   RoomGroup,
+  RoomGroupActions,
   RoomGroupAdd,
   RoomGroupContent,
   RoomGroupEmpty,
@@ -155,7 +156,6 @@ export function WorkspaceRooms() {
   const { mutate: unstar } = useUnstarRoom();
   const { mutate: move } = useMoveChannelToSection();
   const reorder = useReorderChannelSections();
-  // Only while it is in flight: a failed reorder leaves its variables behind.
   const viewerId = session?.user.id ?? '';
 
   const groups = groupSidebar({
@@ -163,6 +163,7 @@ export function WorkspaceRooms() {
     dms,
     sections: reordered(
       sections,
+      // Only while it is in flight: a failed reorder leaves its variables behind.
       reorder.isPending ? reorder.variables.sectionIds : undefined
     ),
     lastMessageAt: Object.fromEntries(
@@ -197,20 +198,20 @@ export function WorkspaceRooms() {
         return (
           <RoomGroup key={group.id} id={group.id} sortable={!!group.section}>
             <RoomGroupLabel icon={<Icon />}>{group.name}</RoomGroupLabel>
-            {group.section && (
-              <RoomDndSectionHandle name={group.name} className="right-9" />
-            )}
-            <RoomGroupJump
-              name={group.name}
-              items={group.items.map((item) => jumpItem(item, viewerId))}
-            />
-            <RoomGroupMenu name={group.name} roomIds={roomIds}>
-              {group.kind === 'channels' && <ChannelGroupMenuItems />}
-              {group.section && (
-                <ChannelGroupSectionMenuItems section={group.section} />
-              )}
-              {group.kind === 'dms' && <DmGroupMenuItems roomIds={roomIds} />}
-            </RoomGroupMenu>
+            <RoomGroupActions>
+              <RoomGroupJump
+                name={group.name}
+                items={group.items.map((item) => jumpItem(item, viewerId))}
+              />
+              {group.section && <RoomDndSectionHandle name={group.name} />}
+              <RoomGroupMenu name={group.name} roomIds={roomIds}>
+                {group.kind === 'channels' && <ChannelGroupMenuItems />}
+                {group.section && (
+                  <ChannelGroupSectionMenuItems section={group.section} />
+                )}
+                {group.kind === 'dms' && <DmGroupMenuItems roomIds={roomIds} />}
+              </RoomGroupMenu>
+            </RoomGroupActions>
             <RoomGroupContent>
               {group.items.map((item) =>
                 item.kind === 'channel' ? (

@@ -61,7 +61,6 @@ const RoomGroupContext = createContext<{
   activeRoomId: string | undefined;
   /** The id of the element that names the group. */
   labelId: string | undefined;
-  sortable: boolean;
 }>({
   collapsed: false,
   toggle: () => {},
@@ -69,7 +68,6 @@ const RoomGroupContext = createContext<{
   toggleUnreadsOnly: () => {},
   activeRoomId: undefined,
   labelId: undefined,
-  sortable: false,
 });
 
 /**
@@ -117,7 +115,6 @@ export function RoomGroup({
         toggleUnreadsOnly: () => unreadsOnly.toggle(id),
         activeRoomId: roomId,
         labelId,
-        sortable,
       }}
     >
       {sortable ? (
@@ -236,6 +233,19 @@ export function RoomGroupMenu({
   );
 }
 
+/**
+ * The buttons at the end of the group's header, in a row from left to right: `RoomGroupJump`, a section's grip,
+ * then `RoomGroupMenu`. Each one keeps its own size, so one that hides leaves no gap.
+ */
+export function RoomGroupActions({ children }: { children: ReactNode }) {
+  return (
+    // The buttons are absolutely placed on their own; inside the row they flow, keeping relative for their hit area.
+    <div className="absolute top-3.5 right-3 flex items-center gap-1 *:relative *:top-auto *:right-auto group-data-[collapsible=icon]:hidden">
+      {children}
+    </div>
+  );
+}
+
 export type RoomGroupJumpItem = {
   roomId: string;
   /** The link the row becomes: `<Link href="…" />`. An element, so the route's type is checked where it is written. */
@@ -289,18 +299,14 @@ export function RoomGroupJump({
   name: string;
   items: RoomGroupJumpItem[];
 }) {
-  const { collapsed, sortable } = use(RoomGroupContext);
+  const { collapsed } = use(RoomGroupContext);
   if (!collapsed || items.length === 0) return null;
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <SidebarGroupAction
-            aria-label={`More conversations in ${name}`}
-            // Left of the "More actions" button, and of a sortable group's grip.
-            className={sortable ? 'right-15' : 'right-9'}
-          />
+          <SidebarGroupAction aria-label={`More conversations in ${name}`} />
         }
       >
         <IconList />

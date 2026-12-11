@@ -146,8 +146,13 @@ function useSortableAnnouncements<T>({
       return entry?.data.current?.sortable?.index;
     }
 
+    // Another draggable sharing this context is not in the list, so the list says nothing about it.
+    const inList = (id: UniqueIdentifier) =>
+      value.some((item) => getItemValue(item) === id);
+
     return {
       onDragStart({ active }) {
+        if (!inList(active.id)) return undefined;
         const index = getIndex(active) ?? 0;
         overIndexRef.current = index;
         const message = `Grabbed ${getLabel(active.id)}, position ${index + 1} of ${total}.`;
@@ -155,6 +160,7 @@ function useSortableAnnouncements<T>({
         return `${message} Use the ${orientationKeys[orientation]} to move it, Space or Enter to drop it, or Escape to cancel.`;
       },
       onDragOver({ active, over }) {
+        if (!inList(active.id)) return undefined;
         const overIndex = getIndex(over);
         if (overIndex === overIndexRef.current) return undefined;
         overIndexRef.current = overIndex;
@@ -164,6 +170,7 @@ function useSortableAnnouncements<T>({
         return `${getLabel(active.id)}, position ${overIndex + 1} of ${total}.`;
       },
       onDragEnd({ active, over }) {
+        if (!inList(active.id)) return undefined;
         const overIndex = getIndex(over);
         if (overIndex === undefined) {
           return `Dropped ${getLabel(active.id)}. It stays at position ${(getIndex(active) ?? 0) + 1} of ${total}.`;
@@ -171,6 +178,7 @@ function useSortableAnnouncements<T>({
         return `Dropped ${getLabel(active.id)} at position ${overIndex + 1} of ${total}.`;
       },
       onDragCancel({ active }) {
+        if (!inList(active.id)) return undefined;
         return `Cancelled. ${getLabel(active.id)} is back at position ${(getIndex(active) ?? 0) + 1} of ${total}.`;
       },
     };

@@ -44,11 +44,14 @@ import type { SidebarItem } from '../lib/sidebar-groups';
 type RoomDndDrag = { item: SidebarItem; preview: ReactNode };
 
 /** A group the viewer reorders by dragging: one of their own channel sections. */
-export type RoomDndSection = { id: string; name: string };
+type Section = { id: string; name: string };
 
 const RoomDndContext = createContext<{
   accepts: (item: SidebarItem, groupId: string) => boolean;
-  /** True while a section moves, so the groups stop taking drops. */
+  /**
+   * True while a section moves. The groups then stop being drop targets, because the keyboard's next position
+   * comes from every enabled target, not from `collide`.
+   */
   sorting: boolean;
 } | null>(null);
 
@@ -100,7 +103,7 @@ export function RoomDnd({
   accepts: (item: SidebarItem, groupId: string) => boolean;
   onDrop: (item: SidebarItem, groupId: string) => void;
   /** The sections in their order. Each one's group is a `RoomGroup` with `sortable`. */
-  sections: RoomDndSection[];
+  sections: Section[];
   onSectionsChange: (sectionIds: string[]) => void;
   children: ReactNode;
 }) {
