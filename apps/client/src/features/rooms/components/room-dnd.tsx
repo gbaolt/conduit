@@ -71,15 +71,30 @@ const sectionsMoveVertically: Modifier = ({ active, transform }) =>
   rowOf(active) ? transform : { ...transform, x: 0 };
 const MODIFIERS = [sectionsMoveVertically];
 
-const ROW = 'data-room-dnd-row';
+/** Marks a row, and the header buttons that open a menu. A press on either never moves its section. */
+const ROW = '[data-room-dnd-row]';
+const MENU_BUTTONS = '[data-room-dnd-skip]';
 
-// A touch long-press on a row opens the row's menu, so a section drags only from a touch outside its rows.
+// A press on a header button opens its menu, and the press may slide onto an item. The row's own drag
+// still starts, because a row is not inside the header buttons.
+class RoomMouseSensor extends MouseSensor {
+  static activators: typeof MouseSensor.activators = MouseSensor.activators.map(
+    ({ eventName, handler }) => ({
+      eventName,
+      handler: (event, options) =>
+        !(event.target as Element).closest(MENU_BUTTONS) &&
+        handler(event, options),
+    })
+  );
+}
+
+// Only a section listens for touch. A long-press on a row opens the row's menu instead.
 class SectionTouchSensor extends TouchSensor {
   static activators: typeof TouchSensor.activators = TouchSensor.activators.map(
     ({ eventName, handler }) => ({
       eventName,
       handler: (event, options) =>
-        !(event.target as Element).closest(`[${ROW}]`) &&
+        !(event.target as Element).closest(`${ROW}, ${MENU_BUTTONS}`) &&
         handler(event, options),
     })
   );
@@ -119,7 +134,7 @@ export function RoomDnd({
 }) {
   const sensors = useSensors(
     // A press that moves less than this is still a click on the row's link.
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(RoomMouseSensor, { activationConstraint: { distance: 6 } }),
     // Only a section listens for touch and keys.
     useSensor(SectionTouchSensor, {
       activationConstraint: { delay: 250, tolerance: 5 },
@@ -202,6 +217,8 @@ export function RoomDndSection({
       value={value}
       asHandle
       render={<SidebarGroup />}
+      // dnd-kit sets aria-pressed for its button role, which a group does not take.
+      aria-pressed={undefined}
       // The group itself moves, lifted above the others, so it stays opaque.
       className={cn(
         // touch-manipulation, not touch-none, so a swipe over the section still scrolls the sidebar.
@@ -242,7 +259,7 @@ export function RoomDndItem({
         if (typeof ref === 'function') ref(node);
         else if (ref) ref.current = node;
       }}
-      {...{ [ROW]: '' }}
+      data-room-dnd-row=""
       className={cn(isDragging && 'opacity-50', className)}
       onMouseDown={(event) => {
         onMouseDown?.(event);

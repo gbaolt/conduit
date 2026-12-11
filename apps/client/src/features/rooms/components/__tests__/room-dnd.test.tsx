@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { Room } from '@conduit/contract';
+import { Button } from '@conduit/ui/components/button';
 import {
   act,
   cleanup,
@@ -119,6 +120,10 @@ function Harness({
           aria-label={name}
           data-testid={`section-${id}`}
         >
+          {/* Stands in for RoomGroupActions, whose buttons open menus. */}
+          <div data-room-dnd-skip="">
+            <Button aria-haspopup="menu">More actions for {name}</Button>
+          </div>
           <Group id={id} testId={`drop-${id}`} />
           {/* The row sits inside a section, so a press on it must drag the row, not the section. */}
           {id === 'c' && (
@@ -278,7 +283,7 @@ describe('whole section as the drag trigger', () => {
   it('renders no grip and keeps each section a focusable group', () => {
     setup();
 
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Reorder / })).toBeNull();
     expect(SECTIONS.map(({ name }) => section(name).tabIndex)).toEqual([
       0, 0, 0,
     ]);
@@ -297,6 +302,40 @@ describe('whole section as the drag trigger', () => {
     expect(onSectionsChange).not.toHaveBeenCalled();
   });
 
+  const pressAndSlide = async (target: Element, y: number) => {
+    fireEvent.mouseDown(target, { button: 0, clientX: 10, clientY: 220 });
+    fireEvent.mouseMove(document, { clientX: 10, clientY: 230 });
+    await settle();
+    fireEvent.mouseMove(document, { clientX: 10, clientY: y });
+    await settle();
+  };
+
+  it('moves a section dragged by its body with the mouse', async () => {
+    const { onSectionsChange } = setup();
+
+    await pressAndSlide(section('Beta'), 320);
+    expect(announcement()).toContain('Beta, position 3 of 3');
+    expect(section('Beta').hasAttribute('aria-pressed')).toBe(false);
+    fireEvent.mouseUp(document, { clientX: 10, clientY: 320 });
+    await settle();
+
+    expect(onSectionsChange).toHaveBeenCalledWith(['a', 'c', 'b']);
+  });
+
+  it('leaves a press that slides off a menu button to the menu', async () => {
+    const { onSectionsChange } = setup();
+
+    await pressAndSlide(
+      screen.getByRole('button', { name: 'More actions for Beta' }),
+      320
+    );
+    fireEvent.mouseUp(document, { clientX: 10, clientY: 320 });
+    await settle();
+
+    expect(announcement()).not.toContain('Grabbed');
+    expect(onSectionsChange).not.toHaveBeenCalled();
+  });
+
   // The TouchSensor waits 250ms before it picks anything up.
   const holdTouch = async (target: Element) => {
     fireEvent.touchStart(target, {
@@ -308,11 +347,18 @@ describe('whole section as the drag trigger', () => {
   };
 
   it('picks the section up on a touch long-press outside its rows', async () => {
-    setup();
+    const { onSectionsChange } = setup();
 
     await holdTouch(section('Gamma'));
-
     expect(announcement()).toContain('Grabbed Gamma');
+    // Touch events stay on the element the touch started on.
+    fireEvent.touchEnd(section('Gamma'), {
+      changedTouches: [{ clientX: 10, clientY: 320 }],
+    });
+    await settle();
+
+    expect(announcement()).toContain('Dropped Gamma');
+    expect(onSectionsChange).not.toHaveBeenCalled();
   });
 
   it('leaves a touch long-press on a row to the row menu', async () => {
