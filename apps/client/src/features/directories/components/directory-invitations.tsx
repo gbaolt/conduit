@@ -52,14 +52,12 @@ function DirectoryInvitation({
   const expired = invitation.expiresAt.getTime() < Date.now();
 
   return (
-    <li className="bg-background hover:bg-muted dark:bg-input/30 dark:hover:bg-input/50 outline-shadow border-border flex items-center gap-4 rounded-lg border px-4 py-3 transition-colors">
+    <li className="bg-muted/50 dark:bg-input/30 outline-shadow border-border flex items-center gap-4 rounded-lg border px-4 py-3 transition-colors">
       <IconMail className="text-muted-foreground size-5 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-2 font-semibold">
           <span className="truncate">{invitation.email}</span>
-          <Badge variant="secondary" className="shrink-0 capitalize">
-            {invitation.role}
-          </Badge>
+          <Badge className="shrink-0 capitalize">{invitation.role}</Badge>
         </p>
         <p className="text-muted-foreground mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs">
           <span className="truncate">Invited by {invitation.inviterName}</span>

@@ -1,9 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import * as UI from '@conduit/ui/components/message';
 
+import { UserAvatar } from '@/components/user-avatar';
 import { useTypers } from '@/services/activity/hooks';
 import { useWorkspaceMembers } from '@/services/workspaces/hooks';
+
+import type { Author } from '../message/message';
 
 function typingText(names: readonly string[]) {
   if (names.length === 0) return '';
@@ -12,9 +15,39 @@ function typingText(names: readonly string[]) {
   return 'Several people are typing';
 }
 
+function TypingAvatars({ authors }: { authors: readonly Author[] }) {
+  const [first, second] = authors;
+  if (!first) return null;
+
+  if (!second) {
+    return (
+      <UserAvatar
+        name={first.name}
+        image={first.image}
+        className="size-9 rounded-md"
+      />
+    );
+  }
+
+  return (
+    <span aria-hidden="true" className="relative block size-9">
+      <UserAvatar
+        name={first.name}
+        image={first.image}
+        className="absolute top-0 left-0 size-6 rounded-md text-[10px]"
+      />
+      <UserAvatar
+        name={second.name}
+        image={second.image}
+        className="ring-pane absolute right-0 bottom-0 size-6 rounded-md text-[10px] ring-2"
+      />
+    </span>
+  );
+}
+
 /**
- * Who is typing, in 12 px muted words under the composer. It keeps its height when empty, so the composer
- * never jumps, and fades its text instead of swapping it.
+ * Who is typing, rendered at the end of the conversation log using the `log` message variant so it lines up
+ * with real messages and slides into the same slot they land in.
  */
 export function ConversationTyping({
   roomId,
@@ -25,23 +58,29 @@ export function ConversationTyping({
 }) {
   const typers = useTypers(roomId, parentId);
   const { data: members } = useWorkspaceMembers();
-  const names = typers.map(
-    (userId) =>
-      members?.find((member) => member.userId === userId)?.name ?? 'Someone'
-  );
-  const text = typingText(names);
 
-  // Keeps the last words on screen while they fade out.
-  const [shown, setShown] = useState(text);
-  if (text && text !== shown) setShown(text);
+  if (typers.length === 0) return null;
+
+  const authors: Author[] = typers.map((userId) => {
+    const member = members?.find((m) => m.userId === userId);
+    return {
+      name: member?.name ?? 'Someone',
+      image: member?.image ?? null,
+    };
+  });
+  const text = typingText(authors.map((author) => author.name));
 
   return (
-    <p
-      role="status"
-      className="text-muted-foreground h-4 text-xs leading-4 transition-opacity duration-120 motion-reduce:transition-none"
-      style={{ opacity: text ? 1 : 0 }}
+    <UI.Message
+      variant="log"
+      className="animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:slide-in-from-bottom-0 items-center px-5 pt-2 duration-150 ease-out"
     >
-      {shown}
-    </p>
+      <UI.MessageAvatar>
+        <TypingAvatars authors={authors} />
+      </UI.MessageAvatar>
+      <UI.MessageContent>
+        <UI.TypingIndicator>{text}</UI.TypingIndicator>
+      </UI.MessageContent>
+    </UI.Message>
   );
 }

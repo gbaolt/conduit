@@ -394,12 +394,16 @@ export function RoomItemButton<T extends string>({
   href: Route<T>;
   children: ReactNode;
 }) {
-  const { isActive } = use(RoomItemContext);
+  const { isActive, unread, muted } = use(RoomItemContext);
+  const highlighted = unread && !muted;
 
   return (
     <SidebarMenuButton
       isActive={isActive}
-      className="data-active:text-primary-foreground! data-active:bg-primary! pl-6"
+      className={cn(
+        'data-active:text-primary-foreground! data-active:bg-primary! pl-6',
+        !isActive && !highlighted && 'text-muted-foreground'
+      )}
       render={<Link href={href} aria-current={isActive ? 'page' : undefined} />}
     >
       {children}
@@ -415,13 +419,15 @@ export function RoomItemLabel({
   className?: string;
   children: ReactNode;
 }) {
-  const { unread, muted } = use(RoomItemContext);
+  const { isActive, unread, muted } = use(RoomItemContext);
   const bold = unread && !muted;
 
   return (
     <>
       <span
         className={cn(
+          'min-w-0 truncate',
+          !isActive && !bold && 'text-muted-foreground',
           bold && 'text-foreground font-semibold',
           muted && 'opacity-55',
           className
@@ -431,6 +437,24 @@ export function RoomItemLabel({
       </span>
       {bold && <span className="sr-only">, unread</span>}
     </>
+  );
+}
+
+/** A primary dot marking unread messages while the room is neither open nor muted. */
+export function RoomItemUnreadDot({ className }: { className?: string }) {
+  const { unread, muted, hasDraft } = use(RoomItemContext);
+  if (!unread || muted) return null;
+
+  return (
+    <span
+      aria-hidden
+      data-slot="room-item-unread-dot"
+      className={cn(
+        'bg-primary size-2 shrink-0 rounded-full',
+        hasDraft ? 'ml-1' : 'ml-auto',
+        className
+      )}
+    />
   );
 }
 
