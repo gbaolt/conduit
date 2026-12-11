@@ -51,7 +51,7 @@ import { isUnread, sidebarStateQuery } from '@/services/activity/queries';
 import { useMarkRoomsRead } from '@/services/rooms/hooks';
 
 import { useStoredGroups } from '../hooks/use-stored-groups';
-import { useRoomDndDrop } from './room-dnd';
+import { RoomDndSection, useRoomDndDrop } from './room-dnd';
 
 const RoomGroupContext = createContext<{
   collapsed: boolean;
@@ -72,13 +72,16 @@ const RoomGroupContext = createContext<{
 
 /**
  * A collapsible sidebar group of rooms. Collapsing it, and showing only its unread rooms, are remembered per
- * workspace under `id`. Inside `RoomDnd` it is also where a dragged row lands.
+ * workspace under `id`. Inside `RoomDnd` it is also where a dragged row lands, and a `sortable` group moves
+ * when the viewer drags it.
  */
 export function RoomGroup({
   id,
+  sortable = false,
   children,
 }: {
   id: string;
+  sortable?: boolean;
   children: ReactNode;
 }) {
   const { activeWorkspace } = useWorkspace();
@@ -93,6 +96,15 @@ export function RoomGroup({
   const { roomId } = useParams<{ roomId?: string }>();
   const drop = useRoomDndDrop(id);
   const labelId = useId();
+  const groupProps = {
+    ref: drop.ref,
+    role: 'group',
+    'aria-labelledby': labelId,
+    'data-drop-over': drop.over || undefined,
+    className:
+      'data-drop-over:bg-sidebar-accent/60 data-drop-over:ring-sidebar-ring/60 rounded-md transition-[background-color,box-shadow] duration-150 ease-out ring-inset data-drop-over:ring-1',
+    children,
+  };
 
   return (
     <RoomGroupContext
@@ -105,15 +117,11 @@ export function RoomGroup({
         labelId,
       }}
     >
-      <SidebarGroup
-        ref={drop.ref}
-        role="group"
-        aria-labelledby={labelId}
-        data-drop-over={drop.over || undefined}
-        className="data-drop-over:bg-sidebar-accent/60 data-drop-over:ring-sidebar-ring/60 rounded-md transition-[background-color,box-shadow] duration-150 ease-out ring-inset data-drop-over:ring-1"
-      >
-        {children}
-      </SidebarGroup>
+      {sortable ? (
+        <RoomDndSection value={id} {...groupProps} />
+      ) : (
+        <SidebarGroup {...groupProps} />
+      )}
     </RoomGroupContext>
   );
 }
@@ -135,7 +143,8 @@ export function RoomGroupLabel({
           type="button"
           aria-expanded={!collapsed}
           onClick={toggle}
-          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 text-left"
+          // Room for the jump and menu buttons plus 4px, so a long name truncates before them.
+          className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 pr-16 text-left md:pr-13"
         />
       }
     >
@@ -225,6 +234,24 @@ export function RoomGroupMenu({
   );
 }
 
+/**
+ * The buttons at the end of the group's header, in a row from left to right: `RoomGroupJump`, then
+ * `RoomGroupMenu`. Each one keeps its own size, so one that hides leaves no gap. A press on them opens their
+ * menu and never drags the section.
+ */
+export function RoomGroupActions({ children }: { children: ReactNode }) {
+  return (
+    // The buttons are absolutely placed on their own; inside the row they flow, keeping relative for their hit area.
+    // Below md each button's hit area reaches 8px past it, so a 16px gap keeps neighbouring areas apart.
+    <div
+      data-room-dnd-skip=""
+      className="absolute top-3.5 right-3 flex items-center gap-4 *:relative *:top-auto *:right-auto md:gap-1"
+    >
+      {children}
+    </div>
+  );
+}
+
 export type RoomGroupJumpItem = {
   roomId: string;
   /** The link the row becomes: `<Link href="…" />`. An element, so the route's type is checked where it is written. */
@@ -285,11 +312,7 @@ export function RoomGroupJump({
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <SidebarGroupAction
-            aria-label={`More conversations in ${name}`}
-            // Left of the "More actions" button.
-            className="right-9"
-          />
+          <SidebarGroupAction aria-label={`More conversations in ${name}`} />
         }
       >
         <IconList />
