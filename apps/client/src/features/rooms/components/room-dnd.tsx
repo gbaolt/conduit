@@ -1,15 +1,10 @@
 'use client';
 
-import {
-  SidebarGroup,
-  SidebarGroupAction,
-  SidebarMenuItem,
-} from '@conduit/ui/components/sidebar';
+import { SidebarGroup, SidebarMenuItem } from '@conduit/ui/components/sidebar';
 import {
   Sortable,
   SortableContent,
   SortableItem,
-  SortableItemHandle,
 } from '@conduit/ui/components/sortable';
 import { cn } from '@conduit/ui/lib/utils';
 import {
@@ -28,7 +23,6 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { IconGripVertical } from '@tabler/icons-react';
 import {
   type ComponentProps,
   createContext,
@@ -77,6 +71,34 @@ const sectionsMoveVertically: Modifier = ({ active, transform }) =>
   rowOf(active) ? transform : { ...transform, x: 0 };
 const MODIFIERS = [sectionsMoveVertically];
 
+/** Marks a row, and the header buttons that open a menu. A press on either never moves its section. */
+const ROW = '[data-room-dnd-row]';
+const SKIP = '[data-room-dnd-skip]';
+
+// A press on a header button opens its menu, and the press may slide onto an item. The row's own drag
+// still starts, because a row is not inside the header buttons.
+class RoomMouseSensor extends MouseSensor {
+  static activators: typeof MouseSensor.activators = MouseSensor.activators.map(
+    ({ eventName, handler }) => ({
+      eventName,
+      handler: (event, options) =>
+        !(event.target as Element).closest(SKIP) && handler(event, options),
+    })
+  );
+}
+
+// Only a section listens for touch. A long-press on a row opens the row's menu instead.
+class SectionTouchSensor extends TouchSensor {
+  static activators: typeof TouchSensor.activators = TouchSensor.activators.map(
+    ({ eventName, handler }) => ({
+      eventName,
+      handler: (event, options) =>
+        !(event.target as Element).closest(`${ROW}, ${SKIP}`) &&
+        handler(event, options),
+    })
+  );
+}
+
 // The mouse-up that ends a drag also fires a click. Over a row it would follow the row's link.
 function swallowNextClick() {
   const swallow = (event: MouseEvent) => {
@@ -91,7 +113,8 @@ function swallowNextClick() {
  * Lets the rows inside it drag onto the groups inside it, and the viewer's `sections` drag into a new order.
  * A row only moves to another group, so a group is its drop target and rows keep their order. A row drags with
  * the mouse only: a touch long-press already opens its menu, which holds every action a drop does. A section
- * drags by its handle with the mouse, a touch long-press, or the keyboard.
+ * drags from anywhere outside its rows with the mouse or a touch long-press, and with the keyboard while it
+ * has focus.
  */
 export function RoomDnd({
   accepts,
@@ -110,9 +133,9 @@ export function RoomDnd({
 }) {
   const sensors = useSensors(
     // A press that moves less than this is still a click on the row's link.
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    // Only a section's handle listens for touch and keys.
-    useSensor(TouchSensor, {
+    useSensor(RoomMouseSensor, { activationConstraint: { distance: 6 } }),
+    // Only a section listens for touch and keys.
+    useSensor(SectionTouchSensor, {
       activationConstraint: { delay: 250, tolerance: 5 },
     }),
     useSensor(KeyboardSensor, {
@@ -144,6 +167,8 @@ export function RoomDnd({
         sensors={sensors}
         collisionDetection={collide}
         modifiers={MODIFIERS}
+        // A section is all buttons and links, which keep their own cursors.
+        flatCursor
         onDragStart={({ active, activatorEvent }) => {
           if (rowOf(active)) setRow(active.data.current as RoomDndDrag);
           else setSorting(true);
@@ -177,7 +202,8 @@ export function RoomDnd({
 }
 
 /**
- * A section's group, which moves while the viewer drags its `RoomDndSectionHandle`. Use it where a
+ * A section's group, which moves while the viewer drags it. A press on one of its rows drags the row instead,
+ * and Space or Enter starts a move only while the group itself has focus. Use it where a
  * `SidebarGroup` would go, inside `RoomDnd`. `value` is the section's id.
  */
 export function RoomDndSection({
@@ -188,37 +214,18 @@ export function RoomDndSection({
   return (
     <SortableItem
       value={value}
+      asHandle
       render={<SidebarGroup />}
+      // dnd-kit sets aria-pressed for its button role, which a group does not take.
+      aria-pressed={undefined}
       // The group itself moves, lifted above the others, so it stays opaque.
       className={cn(
-        'group/room-dnd-section data-dragging:bg-sidebar data-dragging:ring-sidebar-border dark:data-dragging:bg-sidebar-accent data-dragging:z-10 data-dragging:opacity-100 data-dragging:shadow-md data-dragging:ring-1 dark:data-dragging:shadow-black/60',
+        // touch-manipulation, not touch-none, so a swipe over the section still scrolls the sidebar.
+        'group/room-dnd-section focus-visible:ring-sidebar-ring data-dragging:bg-sidebar data-dragging:ring-sidebar-border dark:data-dragging:bg-sidebar-accent touch-manipulation focus-visible:ring-2 focus-visible:ring-offset-0 data-dragging:z-10 data-dragging:opacity-100 data-dragging:shadow-md data-dragging:ring-1 dark:data-dragging:shadow-black/60',
         className
       )}
       {...props}
     />
-  );
-}
-
-/** The grip that moves a `RoomDndSection`. It shows while the group is hovered or the grip has focus. */
-export function RoomDndSectionHandle({
-  name,
-  className,
-}: {
-  /** The section's name, for the grip's label. */
-  name: string;
-  className?: string;
-}) {
-  return (
-    <SortableItemHandle
-      aria-label={`Reorder ${name}`}
-      render={<SidebarGroupAction />}
-      className={cn(
-        'touch-none opacity-0 transition-opacity group-hover/room-dnd-section:opacity-100 group-data-dragging/room-dnd-section:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
-        className
-      )}
-    >
-      <IconGripVertical />
-    </SortableItemHandle>
   );
 }
 
@@ -251,6 +258,7 @@ export function RoomDndItem({
         if (typeof ref === 'function') ref(node);
         else if (ref) ref.current = node;
       }}
+      data-room-dnd-row=""
       className={cn(isDragging && 'opacity-50', className)}
       onMouseDown={(event) => {
         onMouseDown?.(event);
