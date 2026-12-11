@@ -611,4 +611,76 @@ describe.skipIf(!connectionString)('PrismaMessagesRepository', () => {
       ).not.toBeNull();
     });
   });
+
+  describe('links', () => {
+    const linksOf = (messageId: string) =>
+      prisma.messageLink.findMany({
+        where: { messageId },
+        orderBy: { position: 'asc' },
+      });
+
+    it('writes the links of a new message, and a retried send writes none again', async () => {
+      const { message } = await send(
+        'links-send',
+        'see https://www.Example.com/a, and https://b.test/x https://b.test/x'
+      );
+      await send('links-send', 'https://other.test');
+
+      const links = await linksOf(message.id);
+      expect(
+        links.map(({ url, domain, position, roomId: linkRoomId }) => ({
+          url,
+          domain,
+          position,
+          roomId: linkRoomId,
+        }))
+      ).toEqual([
+        {
+          url: 'https://www.Example.com/a',
+          domain: 'example.com',
+          position: 0,
+          roomId,
+        },
+        { url: 'https://b.test/x', domain: 'b.test', position: 1, roomId },
+      ]);
+      expect(links[0]!.createdAt).toEqual(message.createdAt);
+    });
+
+    it('replaces the links on edit and keeps the original createdAt', async () => {
+      const { message } = await send('links-edit', 'https://old.test');
+
+      await repository.edit(
+        message.id,
+        'https://new.test and https://x.test',
+        mentions,
+        []
+      );
+
+      const links = await linksOf(message.id);
+      expect(links.map((link) => link.url)).toEqual([
+        'https://new.test',
+        'https://x.test',
+      ]);
+      expect(links.map((link) => link.createdAt)).toEqual([
+        message.createdAt,
+        message.createdAt,
+      ]);
+    });
+
+    it('removes every link when an edit drops them', async () => {
+      const { message } = await send('links-edit-none', 'https://old.test');
+
+      await repository.edit(message.id, 'no links now', mentions, []);
+
+      expect(await linksOf(message.id)).toEqual([]);
+    });
+
+    it('removes the links of a deleted message', async () => {
+      const { message } = await send('links-delete', 'https://gone.test');
+
+      await repository.markDeleted(message.id);
+
+      expect(await linksOf(message.id)).toEqual([]);
+    });
+  });
 });
