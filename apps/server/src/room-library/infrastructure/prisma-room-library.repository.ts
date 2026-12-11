@@ -11,6 +11,7 @@ import { PrismaService } from '@/infrastructure/database/prisma.service';
 import type {
   ListRoomLibraryQuery,
   RoomLibraryRepository,
+  StoredLibraryEntry,
   StoredLibraryItem,
 } from '@/room-library/domain/room-library.repository';
 
@@ -59,7 +60,7 @@ type LinkRow = Prisma.MessageLinkGetPayload<{ select: typeof linkSelect }>;
 
 /** One row of the page query: what an item is, how to load it, and where it sorts. */
 type PageRow = {
-  kind: string;
+  kind: StoredLibraryEntry['kind'];
   refId: string;
   position: number | null;
   createdAt: Date;
@@ -136,15 +137,20 @@ export class PrismaRoomLibraryRepository implements RoomLibraryRepository {
   async list(input: ListRoomLibraryQuery) {
     const rows = await this.db.$queryRaw<PageRow[]>(pageQuery(input));
     const page = rows.slice(0, input.limit);
+    // From the page query, not the hydrated items, so a page whose rows were all deleted since still leads on.
+    const last = page.at(-1);
     return {
       items: await this.hydrate(page),
-      hasMore: rows.length > input.limit,
+      next:
+        rows.length > input.limit && last
+          ? { at: last.createdAt, id: last.sortId }
+          : null,
     };
   }
 
   /** Loads the page's items with one query per kind, whatever the page size, and keeps the page's order. */
   private async hydrate(page: PageRow[]): Promise<StoredLibraryItem[]> {
-    const idsOf = (kind: string) =>
+    const idsOf = (kind: PageRow['kind']) =>
       page.filter((row) => row.kind === kind).map((row) => row.refId);
     const linkRows = page.filter((row) => row.kind === 'link');
     const [files, canvases, links] = await Promise.all([
@@ -174,48 +180,46 @@ export class PrismaRoomLibraryRepository implements RoomLibraryRepository {
 
     // A row deleted since the page query is left out.
     return page.flatMap((row): StoredLibraryItem[] => {
-      const { sortId, createdAt } = row;
-      if (row.kind === 'file') {
-        const fileRow = fileById.get(row.refId);
-        const file = fileRow && toFile(fileRow);
-        return file
-          ? [{ entry: { kind: 'file', file }, sortId, createdAt }]
-          : [];
-      }
-      if (row.kind === 'canvas') {
-        const canvas = canvasById.get(row.refId);
-        if (!canvas) return [];
-        return [
-          {
-            entry: {
-              kind: 'canvas',
-              canvas: toCanvas(canvas),
-              sharedBy: canvas.createdBy ?? UNKNOWN_SHARER,
-              sharedAt: canvas.createdAt,
-            },
-            sortId,
-            createdAt,
-          },
-        ];
-      }
-      const link = linkByKey.get(linkKey(row.refId, row.position ?? 0));
-      if (row.kind !== 'link' || !link) return [];
-      return [
-        {
-          entry: {
-            kind: 'link',
-            url: link.url,
-            title: linkTitle(link),
-            domain: link.domain,
-            messageId: link.messageId,
-            sharedBy: link.message.author,
-            sharedAt: link.createdAt,
-          },
-          sortId,
-          createdAt,
-        },
-      ];
+      const entry = toEntry(row);
+      return entry
+        ? [{ entry, sortId: row.sortId, createdAt: row.createdAt }]
+        : [];
     });
+
+    function toEntry(row: PageRow): StoredLibraryEntry | null {
+      switch (row.kind) {
+        case 'file': {
+          const fileRow = fileById.get(row.refId);
+          const file = fileRow && toFile(fileRow);
+          return file ? { kind: 'file', file } : null;
+        }
+        case 'canvas': {
+          const canvas = canvasById.get(row.refId);
+          return canvas
+            ? {
+                kind: 'canvas',
+                canvas: toCanvas(canvas),
+                sharedBy: canvas.createdBy ?? UNKNOWN_SHARER,
+                sharedAt: canvas.createdAt,
+              }
+            : null;
+        }
+        case 'link': {
+          const link = linkByKey.get(linkKey(row.refId, row.position ?? 0));
+          return link
+            ? {
+                kind: 'link',
+                url: link.url,
+                title: linkTitle(link),
+                domain: link.domain,
+                messageId: link.messageId,
+                sharedBy: link.message.author,
+                sharedAt: link.createdAt,
+              }
+            : null;
+        }
+      }
+    }
   }
 }
 
@@ -224,6 +228,7 @@ export class PrismaRoomLibraryRepository implements RoomLibraryRepository {
  * bound parameter. Only the constants below are written into the text.
  */
 function pageQuery({
+  organizationId,
   roomId,
   filter,
   query,
@@ -245,7 +250,8 @@ function pageQuery({
            f."createdAt" AS "createdAt", f."id" COLLATE "C" AS "sortId"
     FROM "File" f
     JOIN "Message" m ON m."id" = f."messageId"
-    WHERE f."channelId" = ${roomId}
+    WHERE f."organizationId" = ${organizationId}
+      AND f."channelId" = ${roomId}
       AND f."status" = 'READY'
       AND f."deletedAt" IS NULL
       AND m."deletedAt" IS NULL
@@ -259,7 +265,8 @@ function pageQuery({
     SELECT 'canvas'::text AS "kind", c."id" AS "refId", NULL::int AS "position",
            c."createdAt" AS "createdAt", c."id" COLLATE "C" AS "sortId"
     FROM "Canvas" c
-    WHERE c."channelId" = ${roomId}
+    WHERE c."organizationId" = ${organizationId}
+      AND c."channelId" = ${roomId}
       AND c."deletedAt" IS NULL
       ${matches(Prisma.sql`c."title"`)}`;
   const links = Prisma.sql`

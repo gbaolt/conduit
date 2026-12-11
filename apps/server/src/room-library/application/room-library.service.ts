@@ -35,7 +35,8 @@ export class RoomLibraryService {
     input: ListRoomLibraryInput
   ): Promise<ListRoomLibraryOutput> {
     const room = await this.readableRoom(viewer, input.roomId);
-    const { items, hasMore } = await this.library.list({
+    const { items, next } = await this.library.list({
+      organizationId: viewer.organizationId,
       roomId: room.id,
       filter: input.filter,
       query: input.query || undefined,
@@ -44,13 +45,9 @@ export class RoomLibraryService {
       cursor: input.cursor ? decodeLibraryCursor(input.cursor) : null,
       limit: input.limit ?? ROOM_LIBRARY_PAGE_DEFAULT,
     });
-    const last = items.at(-1);
     return {
       items: items.map((item) => this.withAccess(viewer, room, item)),
-      nextCursor:
-        hasMore && last
-          ? encodeLibraryCursor({ at: last.createdAt, id: last.sortId })
-          : null,
+      nextCursor: next ? encodeLibraryCursor(next) : null,
     };
   }
 

@@ -2,6 +2,7 @@ import type { Room } from '@conduit/contract';
 import { describe, expect, it } from 'vitest';
 
 import { encodeLibraryCursor } from '@/room-library/domain/library-cursor';
+import type { LibraryCursor } from '@/room-library/domain/room-library.repository';
 import type {
   ListRoomLibraryQuery,
   RoomLibraryRepository,
@@ -95,9 +96,9 @@ const canvasItem = (createdById: string | null): StoredLibraryItem => ({
 
 function setup(
   room: Room | null,
-  page: { items: StoredLibraryItem[]; hasMore: boolean } = {
+  page: { items: StoredLibraryItem[]; next: LibraryCursor | null } = {
     items: [],
-    hasMore: false,
+    next: null,
   }
 ) {
   const calls: ListRoomLibraryQuery[] = [];
@@ -157,6 +158,7 @@ describe('RoomLibraryService', () => {
 
     expect(calls).toEqual([
       {
+        organizationId,
         roomId: 'r1',
         filter: 'media',
         query: 'logo',
@@ -190,7 +192,7 @@ describe('RoomLibraryService', () => {
   it('returns no next cursor on the last page', async () => {
     const { service } = setup(roomOf(), {
       items: [linkItem(2), linkItem(1)],
-      hasMore: false,
+      next: null,
     });
 
     const page = await service.list(alice, input);
@@ -199,10 +201,10 @@ describe('RoomLibraryService', () => {
     expect(page.items).toHaveLength(2);
   });
 
-  it('builds the next cursor from the last item, and keeps sort keys out of the items', async () => {
+  it('encodes where the next page starts, and keeps sort keys out of the items', async () => {
     const { service } = setup(roomOf(), {
       items: [linkItem(2), linkItem(1)],
-      hasMore: true,
+      next: { at: at(1), id: 'm1:0' },
     });
 
     const page = await service.list(alice, input);
@@ -216,7 +218,7 @@ describe('RoomLibraryService', () => {
   it('adds the viewer access to a canvas', async () => {
     const { service } = setup(roomOf(), {
       items: [canvasItem('bob')],
-      hasMore: false,
+      next: null,
     });
 
     const { items } = await service.list(alice, input);
@@ -233,7 +235,7 @@ describe('RoomLibraryService', () => {
   it('lets a workspace admin delete a canvas that they did not create', async () => {
     const { service } = setup(roomOf(), {
       items: [canvasItem('bob')],
-      hasMore: false,
+      next: null,
     });
 
     const [member, admin] = await Promise.all([

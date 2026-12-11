@@ -38,6 +38,8 @@ export type StoredLibraryItem = {
 };
 
 export type ListRoomLibraryQuery = {
+  /** The room's workspace, so the page query can use the workspace indexes on files and canvases. */
+  organizationId: string;
   roomId: string;
   filter: RoomLibraryFilter;
   /** Part of a file name, canvas title, link URL, or link title, ignoring case. */
@@ -49,8 +51,11 @@ export type ListRoomLibraryQuery = {
 
 /** The files, canvases, and links shared in a room. */
 export abstract class RoomLibraryRepository {
-  /** One page, `limit` items at most, and whether more follow. The caller has checked access to the room. */
+  /**
+   * One page, `limit` items at most, and where the next page starts, or null on the last page. The caller has checked
+   * access to the room.
+   */
   abstract list(
     input: ListRoomLibraryQuery
-  ): Promise<{ items: StoredLibraryItem[]; hasMore: boolean }>;
+  ): Promise<{ items: StoredLibraryItem[]; next: LibraryCursor | null }>;
 }

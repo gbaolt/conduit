@@ -1,7 +1,8 @@
 import { fileKind, type ListedFile } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { FileKindIcon } from '@/components/file-kind-icon';
 import { fileUrlsQuery } from '@/services/files/queries';
@@ -25,6 +26,7 @@ function RoomLibraryFileBody({ file }: { file: ListedFile }) {
 
 /** A file the browser should not open in place: it signs a link on demand and downloads. */
 function RoomLibraryFileDownload({ file }: { file: ListedFile }) {
+  const queryClient = useQueryClient();
   const [wanted, setWanted] = useState(false);
   const { data: urls } = useQuery({
     ...fileUrlsQuery([file.id]),
@@ -40,10 +42,24 @@ function RoomLibraryFileDownload({ file }: { file: ListedFile }) {
       onPointerEnter={() => setWanted(true)}
       onFocus={() => setWanted(true)}
       onClick={(event) => {
-        if (!href) {
-          event.preventDefault();
-          setWanted(true);
-        }
+        if (href) return;
+        // The link is not signed yet, as on a first tap: sign it now, then download.
+        event.preventDefault();
+        setWanted(true);
+        const anchor = event.currentTarget;
+        void queryClient
+          .fetchQuery(fileUrlsQuery([file.id]))
+          .catch(() => null)
+          .then((signed) => {
+            // `fetchQuery` skips the query's `select`, so this is the list, not the map.
+            const url = signed?.find((one) => one.id === file.id)?.downloadUrl;
+            if (!url) {
+              toast.error('Could not download the file. Try again.');
+              return;
+            }
+            anchor.href = url;
+            anchor.click();
+          });
       }}
     >
       <RoomLibraryFileBody file={file} />

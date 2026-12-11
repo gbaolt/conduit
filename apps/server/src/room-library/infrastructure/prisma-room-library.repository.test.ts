@@ -28,6 +28,7 @@ describe.skipIf(!connectionString)('PrismaRoomLibraryRepository', () => {
 
   const list = (input: Partial<ListRoomLibraryQuery> = {}) =>
     repository.list({
+      organizationId,
       roomId,
       filter: 'all',
       sort: 'newest',
@@ -330,6 +331,7 @@ describe.skipIf(!connectionString)('PrismaRoomLibraryRepository', () => {
         let cursor: ListRoomLibraryQuery['cursor'] = null;
         for (;;) {
           const page = await repository.list({
+            organizationId,
             roomId: paging.id,
             filter: 'links',
             sort,
@@ -337,9 +339,8 @@ describe.skipIf(!connectionString)('PrismaRoomLibraryRepository', () => {
             limit: 30,
           });
           seen.push(...page.items);
-          const last = page.items.at(-1);
-          if (!page.hasMore || !last) break;
-          cursor = { at: last.createdAt, id: last.sortId };
+          if (!page.next) break;
+          cursor = page.next;
         }
 
         expect(new Set(seen.map((item) => item.sortId)).size).toBe(200);
@@ -355,7 +356,7 @@ describe.skipIf(!connectionString)('PrismaRoomLibraryRepository', () => {
       const page = await list({ filter: 'media', limit: 2 });
 
       expect(page.items).toHaveLength(2);
-      expect(page.hasMore).toBe(false);
+      expect(page.next).toBeNull();
     });
   });
 });
