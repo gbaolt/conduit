@@ -80,8 +80,8 @@ export function RoomTabFolder({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
-            <Button
-              variant="ghost"
+            <button
+              type="button"
               className={cn(roomTabButtonClass, className)}
               {...props}
             />
