@@ -137,6 +137,7 @@ export function RoomTabs({
         }
       >
         <RoomTabStrip
+          key={roomId}
           roomId={roomId}
           canvases={canvases.data}
           activeTab={active ?? tab}

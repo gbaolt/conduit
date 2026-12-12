@@ -183,11 +183,8 @@ export function RoomTabStrip({
     canChannel('editTabs', workspaceRole, room)
       ? shown.filter((row) => row.kind !== 'messages').map((row) => row.key)
       : null;
-  const reorder = (order: RoomTabKey[], onSettled?: () => void) =>
-    setLayout.mutate(
-      { roomId, ...reorderRoomTabs(rows, order) },
-      { onSettled }
-    );
+  const reorder = (order: RoomTabKey[]) =>
+    setLayout.mutateAsync({ roomId, ...reorderRoomTabs(rows, order) });
   const keyboard = useRoomTabKeyboardMove(movable, reorder);
   // While keyboard moves wait to be saved, the strip shows their order.
   const byKey = new Map(shown.map((row) => [row.key, row]));
@@ -238,7 +235,11 @@ export function RoomTabStrip({
         const row = rows.find((one) => one.key === key);
         return row ? roomTabTitle(row) : key;
       }}
-      onReorder={(order) => reorder(order)}
+      onReorder={(order) => {
+        // A drag saves its own order, so a keyboard run waiting to be saved is dropped.
+        keyboard.cancel();
+        void reorder(order).catch(() => {});
+      }}
     >
       {displayed.map((row) => {
         const nav = navOf(row.key);
