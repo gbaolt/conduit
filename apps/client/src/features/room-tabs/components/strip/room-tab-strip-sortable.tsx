@@ -123,7 +123,7 @@ export function RoomTabStripItem({
       tabIndex={undefined}
       // One focus ring across the strip, a pointer since a click opens the tab, and a dragged tab that hides the
       // labels it passes over.
-      className="focus-visible:ring-ring/50 data-dragging:bg-background cursor-pointer touch-manipulation focus-visible:ring-3 focus-visible:ring-offset-0 focus-visible:ring-inset data-dragging:z-10 data-dragging:cursor-grabbing data-dragging:rounded-md data-dragging:opacity-100 data-dragging:shadow-sm"
+      className="focus-visible:ring-ring/50 data-dragging:bg-background! cursor-pointer touch-manipulation focus-visible:ring-3 focus-visible:ring-offset-0 focus-visible:ring-inset data-dragging:z-10 data-dragging:cursor-grabbing data-dragging:rounded-md data-dragging:opacity-100 data-dragging:shadow-sm"
     />
   );
 }
