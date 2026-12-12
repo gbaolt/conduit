@@ -7,8 +7,9 @@ import {
   MAX_ROOM_TABS,
   type MoveRoomBookmarkInput,
   type RenameRoomFolderInput,
-  resolveRoomTabs,
+  resolveRoomTabItems,
   type RoomTabLayout,
+  roomTabLayoutOf,
   type RoomTabsState,
   type SetRoomTabLayoutInput,
   type UpdateRoomBookmarkInput,
@@ -28,33 +29,11 @@ import {
 
 type TabAction = Extract<ChannelAction, 'editTabs' | 'editFolders'>;
 
-/** Folders and top-level links are tabs, and so are canvases not filed into a folder. */
-function resolveTabs(layout: RoomTabLayout, state: RoomTabsSnapshot) {
-  const filedCanvasIds = new Set(
-    state.bookmarks
-      .filter((bookmark) => bookmark.folderId !== null && bookmark.canvasId)
-      .map((bookmark) => bookmark.canvasId)
-  );
-  return resolveRoomTabs({
-    layout,
-    canvasIds: state.roomCanvasIds.filter((id) => !filedCanvasIds.has(id)),
-    folderIds: state.folders.map((folder) => folder.id),
-    topLevelLinkIds: state.bookmarks
-      .filter((bookmark) => bookmark.folderId === null)
-      .map((bookmark) => bookmark.id),
-  });
-}
+const resolveTabs = (layout: RoomTabLayout, state: RoomTabsSnapshot) =>
+  resolveRoomTabItems({ ...state, layout });
 
-function normalizeLayout(
-  layout: RoomTabLayout,
-  state: RoomTabsSnapshot
-): RoomTabLayout {
-  const tabs = resolveTabs(layout, state);
-  return {
-    order: tabs.map((tab) => tab.key),
-    hidden: tabs.filter((tab) => tab.hidden).map((tab) => tab.key),
-  };
-}
+const normalizeLayout = (layout: RoomTabLayout, state: RoomTabsSnapshot) =>
+  roomTabLayoutOf(resolveTabs(layout, state));
 
 const currentTabCount = (state: RoomTabsSnapshot) =>
   resolveTabs(state.layout, state).length;

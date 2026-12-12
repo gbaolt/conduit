@@ -4,13 +4,16 @@ import { createContext, type ReactNode, use, useMemo, useState } from 'react';
 
 import { AddDmPeopleDialog } from '../components/dialogs/add-dm-people-dialog';
 import { ConvertDmDialog } from '../components/dialogs/convert-dm-dialog';
-import { DmDetailsDialog } from '../components/dialogs/dm-details-dialog';
+import {
+  DmDetailsDialog,
+  type DmDetailsTab,
+} from '../components/dialogs/dm-details-dialog';
 
 /** Every dialog the DM UI can open. A new dialog adds one member here and one case in `OpenDmDialog`. */
 export type DmDialog =
   | { kind: 'dm-add-people'; roomId: string }
   | { kind: 'dm-convert'; roomId: string }
-  | { kind: 'dm-details'; roomId: string };
+  | { kind: 'dm-details'; roomId: string; tab?: DmDetailsTab };
 
 type DmDialogsValue = {
   open: (dialog: DmDialog) => void;
@@ -26,7 +29,7 @@ function OpenDmDialog({ dialog }: { dialog: DmDialog }) {
     case 'dm-convert':
       return <ConvertDmDialog roomId={dialog.roomId} />;
     case 'dm-details':
-      return <DmDetailsDialog roomId={dialog.roomId} />;
+      return <DmDetailsDialog roomId={dialog.roomId} tab={dialog.tab} />;
   }
 }
 
