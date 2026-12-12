@@ -79,6 +79,11 @@ function ManageTabsAction({
   );
 }
 
+/** Holds the place of a control a row lacks, so icons and actions line up across rows. */
+function ManageTabsSlot() {
+  return <span aria-hidden className="size-7 shrink-0" />;
+}
+
 /** What a viewer who may edit tabs can do. Without it the list only shows the tabs. */
 export type ManageTabsEdit = {
   reorder: (rows: RoomTabRow[]) => void;
@@ -120,7 +125,7 @@ function ManageTabsRow({
             <IconGripVertical />
           </SortableItemHandle>
         ) : (
-          <span aria-hidden className="size-6 shrink-0" />
+          <ManageTabsSlot />
         ))}
       <ManageTabsIcon row={row} />
       <p className="group-data-hidden/manage-tab:text-muted-foreground min-w-0 flex-1 truncate text-sm">
@@ -131,15 +136,17 @@ function ManageTabsRow({
       )}
       {edit && (
         <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 ease-out group-focus-within/manage-tab:opacity-100 group-hover/manage-tab:opacity-100 has-data-popup-open:opacity-100 [@media(hover:none)]:opacity-100">
-          {roomTabCan.hide(row) && (
+          {roomTabCan.hide(row) ? (
             <ManageTabsAction
               label={row.hidden ? `Show ${title}` : `Hide ${title}`}
               onClick={() => edit.toggleHidden(row)}
             >
-              {row.hidden ? <IconEyeOff /> : <IconEye />}
+              {row.hidden ? <IconEye /> : <IconEyeOff />}
             </ManageTabsAction>
+          ) : (
+            <ManageTabsSlot />
           )}
-          {roomTabCan.delete(row) && (
+          {roomTabCan.delete(row) ? (
             <ManageTabsAction
               label={`Delete ${title}`}
               className="hover:text-destructive"
@@ -147,6 +154,8 @@ function ManageTabsRow({
             >
               <IconTrash />
             </ManageTabsAction>
+          ) : (
+            <ManageTabsSlot />
           )}
         </div>
       )}
@@ -200,7 +209,7 @@ export function ManageTabsList({
             <SortableItem
               key={row.key}
               value={row.key}
-              className="data-dragging:relative data-dragging:z-10 data-dragging:opacity-100 data-dragging:shadow-md"
+              className="data-dragging:ring-foreground/10 data-dragging:relative data-dragging:z-10 data-dragging:opacity-100 data-dragging:shadow-md data-dragging:ring-1"
               render={<ManageTabsRow row={row} edit={edit} />}
             />
           ))}

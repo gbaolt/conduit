@@ -1,7 +1,10 @@
 import type { DragStartEvent } from '@dnd-kit/core';
 import { useEffect, useRef, useState } from 'react';
 
-/** The keys dnd-kit's keyboard sensor reads while a row is picked up: drop, cancel, and move. */
+/**
+ * The keys dnd-kit's keyboard sensor reads while a row is picked up, for drop, cancel, and move.
+ * Tab also drops, but the dialog does not stop it, so it reaches the document without help.
+ */
 const DRAG_KEYS = new Set([
   'Space',
   'Enter',

@@ -192,9 +192,9 @@ function DmDetailsPeople({ dm, viewerId }: { dm: Dm; viewerId: string }) {
   );
 }
 
-/** Who a DM is with and what can be done with it. It reads the live DM, so people added while it is open show up. */
 export type DmDetailsTab = 'about' | 'people' | 'tabs';
 
+/** Who a DM is with and what can be done with it. It reads the live DM, so people added while it is open show up. */
 export function DmDetailsDialog({
   roomId,
   tab = 'about',
