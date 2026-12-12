@@ -1,18 +1,12 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { DropdownMenuItem } from '@conduit/ui/components/dropdown-menu';
-import {
-  IconAdjustmentsHorizontal,
-  IconDots,
-  IconHash,
-  IconLock,
-  IconUsers,
-} from '@tabler/icons-react';
+import { IconDots, IconHash, IconLock, IconUsers } from '@tabler/icons-react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { ListBackLink } from '@/components/list-view';
+import { RoomTabAddMenuCustomize } from '@/features/room-tabs/components/strip/room-tab-add-menu';
 import { RoomStarButton } from '@/features/rooms/components/room-star-button';
 import { useActivateRoomWorkspace } from '@/features/rooms/hooks/use-activate-room-workspace';
 import { roomQuery } from '@/services/rooms/queries';
@@ -32,12 +26,9 @@ export function ChannelCustomizeTabsItem({ roomId }: { roomId: string }) {
   const { open } = useChannelDialogs();
 
   return (
-    <DropdownMenuItem
+    <RoomTabAddMenuCustomize
       onClick={() => open({ kind: 'details', channel, tab: 'tabs' })}
-    >
-      <IconAdjustmentsHorizontal data-slot="icon" />
-      Customize tabs
-    </DropdownMenuItem>
+    />
   );
 }
 

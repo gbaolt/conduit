@@ -15,6 +15,7 @@ import {
   TooltipTrigger,
 } from '@conduit/ui/components/tooltip';
 import {
+  IconAdjustmentsHorizontal,
   IconFolderPlus,
   IconLayoutBoard,
   IconLink,
@@ -44,7 +45,7 @@ export function RoomTabAddMenu({
 }: {
   roomId: string;
   onCanvasCreated: (canvasId: string) => void;
-  /** A `DropdownMenuItem` that opens the room's Tabs page, which only a channel or a DM knows how to open. */
+  /** A `RoomTabAddMenuCustomize` that opens the room's Tabs page, which only a channel or a DM knows how to open. */
   customize?: ReactNode;
 }) {
   const [dialog, setDialog] = useState<'link' | 'folder' | null>(null);
@@ -62,7 +63,7 @@ export function RoomTabAddMenu({
     canEditTabs ||
     (hasFolders && canChannel('editFolders', workspaceRole, room));
   const canPost = canChannel('post', workspaceRole, room);
-  if (!canAddLink && !canPost && !canEditTabs) return null;
+  if (!canAddLink && !canPost) return null;
   const label = room.kind === 'dm' ? 'Add to conversation' : 'Add to channel';
   const closeDialog = (open: boolean) => !open && setDialog(null);
 
@@ -137,5 +138,15 @@ export function RoomTabAddMenu({
         onOpenChange={closeDialog}
       />
     </>
+  );
+}
+
+/** The `+` menu's Customize tabs row. The channel or DM that renders it opens its details on the Tabs page. */
+export function RoomTabAddMenuCustomize({ onClick }: { onClick: () => void }) {
+  return (
+    <DropdownMenuItem onClick={onClick}>
+      <IconAdjustmentsHorizontal data-slot="icon" />
+      Customize tabs
+    </DropdownMenuItem>
   );
 }

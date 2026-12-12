@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CanvasViewSkeleton } from '@/features/canvases/components/canvas-view-skeleton';
 import { RoomLibrary } from '@/features/room-library/components/room-library';
 import { RoomTabAddMenu } from '@/features/room-tabs/components/strip/room-tab-add-menu';
+import { RoomTabStrip } from '@/features/room-tabs/components/strip/room-tab-strip';
 import { canvasQuery, roomCanvasesQuery } from '@/services/canvases/queries';
 
 import {
@@ -19,7 +20,6 @@ import {
   updateMountedCanvasTabs,
 } from '../lib/room-tab';
 import { RoomTabsBar } from './room-tabs-bar';
-import { RoomTabsStrip } from './room-tabs-strip';
 
 const CanvasViewById = dynamic(
   () =>
@@ -136,9 +136,9 @@ export function RoomTabs({
           />
         }
       >
-        <RoomTabsStrip
+        <RoomTabStrip
           roomId={roomId}
-          canvases={canvases.data ?? []}
+          canvases={canvases.data}
           onOpenCanvas={selectTab}
           onPrefetchCanvas={prefetchCanvas}
           onCancelPrefetch={cancelPrefetch}

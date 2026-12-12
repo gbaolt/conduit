@@ -22,11 +22,9 @@ import {
   IconPencil,
   IconTrash,
 } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { RoomLibraryRowBody } from '@/features/room-library/components/room-library-row-body';
-import { fileUrlsQuery } from '@/services/files/queries';
 import {
   useMoveRoomBookmark,
   useRemoveRoomBookmark,
@@ -52,18 +50,6 @@ function RoomTabFolderItemIcon({ bookmark }: { bookmark: RoomBookmark }) {
   return bookmark.kind === 'canvas' ? <IconLayoutBoard /> : <IconFile />;
 }
 
-/** Where the item opens: a link's address, a file's signed address once it loads, or null for a canvas. */
-function useFolderItemHref(bookmark: RoomBookmark) {
-  const { data: urls } = useQuery({
-    ...fileUrlsQuery(bookmark.fileId ? [bookmark.fileId] : []),
-    enabled: !!bookmark.fileId,
-  });
-  if (bookmark.kind === 'link') return bookmark.url;
-  if (!bookmark.fileId) return null;
-  const url = urls?.get(bookmark.fileId);
-  return url ? (url.viewUrl ?? url.downloadUrl) : null;
-}
-
 /**
  * One item in a folder's popover: its icon, title and second line, which opens it, and a `⋯` menu. Rename, move
  * and remove show only to a viewer who may edit folders.
@@ -71,6 +57,7 @@ function useFolderItemHref(bookmark: RoomBookmark) {
 export function RoomTabFolderItem({
   roomId,
   bookmark,
+  href,
   folders,
   bookmarks,
   canEditFolders,
@@ -80,6 +67,8 @@ export function RoomTabFolderItem({
 }: {
   roomId: string;
   bookmark: RoomBookmark;
+  /** Where a link or file opens, or null for a canvas or a file whose address has not loaded. */
+  href: string | null;
   /** Every folder and bookmark in the room, for the Move to menu. */
   folders: RoomFolder[];
   bookmarks: RoomBookmark[];
@@ -88,7 +77,6 @@ export function RoomTabFolderItem({
   onOpenCanvas: (canvasId: string) => void;
   onRename: (bookmark: RoomBookmark) => void;
 }) {
-  const href = useFolderItemHref(bookmark);
   const move = useMoveRoomBookmark();
   const remove = useRemoveRoomBookmark(roomId);
   const targets = folderItemMoveTargets(bookmark, folders, canEditTabs);

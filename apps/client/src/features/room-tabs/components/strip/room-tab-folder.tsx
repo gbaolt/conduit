@@ -19,10 +19,12 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from '@conduit/ui/components/popover';
+import { cn } from '@conduit/ui/lib/utils';
 import { IconChevronDown, IconFolder, IconPlus } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { type ComponentProps, useState } from 'react';
 
+import { fileUrlsQuery } from '@/services/files/queries';
 import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
@@ -31,6 +33,7 @@ import { folderItems } from '../../lib/room-tab-folder';
 import { RoomLinkDialog } from '../room-link-dialog';
 import { RoomTabBookmarkDialog } from './room-tab-bookmark-dialog';
 import { RoomTabFolderItem } from './room-tab-folder-item';
+import { roomTabButtonClass } from './room-tab-link';
 
 /**
  * A folder pinned as a tab. It opens a popover listing what is filed in it, each with a `⋯` menu, and an Add
@@ -41,6 +44,7 @@ export function RoomTabFolder({
   roomId,
   folder,
   onOpenCanvas,
+  className,
   ...props
 }: ComponentProps<'button'> & {
   roomId: string;
@@ -56,6 +60,17 @@ export function RoomTabFolder({
   const folders = state?.folders ?? [];
   const bookmarks = state?.bookmarks ?? [];
   const items = folderItems(bookmarks, folder.id);
+  const fileIds = items.flatMap((item) => (item.fileId ? [item.fileId] : []));
+  // One request for every file in the folder, sent once the popover opens.
+  const { data: fileUrls } = useQuery({
+    ...fileUrlsQuery(fileIds),
+    enabled: open && fileIds.length > 0,
+  });
+  const hrefOf = (item: RoomBookmark) => {
+    if (item.kind === 'link') return item.url;
+    const url = item.fileId ? fileUrls?.get(item.fileId) : undefined;
+    return url ? (url.viewUrl ?? url.downloadUrl) : null;
+  };
   const canEditFolders =
     !!room && canChannel('editFolders', workspaceRole, room);
   const canEditTabs = !!room && canChannel('editTabs', workspaceRole, room);
@@ -63,7 +78,15 @@ export function RoomTabFolder({
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button variant="ghost" {...props} />}>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost"
+              className={cn(roomTabButtonClass, className)}
+              {...props}
+            />
+          }
+        >
           <IconFolder />
           <span className="truncate">{folder.name}</span>
           <IconChevronDown className="text-muted-foreground size-3.5!" />
@@ -88,6 +111,7 @@ export function RoomTabFolder({
                   <RoomTabFolderItem
                     roomId={roomId}
                     bookmark={bookmark}
+                    href={hrefOf(bookmark)}
                     folders={folders}
                     bookmarks={bookmarks}
                     canEditFolders={canEditFolders}

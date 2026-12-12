@@ -1,16 +1,12 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { DropdownMenuItem } from '@conduit/ui/components/dropdown-menu';
-import {
-  IconAdjustmentsHorizontal,
-  IconDots,
-  IconUsers,
-} from '@tabler/icons-react';
+import { IconDots, IconUsers } from '@tabler/icons-react';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { ListBackLink } from '@/components/list-view';
+import { RoomTabAddMenuCustomize } from '@/features/room-tabs/components/strip/room-tab-add-menu';
 import { RoomStarButton } from '@/features/rooms/components/room-star-button';
 import { useActivateRoomWorkspace } from '@/features/rooms/hooks/use-activate-room-workspace';
 import { sessionQuery } from '@/services/auth/queries';
@@ -26,12 +22,9 @@ export function DmCustomizeTabsItem({ roomId }: { roomId: string }) {
   const { open } = useDmDialogs();
 
   return (
-    <DropdownMenuItem
+    <RoomTabAddMenuCustomize
       onClick={() => open({ kind: 'dm-details', roomId, tab: 'tabs' })}
-    >
-      <IconAdjustmentsHorizontal data-slot="icon" />
-      Customize tabs
-    </DropdownMenuItem>
+    />
   );
 }
 
