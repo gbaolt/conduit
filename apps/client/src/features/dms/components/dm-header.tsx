@@ -6,6 +6,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { ListBackLink } from '@/components/list-view';
+import { RoomTabAddMenuCustomize } from '@/features/room-tabs/components/strip/room-tab-add-menu';
 import { RoomStarButton } from '@/features/rooms/components/room-star-button';
 import { useActivateRoomWorkspace } from '@/features/rooms/hooks/use-activate-room-workspace';
 import { sessionQuery } from '@/services/auth/queries';
@@ -15,6 +16,17 @@ import { roomQuery } from '@/services/rooms/queries';
 
 import { useDmDialogs } from '../context/dm-dialogs-provider';
 import { DmActionsDropdown } from './actions/dm-actions';
+
+/** The `+` menu's Customize tabs row for a DM: it opens the DM's details on the Tabs page. */
+export function DmCustomizeTabsItem({ roomId }: { roomId: string }) {
+  const { open } = useDmDialogs();
+
+  return (
+    <RoomTabAddMenuCustomize
+      onClick={() => open({ kind: 'dm-details', roomId, tab: 'tabs' })}
+    />
+  );
+}
 
 /** The bar above a DM: who it is with, which opens its details, and the DM's actions menu. */
 export function DmHeader({
