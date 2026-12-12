@@ -119,7 +119,8 @@ export function RoomTabStripItem({
       aria-describedby={undefined}
       // The tab moves under the pointer, so it stays opaque and lifts above its neighbours. touch-manipulation,
       // not touch-none, so a swipe across the tabs still scrolls the strip.
-      // dnd-kit's tabIndex would put every tab in the Tab order; the tab list keeps its own roving focus.
+      // Drops dnd-kit's tabIndex 0. Each tab stays a Tab stop through its native focusability, since a wrapped
+      // tab is outside the tab list's roving focus.
       tabIndex={undefined}
       // One focus ring across the strip, a pointer since a click opens the tab, and a dragged tab that hides the
       // labels it passes over.
