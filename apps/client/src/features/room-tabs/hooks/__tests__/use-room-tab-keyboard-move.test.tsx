@@ -110,4 +110,20 @@ describe('useRoomTabKeyboardMove', () => {
       'link:new',
     ]);
   });
+
+  it('drops a run when the viewer loses tab editing before it saves', () => {
+    const { save } = deferredSave();
+    const { result, rerender } = renderHook(
+      ({ tabs }: { tabs: RoomTabKey[] | null }) =>
+        useRoomTabKeyboardMove(tabs, save),
+      { initialProps: { tabs: movable as RoomTabKey[] | null } }
+    );
+
+    act(() => result.current.move('files', 1));
+    rerender({ tabs: null });
+    act(() => vi.advanceTimersByTime(400));
+    rerender({ tabs: movable });
+    expect(result.current.order).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
 });

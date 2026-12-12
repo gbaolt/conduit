@@ -30,7 +30,9 @@ export function useRoomTabKeyboardMove(
   const flush = () => {
     timer.current = null;
     const { pending: shown, movable: tabs, save: send } = latest.current;
-    if (!shown || !tabs) return;
+    if (!shown) return;
+    // A viewer who lost tab editing mid-run drops the run, so it can't reappear if editing comes back.
+    if (!tabs) return setPending(null);
     // Clears only the order this save sent, so a press made while it was in flight stays on screen.
     void send(withCurrentTabs(shown, tabs))
       .catch(() => {})
