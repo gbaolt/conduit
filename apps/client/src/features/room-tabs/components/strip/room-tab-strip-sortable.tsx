@@ -18,6 +18,9 @@ import {
 
 const RoomTabStripContext = createContext(false);
 
+const MOVE_INSTRUCTIONS =
+  'Press Control, Shift and the left or right arrow key to move the focused tab.';
+
 // The mouse-up that ends a drag also fires a click, which would open the link or folder that was dragged.
 function swallowNextClick() {
   const swallow = (event: MouseEvent) => {
@@ -31,7 +34,7 @@ function swallowNextClick() {
 /**
  * Lets the tabs inside it drag into a new order. `tabs` is the order of the tabs that move, Messages left out;
  * null leaves every tab in place, for a viewer who may not edit tabs. A tab drags by the mouse, or a touch
- * long-press; the keyboard path is the Tabs page of the room's details.
+ * long-press; `RoomTabStrip` moves the focused tab with Ctrl+Shift and an arrow key.
  */
 export function RoomTabStripSortable({
   tabs,
@@ -73,6 +76,7 @@ export function RoomTabStripSortable({
         accessibility={{
           container:
             typeof document === 'undefined' ? undefined : document.body,
+          screenReaderInstructions: { draggable: MOVE_INSTRUCTIONS },
         }}
         onValueChange={onReorder}
         orientation="horizontal"
@@ -99,11 +103,14 @@ export function RoomTabStripItem({
   value,
   render,
   role,
+  tabIndex,
 }: {
   value: RoomTabKey;
   render: ReactElement;
   /** The tab's own role, which the drag handle's `button` role would replace. */
   role?: string;
+  /** The strip's roving tabIndex, which replaces dnd-kit's 0. */
+  tabIndex: number;
 }) {
   if (!use(RoomTabStripContext)) return render;
 
@@ -113,17 +120,14 @@ export function RoomTabStripItem({
       asHandle
       render={render}
       role={role}
-      // dnd-kit describes a keyboard drag, which the strip does not offer, and presses a button the tab is not.
+      // dnd-kit describes its own keyboard drag, which the strip replaces, and presses a button the tab is not.
       aria-pressed={undefined}
       aria-roledescription={undefined}
       aria-describedby={undefined}
-      // The tab moves under the pointer, so it stays opaque and lifts above its neighbours. touch-manipulation,
-      // not touch-none, so a swipe across the tabs still scrolls the strip.
-      // Drops dnd-kit's tabIndex 0. Each tab stays a Tab stop through its native focusability, since a wrapped
-      // tab is outside the tab list's roving focus.
-      tabIndex={undefined}
-      // One focus ring across the strip, a pointer since a click opens the tab, and a dragged tab that hides the
-      // labels it passes over.
+      tabIndex={tabIndex}
+      // One focus ring across the strip, a pointer since a click opens the tab, and a dragged tab that stays opaque,
+      // lifts above its neighbours and hides the labels it passes over. touch-manipulation, not touch-none, so a
+      // swipe across the tabs still scrolls the strip.
       className="focus-visible:ring-ring/50 data-dragging:bg-background! cursor-pointer touch-manipulation focus-visible:ring-3 focus-visible:ring-offset-0 focus-visible:ring-inset data-dragging:z-10 data-dragging:cursor-grabbing data-dragging:rounded-md data-dragging:opacity-100 data-dragging:shadow-sm"
     />
   );

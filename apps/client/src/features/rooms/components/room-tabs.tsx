@@ -139,6 +139,7 @@ export function RoomTabs({
         <RoomTabStrip
           roomId={roomId}
           canvases={canvases.data}
+          activeTab={active ?? tab}
           onOpenCanvas={selectTab}
           onPrefetchCanvas={prefetchCanvas}
           onCancelPrefetch={cancelPrefetch}

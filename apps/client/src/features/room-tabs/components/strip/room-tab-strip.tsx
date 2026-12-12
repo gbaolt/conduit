@@ -14,13 +14,25 @@ import {
   IconPaperclip,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, type ReactElement } from 'react';
+import {
+  Fragment,
+  type KeyboardEvent,
+  type ReactElement,
+  useState,
+} from 'react';
 
 import { useSetRoomTabLayout } from '@/services/room-tabs/hooks';
 import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
+import {
+  activeRoomTabKey,
+  moveRoomTab,
+  type RoomTabFocus,
+  roomTabFocusTarget,
+  roomTabStop,
+} from '../../lib/room-tab-keys';
 import { reorderRoomTabs } from '../../lib/room-tab-order';
 import {
   type RoomTabRow,
@@ -53,6 +65,21 @@ const NO_SAVED_TABS: RoomTabsState = {
 const TRIGGER_CLASS =
   'h-8 shrink-0 px-2 after:bottom-0! focus-visible:ring-inset';
 
+/** What every tab of the strip takes for roving focus, so the whole strip is one Tab stop. */
+type RoomTabNav = {
+  tabIndex: number;
+  'data-room-tab': RoomTabKey;
+  'aria-keyshortcuts'?: string;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  onFocus: () => void;
+};
+
+/** The arrow keys that, with Ctrl+Shift, move the focused tab one place. */
+const MOVE_KEYS: Partial<Record<string, -1 | 1>> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+};
+
 type RoomTabStripProps = {
   roomId: string;
   onOpenCanvas: (canvasId: string) => void;
@@ -72,19 +99,20 @@ function roomTabElement(
     onOpenCanvas,
     onPrefetchCanvas,
     onCancelPrefetch,
-  }: RoomTabStripProps
+  }: RoomTabStripProps,
+  nav: RoomTabNav
 ): ReactElement {
   switch (row.kind) {
     case 'messages':
       return (
-        <TabsTrigger value="messages" className={TRIGGER_CLASS}>
+        <TabsTrigger value="messages" className={TRIGGER_CLASS} {...nav}>
           <IconMessageCircle />
           Messages
         </TabsTrigger>
       );
     case 'files':
       return (
-        <TabsTrigger value="files" className={TRIGGER_CLASS}>
+        <TabsTrigger value="files" className={TRIGGER_CLASS} {...nav}>
           <IconPaperclip />
           Files &amp; links
         </TabsTrigger>
@@ -94,9 +122,13 @@ function roomTabElement(
       return (
         <TabsTrigger
           value={canvas.id}
+          {...nav}
           onPointerEnter={() => onPrefetchCanvas(canvas.id)}
           onPointerLeave={onCancelPrefetch}
-          onFocus={() => onPrefetchCanvas(canvas.id)}
+          onFocus={() => {
+            nav.onFocus();
+            onPrefetchCanvas(canvas.id);
+          }}
           onBlur={onCancelPrefetch}
           className={`${TRIGGER_CLASS} max-w-48`}
         >
@@ -111,24 +143,31 @@ function roomTabElement(
           roomId={roomId}
           folder={row.folder}
           onOpenCanvas={onOpenCanvas}
+          {...nav}
         />
       );
     case 'link':
-      return <RoomTabLink bookmark={row.bookmark} />;
+      return <RoomTabLink bookmark={row.bookmark} {...nav} />;
   }
 }
 
 /**
  * The shown tabs in their saved order. A viewer who may edit tabs drags every tab but Messages into a new order,
- * which every member sees. Dragging waits for the saved order and the canvases, since a layout saved without a
- * canvas would show that canvas again at the end.
+ * which every member sees, or moves the focused tab with Ctrl+Shift and an arrow key. Moving waits for the saved
+ * order and the canvases, since a layout saved without a canvas would show that canvas again at the end.
+ *
+ * The strip is one Tab stop: the open tab, or the tab focused last. The arrow keys, Home and End move focus through
+ * every tab, folders and links included, which the tab list's own roving focus would skip.
  */
 export function RoomTabStrip({
   canvases,
+  activeTab,
   ...props
 }: RoomTabStripProps & {
   /** The room's canvases, undefined until they load. */
   canvases: Canvas[] | undefined;
+  /** The open `?tab=` value. */
+  activeTab: string;
 }) {
   const { roomId } = props;
   const savedTabs = useQuery(roomTabsQuery(roomId));
@@ -144,6 +183,40 @@ export function RoomTabStrip({
     canChannel('editTabs', workspaceRole, room)
       ? shown.filter((row) => row.kind !== 'messages').map((row) => row.key)
       : null;
+  const [focus, setFocus] = useState<RoomTabFocus>(null);
+  const keys = shown.map((row) => row.key);
+  const active = activeRoomTabKey(activeTab);
+  const stop = roomTabStop(keys, active, focus);
+  const reorder = (keys: RoomTabKey[]) =>
+    setLayout.mutate({ roomId, ...reorderRoomTabs(rows, keys) });
+
+  const navOf = (key: RoomTabKey): RoomTabNav => ({
+    tabIndex: key === stop ? 0 : -1,
+    'data-room-tab': key,
+    'aria-keyshortcuts': movable?.includes(key)
+      ? 'Control+Shift+ArrowLeft Control+Shift+ArrowRight'
+      : undefined,
+    onFocus: () => setFocus({ key, active }),
+    onKeyDown: (event) => {
+      const arrow = MOVE_KEYS[event.key];
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && arrow) {
+        const order = movable && moveRoomTab(movable, key, arrow);
+        if (order) reorder(order);
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      const target = roomTabFocusTarget(keys, key, event.key);
+      if (!target) return;
+      // Stops the tab list's own arrow handling, which knows only its panel tabs.
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget
+        .closest('[role="tablist"]')
+        ?.querySelector<HTMLElement>(`[data-room-tab="${target}"]`)
+        ?.focus();
+    },
+  });
 
   return (
     <RoomTabStripSortable
@@ -152,12 +225,11 @@ export function RoomTabStrip({
         const row = rows.find((one) => one.key === key);
         return row ? roomTabTitle(row) : key;
       }}
-      onReorder={(keys: RoomTabKey[]) =>
-        setLayout.mutate({ roomId, ...reorderRoomTabs(rows, keys) })
-      }
+      onReorder={reorder}
     >
       {shown.map((row) => {
-        const tab = roomTabElement(row, props);
+        const nav = navOf(row.key);
+        const tab = roomTabElement(row, props, nav);
         if (row.kind === 'messages')
           return <Fragment key={row.key}>{tab}</Fragment>;
         // A canvas or Files & links keeps its tab role, which the drag handle's button role would replace.
@@ -168,6 +240,7 @@ export function RoomTabStrip({
             key={row.key}
             value={row.key}
             role={role}
+            tabIndex={nav.tabIndex}
             render={tab}
           />
         );
