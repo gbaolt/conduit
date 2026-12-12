@@ -36,10 +36,13 @@ function swallowNextClick() {
 export function RoomTabStripSortable({
   tabs,
   onReorder,
+  getTabLabel,
   children,
 }: {
   tabs: RoomTabKey[] | null;
   onReorder: (tabs: RoomTabKey[]) => void;
+  /** The tab's name, which a screen reader announces as it moves. */
+  getTabLabel: (tab: RoomTabKey) => string;
   children: ReactNode;
 }) {
   const sensors = useSensors(
@@ -65,6 +68,12 @@ export function RoomTabStripSortable({
     <RoomTabStripContext value>
       <Sortable
         value={tabs}
+        getItemLabel={getTabLabel}
+        // The announcer's hidden nodes go to the body, not into the tablist. They render only after mount.
+        accessibility={{
+          container:
+            typeof document === 'undefined' ? undefined : document.body,
+        }}
         onValueChange={onReorder}
         orientation="horizontal"
         sensors={sensors}

@@ -22,7 +22,11 @@ import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
 import { reorderRoomTabs } from '../../lib/room-tab-order';
-import { type RoomTabRow, roomTabRows } from '../../lib/room-tab-rows';
+import {
+  type RoomTabRow,
+  roomTabRows,
+  roomTabTitle,
+} from '../../lib/room-tab-rows';
 import { RoomTabFolder } from './room-tab-folder';
 import { RoomTabLink } from './room-tab-link';
 import {
@@ -142,6 +146,10 @@ export function RoomTabStrip({
   return (
     <RoomTabStripSortable
       tabs={movable}
+      getTabLabel={(key) => {
+        const row = rows.find((one) => one.key === key);
+        return row ? roomTabTitle(row) : key;
+      }}
       onReorder={(keys: RoomTabKey[]) =>
         setLayout.mutate({ roomId, ...reorderRoomTabs(rows, keys) })
       }
