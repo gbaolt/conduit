@@ -1,6 +1,6 @@
 'use client';
 
-import { canChannel } from '@conduit/contract';
+import { canChannel, MAX_ROOM_TABS } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
@@ -26,10 +26,12 @@ import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useCreateCanvas } from '@/services/canvases/hooks';
+import { roomCanvasesQuery } from '@/services/canvases/queries';
 import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
+import { roomTabRows } from '../../lib/room-tab-rows';
 import { RoomFolderDialog } from '../room-folder-dialog';
 import { RoomLinkDialog } from '../room-link-dialog';
 
@@ -50,10 +52,14 @@ export function RoomTabAddMenu({
 }) {
   const [dialog, setDialog] = useState<'link' | 'folder' | null>(null);
   const { data: room } = useQuery(roomQuery(roomId));
-  const { data: hasFolders = false } = useQuery({
-    ...roomTabsQuery(roomId),
-    select: (state) => state.folders.length > 0,
-  });
+  const { data: state } = useQuery(roomTabsQuery(roomId));
+  const { data: canvases } = useQuery(roomCanvasesQuery(roomId));
+  const hasFolders = (state?.folders.length ?? 0) > 0;
+  // A folder is a tab of its own, so it cannot be added once the room has as many tabs as it may.
+  const atTabLimit =
+    !!state &&
+    !!canvases &&
+    roomTabRows(state, canvases).length >= MAX_ROOM_TABS;
   const workspaceRole = useWorkspaceRole();
   const create = useCreateCanvas();
 
@@ -98,9 +104,17 @@ export function RoomTabAddMenu({
             </DropdownMenuItem>
           )}
           {canEditTabs && (
-            <DropdownMenuItem onClick={() => setDialog('folder')}>
+            <DropdownMenuItem
+              disabled={atTabLimit}
+              onClick={() => setDialog('folder')}
+            >
               <IconFolderPlus data-slot="icon" />
               Folder
+              {atTabLimit && (
+                <span className="text-muted-foreground ml-auto text-xs">
+                  {MAX_ROOM_TABS} tab limit
+                </span>
+              )}
             </DropdownMenuItem>
           )}
           {canPost && (

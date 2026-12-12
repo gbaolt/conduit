@@ -49,7 +49,9 @@ const NO_SAVED_TABS: RoomTabsState = {
   bookmarks: [],
 };
 
-const TRIGGER_CLASS = 'h-10 shrink-0 px-2 after:bottom-1!';
+// As tall as the tab list, so the scroller's clip leaves the focus ring and a dragged tab whole.
+const TRIGGER_CLASS =
+  'h-8 shrink-0 px-2 after:bottom-0! focus-visible:ring-inset';
 
 type RoomTabStripProps = {
   roomId: string;

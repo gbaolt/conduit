@@ -10,6 +10,7 @@ import {
   Empty,
   EmptyDescription,
   EmptyHeader,
+  EmptyMedia,
   EmptyTitle,
 } from '@conduit/ui/components/empty';
 import {
@@ -98,6 +99,9 @@ export function RoomTabFolder({
           {items.length === 0 ? (
             <Empty className="gap-1 p-4">
               <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <IconFolder />
+                </EmptyMedia>
                 <EmptyTitle>Nothing here yet</EmptyTitle>
                 <EmptyDescription>
                   Links, canvases and files filed in this folder show up here.
@@ -105,7 +109,7 @@ export function RoomTabFolder({
               </EmptyHeader>
             </Empty>
           ) : (
-            <ul className="flex max-h-80 flex-col overflow-y-auto">
+            <ul className="-mx-1 flex max-h-80 flex-col overflow-y-auto px-1">
               {items.map((bookmark) => (
                 <li key={bookmark.id}>
                   <RoomTabFolderItem

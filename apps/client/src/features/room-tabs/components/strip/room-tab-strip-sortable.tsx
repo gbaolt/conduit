@@ -119,7 +119,11 @@ export function RoomTabStripItem({
       aria-describedby={undefined}
       // The tab moves under the pointer, so it stays opaque and lifts above its neighbours. touch-manipulation,
       // not touch-none, so a swipe across the tabs still scrolls the strip.
-      className="touch-manipulation data-dragging:z-10 data-dragging:cursor-grabbing data-dragging:opacity-100"
+      // dnd-kit's tabIndex would put every tab in the Tab order; the tab list keeps its own roving focus.
+      tabIndex={undefined}
+      // One focus ring across the strip, a pointer since a click opens the tab, and a dragged tab that hides the
+      // labels it passes over.
+      className="focus-visible:ring-ring/50 data-dragging:bg-background cursor-pointer touch-manipulation focus-visible:ring-3 focus-visible:ring-offset-0 focus-visible:ring-inset data-dragging:z-10 data-dragging:cursor-grabbing data-dragging:rounded-md data-dragging:opacity-100 data-dragging:shadow-sm"
     />
   );
 }

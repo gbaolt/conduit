@@ -12,7 +12,7 @@ import type { ComponentProps } from 'react';
 export const roomTabButtonClass = buttonVariants({
   variant: 'ghost',
   className:
-    'text-foreground/60 hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground aria-expanded:text-foreground h-10 max-w-48 min-w-0 gap-1.5 px-2 hover:bg-transparent active:not-aria-[haspopup]:scale-100 aria-expanded:bg-transparent dark:hover:bg-transparent',
+    'text-foreground/60 hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground aria-expanded:text-foreground h-8 focus-visible:ring-inset max-w-48 min-w-0 gap-1.5 px-2 hover:bg-transparent active:not-aria-[haspopup]:scale-100 aria-expanded:bg-transparent dark:hover:bg-transparent',
 });
 
 /** A bookmark's emoji, or a globe. Site icons are not fetched from a third party. */
