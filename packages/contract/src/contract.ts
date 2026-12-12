@@ -157,6 +157,18 @@ import {
   unsubscribePushContract,
 } from './contracts/push';
 import { sealStreamContract } from './contracts/realtime';
+import { listRoomLibraryContract } from './contracts/room-library';
+import {
+  addRoomBookmarkContract,
+  createRoomFolderContract,
+  deleteRoomFolderContract,
+  getRoomTabsContract,
+  moveRoomBookmarkContract,
+  removeRoomBookmarkContract,
+  renameRoomFolderContract,
+  setRoomTabLayoutContract,
+  updateRoomBookmarkContract,
+} from './contracts/room-tabs';
 import {
   getRoomContract,
   listRoomMembersContract,
@@ -392,5 +404,19 @@ export const contract = {
     rename: renameChannelSectionContract,
     delete: deleteChannelSectionContract,
     reorder: reorderChannelSectionsContract,
+  },
+  roomTabs: {
+    get: getRoomTabsContract,
+    setLayout: setRoomTabLayoutContract,
+    createFolder: createRoomFolderContract,
+    renameFolder: renameRoomFolderContract,
+    deleteFolder: deleteRoomFolderContract,
+    addBookmark: addRoomBookmarkContract,
+    updateBookmark: updateRoomBookmarkContract,
+    moveBookmark: moveRoomBookmarkContract,
+    removeBookmark: removeRoomBookmarkContract,
+  },
+  roomLibrary: {
+    list: listRoomLibraryContract,
   },
 };

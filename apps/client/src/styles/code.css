@@ -1,7 +1,7 @@
 /* The code block, adapted from giabao.dev. Shiki writes each token's light and dark colour as CSS variables. */
 @layer components {
   figure.code-block {
-    @apply bg-surface text-surface-foreground inset-ring-border/64 relative my-2 flex max-w-full min-w-0 flex-col rounded-xl p-1 inset-ring-1;
+    @apply bg-surface text-surface-foreground inset-ring-border/64 relative my-2 flex max-w-full min-w-0 flex-col rounded-lg p-1 inset-ring-1;
 
     /* The composer's editor portals the header and actions into this wrapper, which takes no box. */
     > [data-slot='code-block-chrome'] {
@@ -16,7 +16,7 @@
     }
 
     .code-block-panel {
-      @apply bg-background min-h-0 flex-1 overflow-hidden rounded-[10px] border;
+      @apply bg-background min-h-0 flex-1 overflow-hidden rounded-md border;
     }
 
     pre {

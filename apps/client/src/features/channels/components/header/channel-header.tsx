@@ -6,6 +6,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { ListBackLink } from '@/components/list-view';
+import { RoomTabAddMenuCustomize } from '@/features/room-tabs/components/strip/room-tab-add-menu';
 import { RoomStarButton } from '@/features/rooms/components/room-star-button';
 import { useActivateRoomWorkspace } from '@/features/rooms/hooks/use-activate-room-workspace';
 import { roomQuery } from '@/services/rooms/queries';
@@ -17,6 +18,18 @@ import { ArchivedBanner } from './archived-banner';
 export function ChannelArchivedBanner({ roomId }: { roomId: string }) {
   const { data: channel } = useSuspenseQuery(roomQuery(roomId));
   return <ArchivedBanner channel={channel} />;
+}
+
+/** The `+` menu's Customize tabs row for a channel: it opens the channel's details on the Tabs page. */
+export function ChannelCustomizeTabsItem({ roomId }: { roomId: string }) {
+  const { data: channel } = useSuspenseQuery(roomQuery(roomId));
+  const { open } = useChannelDialogs();
+
+  return (
+    <RoomTabAddMenuCustomize
+      onClick={() => open({ kind: 'details', channel, tab: 'tabs' })}
+    />
+  );
 }
 
 export function ChannelHeader({

@@ -1,6 +1,11 @@
 'use client';
 
-import { canChannel, type Room, type RoomMember } from '@conduit/contract';
+import {
+  canChannel,
+  type ChannelAudience,
+  type Room,
+  type RoomMember,
+} from '@conduit/contract';
 import { Badge } from '@conduit/ui/components/badge';
 import { Button } from '@conduit/ui/components/button';
 import { Dialog, DialogTitle } from '@conduit/ui/components/dialog';
@@ -11,6 +16,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@conduit/ui/components/select';
 import { Tabs, TabsContent } from '@conduit/ui/components/tabs';
 import { IconDots, IconHash, IconLock } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -21,6 +33,7 @@ import { toast } from 'sonner';
 import { StatusButton } from '@/components/async/status-button';
 import { PresenceDot } from '@/components/presence-dot';
 import { UserAvatar } from '@/components/user-avatar';
+import { ManageTabs } from '@/features/room-tabs/components/manage-tabs/manage-tabs';
 import {
   RoomDetailsActions,
   RoomDetailsBody,
@@ -38,6 +51,7 @@ import {
   useLeaveChannel,
   useRemoveChannelMember,
   useSetChannelMemberRole,
+  useSetChannelPermissions,
 } from '@/services/channels/hooks';
 import { roomMembersQuery, roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
@@ -216,6 +230,65 @@ function PostingPermissionsCard({ channel }: { channel: Room }) {
   );
 }
 
+const TABS_AUDIENCE: Record<ChannelAudience, string> = {
+  everyone: 'Everyone',
+  managers: 'Channel managers',
+};
+
+/** Who may add, remove, hide, and reorder the channel's tabs. A manager or admin switches it in place. */
+function TabsPermissionCard({ channel }: { channel: Room }) {
+  const workspaceRole = useWorkspaceRole();
+  const setPermissions = useSetChannelPermissions();
+  const canEdit = canChannel('setPermissions', workspaceRole, channel);
+  const audience = channel.permissions.tabs;
+
+  return (
+    <RoomDetailsCard>
+      <RoomDetailsRow
+        title="Tabs"
+        action={
+          canEdit && (
+            <Select
+              items={TABS_AUDIENCE}
+              value={audience}
+              disabled={setPermissions.isPending}
+              onValueChange={(tabs) =>
+                tabs &&
+                tabs !== audience &&
+                setPermissions.mutate(
+                  { roomId: channel.id, permissions: { tabs } },
+                  { onError: (error) => toast.error(error.message) }
+                )
+              }
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Who can edit tabs"
+                className="w-40"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {Object.entries(TABS_AUDIENCE).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+        }
+      >
+        <p className="text-muted-foreground text-sm">
+          {canEdit
+            ? 'Choose who can add, remove, and reorder tabs.'
+            : `${TABS_AUDIENCE[audience]} can add, remove, and reorder tabs.`}
+        </p>
+      </RoomDetailsRow>
+    </RoomDetailsCard>
+  );
+}
+
 /** What the viewer may change about the channel as a whole: who can find it, whether it is open, and leaving. */
 function SettingsTab({ channel }: { channel: Room }) {
   const { open, close } = useChannelDialogs();
@@ -239,6 +312,7 @@ function SettingsTab({ channel }: { channel: Room }) {
     <div className="flex flex-col gap-3">
       <ChannelNameCard channel={channel} />
       <PostingPermissionsCard channel={channel} />
+      <TabsPermissionCard channel={channel} />
       <RoomDetailsCard>
         <RoomDetailsRow
           title="Visibility"
@@ -446,13 +520,15 @@ function MembersTab({
   );
 }
 
+export type ChannelDetailsTab = 'about' | 'members' | 'tabs' | 'settings';
+
 export function ChannelDetailsDialog({
   channel: opened,
   tab = 'about',
   renaming,
 }: {
   channel: Room;
-  tab?: 'about' | 'members' | 'settings';
+  tab?: ChannelDetailsTab;
   renaming?: boolean;
 }) {
   const { close } = useChannelDialogs();
@@ -479,6 +555,7 @@ export function ChannelDetailsDialog({
             <RoomDetailsTab value="members" count={channel.memberCount}>
               Members
             </RoomDetailsTab>
+            <RoomDetailsTab value="tabs">Tabs</RoomDetailsTab>
             <RoomDetailsTab value="settings">Settings</RoomDetailsTab>
           </RoomDetailsTabList>
           <RoomDetailsBody className="min-h-[30svh]">
@@ -495,6 +572,9 @@ export function ChannelDetailsDialog({
                 members={members}
                 isPending={isPending}
               />
+            </TabsContent>
+            <TabsContent value="tabs">
+              <ManageTabs roomId={channel.id} />
             </TabsContent>
             <TabsContent value="settings">
               <SettingsTab channel={channel} />

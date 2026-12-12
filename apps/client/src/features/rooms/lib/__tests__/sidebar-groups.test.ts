@@ -35,6 +35,7 @@ function channel(
       post: 'everyone',
       reply: 'everyone',
       mentionEveryone: 'everyone',
+      tabs: 'everyone',
     },
     isDefault,
     archivedAt: null,

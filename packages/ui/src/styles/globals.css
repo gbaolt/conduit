@@ -85,6 +85,33 @@
     }
   }
 
+  --animate-typing-dot: typing-dot 1.2s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+  --animate-typing-dot-fade: typing-dot-fade 1.2s ease-in-out infinite;
+
+  @keyframes typing-dot {
+    0%,
+    60%,
+    100% {
+      transform: translateY(0);
+      opacity: 0.35;
+    }
+    30% {
+      transform: translateY(-0.28em);
+      opacity: 1;
+    }
+  }
+
+  @keyframes typing-dot-fade {
+    0%,
+    60%,
+    100% {
+      opacity: 0.35;
+    }
+    30% {
+      opacity: 1;
+    }
+  }
+
   --header-height: --spacing(12);
   --fade-top-height: --spacing(20);
   --fade-bottom-height: --spacing(20);
@@ -274,5 +301,5 @@
 }
 
 @utility outline-shadow {
-  @apply shadow-[inset_0_1px_0_0_rgba(0,0,0,0.1),inset_1px_0_0_0_rgba(0,0,0,0.05)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)];
+  @apply dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)];
 }

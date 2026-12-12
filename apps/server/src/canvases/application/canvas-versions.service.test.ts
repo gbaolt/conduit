@@ -61,6 +61,7 @@ const archived: Room = {
     post: 'everyone',
     reply: 'everyone',
     mentionEveryone: 'everyone',
+    tabs: 'everyone',
   },
   isDefault: false,
   archivedAt: new Date(),

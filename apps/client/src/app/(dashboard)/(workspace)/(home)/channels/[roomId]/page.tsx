@@ -8,6 +8,7 @@ import { ChannelIntro } from '@/features/channels/components/channel-intro';
 import { ChannelTitle } from '@/features/channels/components/channel-title';
 import {
   ChannelArchivedBanner,
+  ChannelCustomizeTabsItem,
   ChannelHeader,
 } from '@/features/channels/components/header/channel-header';
 import { Conversation } from '@/features/messages/components/conversation/conversation';
@@ -55,6 +56,7 @@ async function Room({
               <RoomTabs
                 roomId={roomId}
                 banner={<ChannelArchivedBanner roomId={roomId} />}
+                customizeTabs={<ChannelCustomizeTabsItem roomId={roomId} />}
               >
                 <Conversation
                   key={roomId}
