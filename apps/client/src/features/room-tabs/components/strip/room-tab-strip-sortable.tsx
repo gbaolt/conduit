@@ -120,10 +120,9 @@ export function RoomTabStripItem({
       asHandle
       render={render}
       role={role}
-      // dnd-kit describes its own keyboard drag, which the strip replaces, and presses a button the tab is not.
+      // The tab is not a pressed button or a "sortable". Its description, MOVE_INSTRUCTIONS, stays.
       aria-pressed={undefined}
       aria-roledescription={undefined}
-      aria-describedby={undefined}
       tabIndex={tabIndex}
       // One focus ring across the strip, a pointer since a click opens the tab, and a dragged tab that stays opaque,
       // lifts above its neighbours and hides the labels it passes over. touch-manipulation, not touch-none, so a

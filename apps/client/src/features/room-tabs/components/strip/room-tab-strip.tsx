@@ -26,9 +26,9 @@ import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
+import { useRoomTabKeyboardMove } from '../../hooks/use-room-tab-keyboard-move';
 import {
   activeRoomTabKey,
-  moveRoomTab,
   type RoomTabFocus,
   roomTabFocusTarget,
   roomTabStop,
@@ -183,12 +183,24 @@ export function RoomTabStrip({
     canChannel('editTabs', workspaceRole, room)
       ? shown.filter((row) => row.kind !== 'messages').map((row) => row.key)
       : null;
+  const reorder = (order: RoomTabKey[], onSettled?: () => void) =>
+    setLayout.mutate(
+      { roomId, ...reorderRoomTabs(rows, order) },
+      { onSettled }
+    );
+  const keyboard = useRoomTabKeyboardMove(movable, reorder);
+  // While keyboard moves wait to be saved, the strip shows their order.
+  const byKey = new Map(shown.map((row) => [row.key, row]));
+  const displayed = keyboard.order
+    ? [
+        ...shown.filter((row) => !movable?.includes(row.key)),
+        ...keyboard.order.flatMap((key) => byKey.get(key) ?? []),
+      ]
+    : shown;
   const [focus, setFocus] = useState<RoomTabFocus>(null);
-  const keys = shown.map((row) => row.key);
+  const keys = displayed.map((row) => row.key);
   const active = activeRoomTabKey(activeTab);
   const stop = roomTabStop(keys, active, focus);
-  const reorder = (keys: RoomTabKey[]) =>
-    setLayout.mutate({ roomId, ...reorderRoomTabs(rows, keys) });
 
   const navOf = (key: RoomTabKey): RoomTabNav => ({
     tabIndex: key === stop ? 0 : -1,
@@ -200,12 +212,13 @@ export function RoomTabStrip({
     onKeyDown: (event) => {
       const arrow = MOVE_KEYS[event.key];
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && arrow) {
-        const order = movable && moveRoomTab(movable, key, arrow);
-        if (order) reorder(order);
+        keyboard.move(key, arrow);
         event.preventDefault();
         event.stopPropagation();
         return;
       }
+      // Leaves Alt+Left and Cmd+Left to the browser, as the tab list's own handling does.
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = roomTabFocusTarget(keys, key, event.key);
       if (!target) return;
       // Stops the tab list's own arrow handling, which knows only its panel tabs.
@@ -220,14 +233,14 @@ export function RoomTabStrip({
 
   return (
     <RoomTabStripSortable
-      tabs={movable}
+      tabs={keyboard.order ?? movable}
       getTabLabel={(key) => {
         const row = rows.find((one) => one.key === key);
         return row ? roomTabTitle(row) : key;
       }}
-      onReorder={reorder}
+      onReorder={(order) => reorder(order)}
     >
-      {shown.map((row) => {
+      {displayed.map((row) => {
         const nav = navOf(row.key);
         const tab = roomTabElement(row, props, nav);
         if (row.kind === 'messages')
