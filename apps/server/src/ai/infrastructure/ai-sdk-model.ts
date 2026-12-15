@@ -30,8 +30,9 @@ const GATEWAY_ORDER = ['deepinfra'];
 const OPENROUTER_ORDER = ['deepinfra/fp8'];
 
 /**
- * Production reaches models through the Vercel AI Gateway, which signs in with `AI_GATEWAY_API_KEY` or, on Vercel,
- * the deployment's OIDC token. Without those, development reaches OpenRouter with `OPENROUTER_API_KEY`.
+ * Explicit credentials pick the provider: `AI_GATEWAY_API_KEY` selects the Vercel AI Gateway, and
+ * `OPENROUTER_API_KEY` selects OpenRouter (including on Vercel, where `VERCEL` and `VERCEL_OIDC_TOKEN` are always
+ * injected). Without an explicit key, Vercel deployments fall back to the AI Gateway through their OIDC token.
  * `AI_SUMMARY_MODEL` names the model in whichever provider answers.
  */
 export function selectModel(
@@ -43,7 +44,7 @@ export function selectModel(
     throw aiError('AI_UNAVAILABLE');
   }
 
-  if (env.AI_GATEWAY_API_KEY || env.VERCEL_OIDC_TOKEN || env.VERCEL) {
+  if (env.AI_GATEWAY_API_KEY) {
     return gateway(modelId);
   }
 
@@ -63,6 +64,10 @@ export function selectModel(
         require_parameters: true,
       },
     });
+  }
+
+  if (env.VERCEL_OIDC_TOKEN || env.VERCEL) {
+    return gateway(modelId);
   }
 
   throw aiError('AI_UNAVAILABLE');

@@ -29,20 +29,49 @@ describe('selectModel', () => {
     );
   });
 
-  it.each([
-    { AI_GATEWAY_API_KEY: 'key' },
-    { VERCEL_OIDC_TOKEN: 'token' },
-    { VERCEL: '1' },
-  ])('uses the gateway in production, as with %o', (env) => {
+  it('uses the gateway when AI_GATEWAY_API_KEY is explicitly set', () => {
     const model = selectModel({
       AI_SUMMARY_MODEL: 'openai/gpt-5-mini',
-      OPENROUTER_API_KEY: 'key',
-      ...env,
+      AI_GATEWAY_API_KEY: 'key',
+      OPENROUTER_API_KEY: 'openrouter-key',
     });
 
     expect(model).toMatchObject({ modelId: 'openai/gpt-5-mini' });
-    expect(model).not.toMatchObject({ provider: 'openrouter.chat' });
+    expect(model).not.toMatchObject({ provider: 'openrouter' });
   });
+
+  it.each([
+    { VERCEL_OIDC_TOKEN: 'token' },
+    { VERCEL: '1' },
+    { VERCEL: '1', VERCEL_OIDC_TOKEN: 'token' },
+  ])(
+    'prefers OpenRouter over Vercel OIDC when OPENROUTER_API_KEY is set, as with %o',
+    (env) => {
+      const model = selectModel({
+        AI_SUMMARY_MODEL: 'openai/gpt-5-mini',
+        OPENROUTER_API_KEY: 'key',
+        ...env,
+      });
+
+      expect(model).toMatchObject({
+        modelId: 'openai/gpt-5-mini',
+        provider: 'openrouter',
+      });
+    }
+  );
+
+  it.each([{ VERCEL_OIDC_TOKEN: 'token' }, { VERCEL: '1' }])(
+    'falls back to the gateway on Vercel without OPENROUTER_API_KEY, as with %o',
+    (env) => {
+      const model = selectModel({
+        AI_SUMMARY_MODEL: 'openai/gpt-5-mini',
+        ...env,
+      });
+
+      expect(model).toMatchObject({ modelId: 'openai/gpt-5-mini' });
+      expect(model).not.toMatchObject({ provider: 'openrouter' });
+    }
+  );
 
   it('lets free providers serve every OpenRouter request, and only those that honor the schema', async () => {
     const bodies: Record<string, unknown>[] = [];
