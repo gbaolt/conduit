@@ -26,6 +26,8 @@
     "@react-three/fiber": "^9.8.2",
     "@shadcn/react": "^0.3.0",
     "@tabler/icons-react": "^3.45.0",
+    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/react": "0.1.0-beta.25",
     "class-variance-authority": "catalog:",
     "cmdk": "catalog:",
     "cn": "^0.4.0",
