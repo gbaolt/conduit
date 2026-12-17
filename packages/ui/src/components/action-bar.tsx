@@ -1,13 +1,13 @@
 'use client';
 
-import { mergeProps } from '@base-ui/react/merge-props';
-import { useRender } from '@base-ui/react/use-render';
-import { useIsoLayoutEffect } from '@base-ui/utils/useIsoLayoutEffect';
-import { useMergedRefs } from '@base-ui/utils/useMergedRefs';
-import { useValueAsRef } from '@base-ui/utils/useValueAsRef';
 import { Button } from '@conduit/ui/components/button';
 import { useDirection } from '@conduit/ui/components/direction';
 import { cn } from '@conduit/ui/lib/utils';
+import {
+  mergeProps,
+  renderElement,
+  type RenderProp,
+} from '@ui-sdk/react/primitive';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 
@@ -23,8 +23,9 @@ const EVENT_OPTIONS = { bubbles: false, cancelable: true };
 type Direction = 'ltr' | 'rtl';
 type Orientation = 'horizontal' | 'vertical';
 
-interface DivProps
-  extends useRender.ComponentProps<'div'>, React.ComponentProps<'div'> {}
+interface DivProps extends React.ComponentProps<'div'> {
+  render?: RenderProp;
+}
 
 type RootElement = React.ComponentRef<typeof ActionBar>;
 type ItemElement = React.ComponentRef<typeof ActionBarItem>;
@@ -39,6 +40,20 @@ function getSnapshot() {
 
 function getServerSnapshot() {
   return false;
+}
+
+function useComposedRef<T>(
+  ref: React.Ref<T> | undefined,
+  localRef: React.RefObject<T | null>
+) {
+  return React.useCallback(
+    (node: T | null) => {
+      localRef.current = node;
+      if (typeof ref === 'function') ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref, localRef]
+  );
 }
 
 function focusFirst(
@@ -157,11 +172,11 @@ function ActionBar(props: ActionBarProps) {
   );
 
   const rootRef = React.useRef<RootElement>(null);
-  const composedRef = useMergedRefs(ref, rootRef);
+  const composedRef = useComposedRef(ref, rootRef);
 
-  const propsRef = useValueAsRef({
-    onEscapeKeyDown,
-    onOpenChange,
+  const propsRef = React.useRef({ onEscapeKeyDown, onOpenChange });
+  React.useLayoutEffect(() => {
+    propsRef.current = { onEscapeKeyDown, onOpenChange };
   });
 
   const contextDir = useDirection();
@@ -198,11 +213,15 @@ function ActionBar(props: ActionBarProps) {
   const portalContainer =
     portalContainerProp ?? (mounted ? globalThis.document?.body : null);
 
-  const element = useRender({
-    defaultTagName: 'div',
-    props: mergeProps<'div'>(
+  const element = renderElement(
+    'div',
+    mergeProps(
       {
-        role: 'toolbar' as const,
+        'data-slot': 'action-bar',
+        'data-side': side,
+        'data-align': align,
+        'data-orientation': orientation,
+        role: 'toolbar',
         'aria-orientation': orientation,
         dir,
         ref: composedRef,
@@ -226,14 +245,8 @@ function ActionBar(props: ActionBarProps) {
       },
       rootProps
     ),
-    render,
-    state: {
-      slot: 'action-bar',
-      side,
-      align,
-      orientation,
-    },
-  });
+    render
+  );
 
   if (!portalContainer || !open) return null;
 
@@ -247,10 +260,11 @@ function ActionBar(props: ActionBarProps) {
 function ActionBarSelection(props: DivProps) {
   const { className, render, ...selectionProps } = props;
 
-  return useRender({
-    defaultTagName: 'div',
-    props: mergeProps<'div'>(
+  return renderElement(
+    'div',
+    mergeProps(
       {
+        'data-slot': 'action-bar-selection',
         className: cn(
           'flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-sm font-medium tabular-nums',
           className
@@ -258,11 +272,8 @@ function ActionBarSelection(props: DivProps) {
       },
       selectionProps
     ),
-    render,
-    state: {
-      slot: 'action-bar-selection',
-    },
-  });
+    render
+  );
 }
 
 function ActionBarGroup(props: DivProps) {
@@ -281,7 +292,7 @@ function ActionBarGroup(props: DivProps) {
   const [focusableItemCount, setFocusableItemCount] = React.useState(0);
 
   const groupRef = React.useRef<HTMLDivElement>(null);
-  const composedRef = useMergedRefs(ref, groupRef);
+  const composedRef = useComposedRef(ref, groupRef);
   const isClickFocusRef = React.useRef(false);
   const itemsRef = React.useRef<Map<string, ItemData>>(new Map());
 
@@ -404,12 +415,14 @@ function ActionBarGroup(props: DivProps) {
     ]
   );
 
-  const element = useRender({
-    defaultTagName: 'div',
-    props: {
-      ...mergeProps<'div'>(
+  const element = renderElement(
+    'div',
+    {
+      ...mergeProps(
         {
-          role: 'group' as const,
+          'data-slot': 'action-bar-group',
+          'data-orientation': orientation,
+          role: 'group',
           dir,
           tabIndex: isTabbingBackOut || focusableItemCount === 0 ? -1 : 0,
           ref: composedRef,
@@ -427,12 +440,8 @@ function ActionBarGroup(props: DivProps) {
       onFocus,
       onMouseDown,
     },
-    render,
-    state: {
-      slot: 'action-bar-group',
-      orientation,
-    },
-  });
+    render
+  );
 
   return (
     <FocusContext.Provider value={focusContextValue}>
@@ -462,7 +471,7 @@ function ActionBarItem(props: ActionBarItemProps) {
   } = props;
 
   const itemRef = React.useRef<ItemElement>(null);
-  const composedRef = useMergedRefs(ref, itemRef);
+  const composedRef = useComposedRef(ref, itemRef);
   const isMouseClickRef = React.useRef(false);
 
   const { onOpenChange, dir, orientation, loop } =
@@ -472,7 +481,7 @@ function ActionBarItem(props: ActionBarItemProps) {
   const itemId = React.useId();
   const isTabStop = focusContext.tabStopId === itemId;
 
-  useIsoLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     focusContext.onItemRegister({
       id: itemId,
       ref: itemRef,
@@ -492,8 +501,8 @@ function ActionBarItem(props: ActionBarItemProps) {
   }, [focusContext, itemId, disabled]);
 
   const onClick: ActionBarItemProps['onClick'] = React.useCallback(
-    (event) => {
-      onClickProp?.(event);
+    (event, details) => {
+      onClickProp?.(event, details);
       if (event.defaultPrevented) return;
 
       const item = itemRef.current;
@@ -616,8 +625,9 @@ function ActionBarItem(props: ActionBarItemProps) {
   );
 }
 
-interface ActionBarCloseProps
-  extends useRender.ComponentProps<'button'>, React.ComponentProps<'button'> {}
+interface ActionBarCloseProps extends React.ComponentProps<'button'> {
+  render?: RenderProp;
+}
 
 function ActionBarClose({
   render,
@@ -637,11 +647,12 @@ function ActionBarClose({
     [onOpenChange, onClick]
   );
 
-  return useRender({
-    defaultTagName: 'button',
-    props: mergeProps<'button'>(
+  return renderElement(
+    'button',
+    mergeProps(
       {
-        type: 'button' as const,
+        'data-slot': 'action-bar-close',
+        type: 'button',
         'aria-label': 'Close',
         className: cn(
           "relative inline-flex size-6 items-center justify-center rounded-md opacity-70 outline-none after:absolute after:-inset-1 hover:opacity-100 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
@@ -651,11 +662,8 @@ function ActionBarClose({
       },
       props
     ),
-    render,
-    state: {
-      slot: 'action-bar-close',
-    },
-  });
+    render
+  );
 }
 
 interface ActionBarSeparatorProps extends DivProps {
@@ -673,13 +681,15 @@ function ActionBarSeparator(props: ActionBarSeparatorProps) {
   const context = useActionBarContext(SEPARATOR_NAME);
   const orientation = orientationProp ?? context.orientation;
 
-  return useRender({
-    defaultTagName: 'div',
-    props: mergeProps<'div'>(
+  return renderElement(
+    'div',
+    mergeProps(
       {
-        role: 'separator' as const,
+        'data-slot': 'action-bar-separator',
+        'data-orientation': orientation,
+        role: 'separator',
         'aria-orientation': orientation,
-        'aria-hidden': 'true' as const,
+        'aria-hidden': 'true',
         className: cn(
           'bg-border in-data-[slot=action-bar-selection]:ml-0.5 in-data-[slot=action-bar-selection]:h-4 in-data-[slot=action-bar-selection]:w-px',
           orientation === 'horizontal' ? 'h-6 w-px' : 'h-px w-full',
@@ -688,12 +698,8 @@ function ActionBarSeparator(props: ActionBarSeparatorProps) {
       },
       separatorProps
     ),
-    render,
-    state: {
-      slot: 'action-bar-separator',
-      orientation,
-    },
-  });
+    render
+  );
 }
 
 export {

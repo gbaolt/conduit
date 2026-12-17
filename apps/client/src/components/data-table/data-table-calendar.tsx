@@ -28,14 +28,15 @@ function DataTableCalendarSkeleton({
   today,
   fixedWeeks,
   weekStartsOn = 0,
-  ISOWeek,
 }: React.ComponentProps<typeof Calendar>) {
-  const displayedMonth = month ?? defaultMonth ?? today ?? new Date();
-  const year = displayedMonth.getFullYear();
-  const monthIndex = displayedMonth.getMonth();
-  const firstDay = new Date(year, monthIndex, 1).getDay();
-  const days = new Date(year, monthIndex + 1, 0).getDate();
-  const offset = (firstDay - (ISOWeek ? 1 : weekStartsOn) + 7) % 7;
+  const shown = month ?? defaultMonth ?? today?.slice(0, 7);
+  const [year, monthNumber] = shown
+    ? shown.split('-').map(Number)
+    : [new Date().getFullYear(), new Date().getMonth() + 1];
+  const monthIndex = (monthNumber ?? 1) - 1;
+  const firstDay = new Date(year ?? 0, monthIndex, 1).getDay();
+  const days = new Date(year ?? 0, monthIndex + 1, 0).getDate();
+  const offset = (firstDay - weekStartsOn + 7) % 7;
   const weeks = fixedWeeks ? 6 : Math.ceil((offset + days) / 7);
 
   return (

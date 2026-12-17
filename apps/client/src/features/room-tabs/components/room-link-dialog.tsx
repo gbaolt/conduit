@@ -143,11 +143,11 @@ export function RoomLinkForm({
     });
   const folder = useWatch({ control, name: 'folder' });
 
-  const items: Record<string, string> = {
-    ...(canEditTabs && { [NO_FOLDER]: 'None' }),
-    ...Object.fromEntries(folders.map(({ id, name }) => [id, name])),
-    ...(canEditTabs && { [NEW_FOLDER]: 'New folder' }),
-  };
+  const items = [
+    ...(canEditTabs ? [{ value: NO_FOLDER, label: 'None' }] : []),
+    ...folders.map(({ id, name }) => ({ value: id, label: name })),
+    ...(canEditTabs ? [{ value: NEW_FOLDER, label: 'New folder' }] : []),
+  ];
 
   const onSubmit = handleSubmit(async (values) => {
     try {

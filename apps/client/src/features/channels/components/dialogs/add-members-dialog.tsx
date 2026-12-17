@@ -56,10 +56,14 @@ export function AddMembersDialog({ channel }: { channel: Room }) {
         <Combobox
           multiple
           autoHighlight
-          items={people}
+          items={people.map((person) => ({
+            value: person,
+            label: person.name,
+          }))}
           value={selected}
           onValueChange={setSelected}
-          itemToStringLabel={(person: Person) => person.name}
+          itemToValue={(person) => person.userId}
+          itemToLabel={(person) => person.name}
           isItemEqualToValue={(a: Person, b: Person) => a.userId === b.userId}
         >
           <ComboboxChips ref={anchor}>
@@ -67,7 +71,7 @@ export function AddMembersDialog({ channel }: { channel: Room }) {
               {(values: Person[]) => (
                 <>
                   {values.map((person) => (
-                    <ComboboxChip key={person.userId}>
+                    <ComboboxChip key={person.userId} value={person}>
                       {person.name}
                     </ComboboxChip>
                   ))}
@@ -83,7 +87,7 @@ export function AddMembersDialog({ channel }: { channel: Room }) {
           <ComboboxContent anchor={anchor}>
             <ComboboxEmpty>No one left to add.</ComboboxEmpty>
             <ComboboxList>
-              {(person: Person) => (
+              {({ value: person }: { value: Person }) => (
                 <ComboboxItem key={person.userId} value={person}>
                   {person.name}
                 </ComboboxItem>

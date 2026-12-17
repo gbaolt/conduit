@@ -41,11 +41,7 @@ export function JoinWorkspace({
   if (preview.isError) {
     return (
       <Panel title={preview.error.message}>
-        <Button
-          nativeButton={false}
-          render={<Link href="/" />}
-          variant="outline"
-        >
+        <Button render={<Link href="/" />} variant="outline">
           Go to Conduit
         </Button>
       </Panel>
@@ -62,7 +58,6 @@ export function JoinWorkspace({
         </p>
         <div className="flex gap-2">
           <Button
-            nativeButton={false}
             render={
               <Link href={withCallbackURL('/sign-in', returnTo) as Route} />
             }
@@ -70,7 +65,6 @@ export function JoinWorkspace({
             Sign in to join
           </Button>
           <Button
-            nativeButton={false}
             render={
               <Link href={withCallbackURL('/sign-up', returnTo) as Route} />
             }

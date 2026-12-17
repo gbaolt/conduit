@@ -12,11 +12,16 @@ import { useIsMobile } from '@conduit/ui/hooks/use-mobile';
 import { IconCalendar, IconCircleX } from '@tabler/icons-react';
 import { type Column, type RowData, Subscribe } from '@tanstack/react-table';
 import * as React from 'react';
-import type { DateRange } from 'react-day-picker';
 
 import { DataTableCalendar } from '@/components/data-table/data-table-calendar';
 import type { DataTableFeatures } from '@/lib/data-table-features';
+import { formatFilterDate, parseFilterDate } from '@/lib/data-table-utils';
 import { formatDate } from '@/lib/format';
+
+interface DateRange {
+  from: Date | undefined;
+  to: Date | undefined;
+}
 
 type DateSelection = Date[] | DateRange;
 
@@ -73,25 +78,17 @@ function DataTableDateFilterContent<TData extends RowData>({
     return date ? [date] : [];
   }, [columnFilterValue, multiple]);
 
-  const onSelect = React.useCallback(
-    (date: Date | DateRange | undefined) => {
-      if (!date) {
+  const onValueChange = React.useCallback(
+    (value: string | readonly string[] | null) => {
+      const [first, last = first] = (
+        typeof value === 'string' ? [value] : (value ?? [])
+      ).map((day) => parseFilterDate(day));
+      if (!first || !last) {
         column.setFilterValue(undefined);
-        return;
-      }
-
-      if (multiple && !('getTime' in date)) {
-        const from = date.from ?? date.to;
-        const to = date.to ?? date.from;
-        if (!from || !to) {
-          column.setFilterValue(undefined);
-        } else if (from.toDateString() === to.toDateString()) {
-          column.setFilterValue(from.getTime());
-        } else {
-          column.setFilterValue([from.getTime(), to.getTime()]);
-        }
-      } else if (!multiple && 'getTime' in date) {
-        column.setFilterValue(date.getTime());
+      } else if (multiple && first.getTime() !== last.getTime()) {
+        column.setFilterValue([first.getTime(), last.getTime()]);
+      } else {
+        column.setFilterValue(first.getTime());
       }
     },
     [column, multiple]
@@ -155,24 +152,28 @@ function DataTableDateFilterContent<TData extends RowData>({
       >
         {multiple ? (
           <DataTableCalendar
-            autoFocus
             captionLayout="dropdown"
             mode="range"
-            selected={
-              getIsDateRange(selectedDates)
-                ? selectedDates
-                : { from: undefined, to: undefined }
+            value={
+              getIsDateRange(selectedDates) && selectedDates.from
+                ? [
+                    formatFilterDate(selectedDates.from),
+                    formatFilterDate(selectedDates.to ?? selectedDates.from),
+                  ]
+                : null
             }
-            onSelect={onSelect}
+            onValueChange={onValueChange}
           />
         ) : (
           <DataTableCalendar
             captionLayout="dropdown"
             mode="single"
-            selected={
-              !getIsDateRange(selectedDates) ? selectedDates[0] : undefined
+            value={
+              !getIsDateRange(selectedDates) && selectedDates[0]
+                ? formatFilterDate(selectedDates[0])
+                : null
             }
-            onSelect={onSelect}
+            onValueChange={onValueChange}
           />
         )}
         {hasValue && (

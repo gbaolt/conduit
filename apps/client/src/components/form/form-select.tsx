@@ -11,8 +11,8 @@ import { FormBase } from './form-base';
 
 export const FormSelect: FormControlFn<{
   children: ReactNode;
-  /** Value to label map, so the trigger shows the label instead of the raw value. */
-  items?: ComponentProps<typeof Select>['items'];
+  /** The options, so the trigger shows the label instead of the raw value. */
+  items?: { value: string; label: string }[];
   fieldClassName?: string;
   className?: string;
   placeholder?: string;
@@ -36,10 +36,10 @@ export const FormSelect: FormControlFn<{
           name={name}
           value={value}
           disabled={disabled}
-          inputRef={ref}
           onValueChange={onChange}
         >
           <SelectTrigger
+            ref={ref}
             aria-invalid={field['aria-invalid']}
             id={field.id}
             onBlur={onBlur}

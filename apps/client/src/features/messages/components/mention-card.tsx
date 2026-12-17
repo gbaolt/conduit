@@ -106,9 +106,8 @@ export function MentionCard({
   children: ReactNode;
 }) {
   return (
-    <HoverCard>
+    <HoverCard delay={300}>
       <HoverCardTrigger
-        delay={300}
         render={
           <span
             className="mention"

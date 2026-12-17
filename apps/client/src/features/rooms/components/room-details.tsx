@@ -108,7 +108,10 @@ export function RoomDetailsTab({
   className,
   children,
   ...props
-}: ComponentProps<typeof TabsTrigger> & { count?: number }) {
+}: Omit<ComponentProps<typeof TabsTrigger>, 'children'> & {
+  children?: ReactNode;
+  count?: number;
+}) {
   return (
     <TabsTrigger className={cn('flex-none px-0', className)} {...props}>
       {children}

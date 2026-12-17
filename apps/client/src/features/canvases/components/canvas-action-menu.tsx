@@ -176,7 +176,7 @@ export function CanvasActionMenu({
             <DropdownMenuCheckboxItem
               checked={fullWidth}
               onCheckedChange={onFullWidthChange}
-              closeOnClick
+              closeOnSelect
             >
               <IconArrowsHorizontal data-slot="icon" />
               Full width
@@ -184,7 +184,7 @@ export function CanvasActionMenu({
             <DropdownMenuCheckboxItem
               checked={commentsOpen}
               onCheckedChange={onCommentsOpenChange}
-              closeOnClick
+              closeOnSelect
             >
               <IconMessage2 data-slot="icon" />
               Comments
@@ -197,7 +197,7 @@ export function CanvasActionMenu({
             <DropdownMenuCheckboxItem
               checked={historyOpen}
               onCheckedChange={onHistoryOpenChange}
-              closeOnClick
+              closeOnSelect
             >
               <IconHistory data-slot="icon" />
               History

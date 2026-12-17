@@ -249,7 +249,10 @@ function TabsPermissionCard({ channel }: { channel: Room }) {
         action={
           canEdit && (
             <Select
-              items={TABS_AUDIENCE}
+              items={Object.entries(TABS_AUDIENCE).map(([value, label]) => ({
+                value: value as ChannelAudience,
+                label,
+              }))}
               value={audience}
               disabled={setPermissions.isPending}
               onValueChange={(tabs) =>

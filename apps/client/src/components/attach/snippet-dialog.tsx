@@ -347,16 +347,15 @@ export function SnippetDialog({
                 <FieldLabel>Type</FieldLabel>
                 <Combobox
                   autoHighlight
-                  items={[AUTO, PLAIN_TEXT, ...languages]}
+                  items={[AUTO, PLAIN_TEXT, ...languages].map((item) => ({
+                    value: item,
+                    label: item.name,
+                  }))}
                   value={type}
-                  onValueChange={(next: SnippetLanguage | null) =>
-                    setType(next ?? AUTO)
-                  }
-                  itemToStringLabel={(item: SnippetLanguage) => item.name}
-                  isItemEqualToValue={(
-                    a: SnippetLanguage,
-                    b: SnippetLanguage
-                  ) => a.id === b.id}
+                  onValueChange={(next) => setType(next ?? AUTO)}
+                  itemToValue={(item) => item.id}
+                  itemToLabel={(item) => item.name}
+                  isItemEqualToValue={(a, b) => a.id === b.id}
                 >
                   <ComboboxInput
                     aria-label="Type"
@@ -365,7 +364,7 @@ export function SnippetDialog({
                   <ComboboxContent>
                     <ComboboxEmpty>No language by that name.</ComboboxEmpty>
                     <ComboboxList>
-                      {(item: SnippetLanguage) => (
+                      {({ value: item }: { value: SnippetLanguage }) => (
                         <ComboboxItem key={item.id} value={item}>
                           {item.name}
                         </ComboboxItem>

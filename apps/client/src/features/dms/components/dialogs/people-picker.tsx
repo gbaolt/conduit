@@ -34,10 +34,11 @@ export function PeoplePicker({
     <Combobox
       multiple
       autoHighlight
-      items={people}
+      items={people.map((person) => ({ value: person, label: person.name }))}
       value={selected}
       onValueChange={onChange}
-      itemToStringLabel={(person: Person) => person.name}
+      itemToValue={(person) => person.userId}
+      itemToLabel={(person) => person.name}
       isItemEqualToValue={(a: Person, b: Person) => a.userId === b.userId}
     >
       <ComboboxChips ref={anchor}>
@@ -45,7 +46,9 @@ export function PeoplePicker({
           {(values: Person[]) => (
             <>
               {values.map((person) => (
-                <ComboboxChip key={person.userId}>{person.name}</ComboboxChip>
+                <ComboboxChip key={person.userId} value={person}>
+                  {person.name}
+                </ComboboxChip>
               ))}
               <ComboboxChipsInput
                 autoFocus
@@ -59,7 +62,7 @@ export function PeoplePicker({
       <ComboboxContent anchor={anchor}>
         <ComboboxEmpty>{emptyText}</ComboboxEmpty>
         <ComboboxList>
-          {(person: Person) => (
+          {({ value: person }: { value: Person }) => (
             <ComboboxItem key={person.userId} value={person}>
               {person.name}
             </ComboboxItem>

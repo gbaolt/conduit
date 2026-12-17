@@ -116,10 +116,14 @@ function CanvasShareDialogInvite({
         <Combobox
           multiple
           autoHighlight
-          items={people}
+          items={people.map((person) => ({
+            value: person,
+            label: person.name,
+          }))}
           value={selected}
           onValueChange={setSelected}
-          itemToStringLabel={(person: Person) => person.name}
+          itemToValue={(person) => person.userId}
+          itemToLabel={(person) => person.name}
           isItemEqualToValue={(a: Person, b: Person) => a.userId === b.userId}
         >
           <ComboboxChips ref={anchor} className="min-w-0 flex-1">
@@ -127,7 +131,7 @@ function CanvasShareDialogInvite({
               {(values: Person[]) => (
                 <>
                   {values.map((person) => (
-                    <ComboboxChip key={person.userId}>
+                    <ComboboxChip key={person.userId} value={person}>
                       {person.name}
                     </ComboboxChip>
                   ))}
@@ -142,7 +146,7 @@ function CanvasShareDialogInvite({
           <ComboboxContent anchor={anchor}>
             <ComboboxEmpty>Everyone already has access.</ComboboxEmpty>
             <ComboboxList>
-              {(person: Person) => (
+              {({ value: person }: { value: Person }) => (
                 <ComboboxItem key={person.userId} value={person}>
                   <UserAvatar
                     name={person.name}

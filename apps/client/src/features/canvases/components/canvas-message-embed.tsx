@@ -80,7 +80,6 @@ function CanvasMessageEmbedCard({ message }: { message: MessageHit }) {
           <Button
             variant="link"
             size="xs"
-            nativeButton={false}
             render={
               <Link
                 href={messagePath({

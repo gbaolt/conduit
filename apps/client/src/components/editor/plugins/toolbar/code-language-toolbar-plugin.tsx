@@ -104,7 +104,7 @@ export function CodeLanguageToolbarPlugin() {
       >
         <SelectValue placeholder="Select Language" />
       </SelectTrigger>
-      <SelectContent finalFocus={false}>
+      <SelectContent finalFocus="none">
         {CODE_LANGUAGE_OPTIONS.map(([value, label]) => (
           <SelectItem key={value} value={value}>
             {label}

@@ -39,7 +39,6 @@ export default function AuthLayout({
 
             <Button
               variant="ghost"
-              nativeButton={false}
               className="text-background! gap-1.5 hover:bg-blue-500/20! has-data-[icon=inline-start]:ps-1.5"
               render={<a href={getMarketingBaseUrl()} />}
             >

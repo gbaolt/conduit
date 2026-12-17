@@ -6,7 +6,6 @@ import {
   InputOTPSeparator,
   InputOTPSlot,
 } from '@conduit/ui/components/input-otp';
-import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import type { ReactNode } from 'react';
 import { Activity } from 'react';
 
@@ -23,12 +22,13 @@ export const FormInputOTP: FormControlFn<{
 
   return (
     <FormBase fieldClassName={fieldClassName} {...props}>
-      {(field) => (
+      {({ onChange, ...field }) => (
         <div className="flex w-full flex-col items-center gap-2.5">
           <InputOTP
             {...field}
+            onValueChange={onChange}
             maxLength={6}
-            pattern={REGEXP_ONLY_DIGITS}
+            pattern="digits"
             className="justify-center"
           >
             <Activity mode={isMobile ? 'visible' : 'hidden'}>

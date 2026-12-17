@@ -124,7 +124,7 @@ export function RoomTabs({
     <Tabs
       ref={attachRoomRoot}
       value={active ?? tab}
-      onValueChange={selectTab}
+      onValueChange={(next) => next !== null && selectTab(next)}
       className="min-h-0 flex-1 gap-0"
     >
       <RoomTabsBar

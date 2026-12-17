@@ -289,7 +289,11 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
         >
           <Command
             loop
-            className="gap-0.5 bg-transparent p-0.5 [&_[cmdk-input-wrapper]_svg]:hidden"
+            query={query.search}
+            onQueryChange={(search) =>
+              setQuery((query) => ({ ...query, search }))
+            }
+            className="gap-0.5 bg-transparent p-0.5 [&_[data-slot=command-input-wrapper]_svg]:hidden"
           >
             <CommandInput
               ref={inputRef}
@@ -298,10 +302,6 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
                 selectedColumn
                   ? (selectedColumn.columnDef.meta?.label ?? selectedColumn.id)
                   : 'Search fields...'
-              }
-              value={query.search}
-              onValueChange={(search) =>
-                setQuery((query) => ({ ...query, search }))
               }
               onKeyDown={onInputKeyDown}
             />
@@ -817,31 +817,31 @@ function DateFilterValue<TData extends RowData>({
         {filter.operator === 'isBetween' ? (
           <DataTableCalendar
             aria-label={`Select ${label} date range`}
-            autoFocus
             captionLayout="dropdown"
             mode="range"
-            selected={startDate ? { from: startDate, to: endDate } : undefined}
-            onSelect={(range) =>
+            value={
+              startDate
+                ? [
+                    getFilterDateValue(startDate),
+                    getFilterDateValue(endDate ?? startDate),
+                  ]
+                : null
+            }
+            onValueChange={(range) =>
               onFilterUpdate(filter.filterId, {
-                value: range
-                  ? [
-                      getFilterDateValue(range.from),
-                      getFilterDateValue(range.to),
-                    ]
-                  : [],
+                value: Array.isArray(range) ? range : [],
               })
             }
           />
         ) : (
           <DataTableCalendar
             aria-label={`Select ${label} date`}
-            autoFocus
             captionLayout="dropdown"
             mode="single"
-            selected={startDate}
-            onSelect={(date) => {
+            value={startDate ? getFilterDateValue(startDate) : null}
+            onValueChange={(date) => {
               onFilterUpdate(filter.filterId, {
-                value: getFilterDateValue(date),
+                value: typeof date === 'string' ? date : '',
               });
               onOpenChange(false);
             }}
@@ -907,10 +907,11 @@ function FilterValueOptions<TData extends RowData>({
     case 'date':
       return (
         <DataTableCalendar
-          autoFocus
           captionLayout="dropdown"
           mode="single"
-          onSelect={(date) => onSelect(getFilterDateValue(date))}
+          onValueChange={(date) => {
+            if (typeof date === 'string') onSelect(date);
+          }}
         />
       );
 
@@ -934,6 +935,7 @@ function TextFilterValueOption({
     <CommandGroup>
       <CommandItem
         value={search}
+        label={search}
         disabled={isEmpty}
         onSelect={() => onSelect(search)}
       >

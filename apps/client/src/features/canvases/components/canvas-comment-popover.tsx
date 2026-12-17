@@ -50,7 +50,7 @@ function CanvasCommentPopoverForm({ draft }: { draft: CanvasCommentDraft }) {
         side="bottom"
         align="start"
         sideOffset={8}
-        initialFocus={field}
+        initialFocus={() => field.current}
         aria-label="Comment on the selected text"
         // A shortcut answers at once; a click grows from the selection it is about.
         className={

@@ -116,7 +116,6 @@ export default function SiteHeader() {
           <div className="hidden items-center gap-2 md:flex">
             <Button
               size="sm"
-              nativeButton={false}
               render={<a href={getSignInUrl()}>Get Started</a>}
             />
           </div>
@@ -159,7 +158,6 @@ export default function SiteHeader() {
                 <div className="flex w-full flex-col gap-2 sm:flex-row">
                   <Button
                     size="sm"
-                    nativeButton={false}
                     render={<a href={getSignInUrl()}>Get Started</a>}
                   />
                 </div>

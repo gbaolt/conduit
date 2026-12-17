@@ -1,9 +1,5 @@
 'use client';
 
-import { mergeProps } from '@base-ui/react/merge-props';
-import { useRender } from '@base-ui/react/use-render';
-import { useIsHydrated } from '@base-ui/utils/hydration';
-import { useMergedRefs } from '@base-ui/utils/useMergedRefs';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   type Active,
@@ -43,6 +39,11 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS, isKeyboardEvent } from '@dnd-kit/utilities';
+import {
+  mergeProps,
+  renderElement,
+  type RenderProp,
+} from '@ui-sdk/react/primitive';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 
@@ -346,8 +347,8 @@ function Sortable<T>({
 
 const SortableContentContext = React.createContext<boolean>(false);
 
-interface SortableContentProps
-  extends React.ComponentProps<'div'>, useRender.ComponentProps<'div'> {
+interface SortableContentProps extends React.ComponentProps<'div'> {
+  render?: RenderProp<{ slot: string }>;
   strategy?: SortableContextProps['strategy'];
   children: React.ReactNode;
   withoutSlot?: boolean;
@@ -363,21 +364,7 @@ function SortableContent({
 }: SortableContentProps) {
   const context = useSortableContext(CONTENT_NAME);
 
-  const element = useRender({
-    defaultTagName: 'div',
-    props: mergeProps<'div'>(
-      {
-        className,
-        children,
-      },
-      props
-    ),
-    render,
-    state: {
-      slot: 'sortable-content',
-    },
-    enabled: !withoutSlot,
-  });
+  const state = { slot: 'sortable-content' };
 
   return (
     <SortableContentContext.Provider value={true}>
@@ -385,7 +372,17 @@ function SortableContent({
         items={context.items}
         strategy={strategyProp ?? context.strategy}
       >
-        {withoutSlot ? children : element}
+        {withoutSlot
+          ? children
+          : renderElement(
+              'div',
+              mergeProps(
+                { 'data-slot': state.slot, className, children },
+                props
+              ),
+              render,
+              state
+            )}
       </SortableContext>
     </SortableContentContext.Provider>
   );
@@ -411,8 +408,14 @@ function useSortableItemContext(consumerName: string) {
   return context;
 }
 
-interface SortableItemProps
-  extends React.ComponentProps<'div'>, useRender.ComponentProps<'div'> {
+interface SortableItemState {
+  slot: string;
+  disabled: boolean;
+  dragging: boolean;
+}
+
+interface SortableItemProps extends React.ComponentProps<'div'> {
+  render?: RenderProp<SortableItemState>;
   value: UniqueIdentifier;
   asHandle?: boolean;
   disabled?: boolean;
@@ -463,8 +466,6 @@ function SortableItem({
     [disabled, asHandle, setNodeRef, setActivatorNodeRef]
   );
 
-  const composedRef = useMergedRefs(ref, onNodeRefChange);
-
   const composedStyle = React.useMemo<React.CSSProperties>(() => {
     return {
       transform: CSS.Translate.toString(transform),
@@ -485,15 +486,33 @@ function SortableItem({
     [id, attributes, listeners, setActivatorNodeRef, isDragging, disabled]
   );
 
+  // mergeProps skips undefined values, so drop the attributes the caller sets,
+  // even to undefined, as the group in room-dnd does with aria-pressed.
   const handleProps =
-    asHandle && !disabled ? { ...attributes, ...listeners } : undefined;
+    asHandle && !disabled
+      ? {
+          ...Object.fromEntries(
+            Object.entries(attributes).filter(([key]) => !(key in props))
+          ),
+          ...listeners,
+        }
+      : {};
 
-  const element = useRender({
-    defaultTagName: 'div',
-    props: mergeProps<'div'>(
+  const state: SortableItemState = {
+    slot: 'sortable-item',
+    disabled: !!disabled,
+    dragging: isDragging,
+  };
+
+  const element = renderElement(
+    'div',
+    mergeProps(
       {
+        'data-slot': state.slot,
+        'data-disabled': state.disabled ? '' : undefined,
+        'data-dragging': state.dragging ? '' : undefined,
         id,
-        ref: composedRef,
+        ref: onNodeRefChange,
         style: composedStyle,
         className: cn(
           'focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-hidden',
@@ -510,15 +529,11 @@ function SortableItem({
       },
       // The caller's props come last, so it can replace an attribute such as the handle's button role.
       handleProps,
-      props
+      { ...props, ref }
     ),
     render,
-    state: {
-      slot: 'sortable-item',
-      disabled: !!disabled,
-      dragging: isDragging,
-    },
-  });
+    state
+  );
 
   return (
     <SortableItemContext.Provider value={itemContext}>
@@ -527,8 +542,9 @@ function SortableItem({
   );
 }
 
-interface SortableItemHandleProps
-  extends React.ComponentProps<'button'>, useRender.ComponentProps<'button'> {}
+interface SortableItemHandleProps extends React.ComponentProps<'button'> {
+  render?: RenderProp<SortableItemState>;
+}
 
 function SortableItemHandle({
   disabled,
@@ -552,19 +568,26 @@ function SortableItemHandle({
     [isDisabled, setActivatorNodeRef]
   );
 
-  const composedRef = useMergedRefs(ref, onActivatorNodeRef);
-
   const handleProps = isDisabled
     ? undefined
     : { ...itemContext.attributes, ...itemContext.listeners };
 
-  return useRender({
-    defaultTagName: 'button',
-    props: mergeProps<'button'>(
+  const state: SortableItemState = {
+    slot: 'sortable-item-handle',
+    disabled: !!isDisabled,
+    dragging: !!itemContext.isDragging,
+  };
+
+  return renderElement(
+    'button',
+    mergeProps(
       {
+        'data-slot': state.slot,
+        'data-disabled': state.disabled ? '' : undefined,
+        'data-dragging': state.dragging ? '' : undefined,
         type: 'button',
         'aria-controls': itemContext.id,
-        ref: composedRef,
+        ref: onActivatorNodeRef,
         disabled: isDisabled,
         className: cn(
           'select-none disabled:pointer-events-none disabled:opacity-50',
@@ -574,19 +597,25 @@ function SortableItemHandle({
           className
         ),
       },
-      props,
-      handleProps
+      { ...props, ref },
+      handleProps ?? {}
     ),
     render,
-    state: {
-      slot: 'sortable-item-handle',
-      disabled: !!isDisabled,
-      dragging: !!itemContext.isDragging,
-    },
-  });
+    state
+  );
 }
 
 const SortableOverlayContext = React.createContext(false);
+
+const subscribeNoop = () => () => {};
+
+function useIsHydrated() {
+  return React.useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false
+  );
+}
 
 const dropAnimation: DropAnimation = {
   sideEffects: defaultDropAnimationSideEffects({

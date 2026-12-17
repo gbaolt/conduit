@@ -77,7 +77,6 @@ export function DirectoryTabs() {
             <TabsTrigger
               key={href}
               value={href}
-              nativeButton={false}
               render={<Link href={href} />}
               className="h-full flex-none translate-y-1 px-2 after:bottom-0!"
             >

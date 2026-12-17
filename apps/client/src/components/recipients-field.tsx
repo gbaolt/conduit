@@ -90,30 +90,26 @@ export function RecipientsField({
       multiple
       autoHighlight
       defaultOpen={autoFocus}
-      items={recipients}
+      items={recipients.map((row) => ({ value: row, label: labelOf(row) }))}
       value={chipsOf(to)}
-      onValueChange={(next: Recipient[]) => {
+      onValueChange={(next) => {
         onChange(choose(to, next));
         setQuery('');
       }}
-      inputValue={query}
-      onInputValueChange={setQuery}
-      onItemHighlighted={setHighlighted}
-      // The list stays open for the next pick. Closing on a pick also freezes the old query in Base UI 1.7
-      // when typing reopens the list before it finishes closing.
-      onOpenChange={(open, details) => {
-        if (!open && details.reason === 'item-press') details.cancel();
-      }}
-      itemToStringLabel={labelOf}
-      isItemEqualToValue={(a: Recipient, b: Recipient) => a.key === b.key}
-      filter={matchesQuery}
+      query={query}
+      onQueryChange={setQuery}
+      onHighlight={(row) => setHighlighted(row ?? undefined)}
+      itemToValue={(row) => row.key}
+      itemToLabel={labelOf}
+      isItemEqualToValue={(a, b) => a.key === b.key}
+      filter={(item, text) => matchesQuery(item.value, text)}
     >
       <ComboboxChips ref={anchor} className={className}>
         <ComboboxValue>
           {(chips: Recipient[]) => (
             <>
               {chips.map((chip) => (
-                <ComboboxChip key={chip.key}>
+                <ComboboxChip key={chip.key} value={chip}>
                   {recipientsFieldTitle(chip)}
                 </ComboboxChip>
               ))}
@@ -130,7 +126,7 @@ export function RecipientsField({
       <ComboboxContent anchor={anchor}>
         <ComboboxEmpty>No channels or people match.</ComboboxEmpty>
         <ComboboxList>
-          {(row: Recipient) => (
+          {({ value: row }: { value: Recipient }) => (
             <ComboboxItem
               key={row.key}
               value={row}

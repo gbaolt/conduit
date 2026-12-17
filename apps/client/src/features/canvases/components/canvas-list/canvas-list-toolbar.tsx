@@ -120,7 +120,7 @@ export function CanvasListToolbar() {
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-4">
       <Select
-        items={SCOPES}
+        items={[...SCOPES]}
         value={scope}
         onValueChange={(next) =>
           void setParams({ scope: next === 'all' ? null : next })
