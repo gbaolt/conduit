@@ -24,7 +24,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAsk } from '@/features/ask/context/ask-provider';
 import { sidebarStateQuery } from '@/services/activity/queries';
@@ -167,6 +167,10 @@ function CommandMenuDialogFooter({
 /** Jumps to any conversation the viewer can open, and hands a typed query to the search page. It opens over the header's search bar. */
 export function CommandMenuDialog() {
   const { open, setOpen } = useCommandMenu();
+  // ui-sdk moves no focus into a popup that is already open on its first render, and this
+  // component first renders on the open that loads it. Opening a frame later focuses the input.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState('');
   // Set on Enter, so the close hands focus to the opened conversation instead of back where it was.
@@ -209,7 +213,7 @@ export function CommandMenuDialog() {
   return (
     <CommandPopover
       anchor={anchor}
-      open={open}
+      open={mounted && open}
       onOpenChange={setOpen}
       onOpenChangeComplete={(isOpen) => {
         if (isOpen) return;
