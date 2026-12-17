@@ -11,6 +11,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import { toast } from '@conduit/ui/components/toast';
 import { IconCheck } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -20,7 +21,6 @@ import {
   type ReactNode,
   use,
 } from 'react';
-import { toast } from 'sonner';
 
 import {
   roomContextMenuParts,

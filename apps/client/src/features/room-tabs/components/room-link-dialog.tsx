@@ -18,13 +18,13 @@ import {
 } from '@conduit/ui/components/dialog';
 import { FieldGroup } from '@conduit/ui/components/field';
 import { SelectItem, SelectSeparator } from '@conduit/ui/components/select';
+import { toast } from '@conduit/ui/components/toast';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { ORPCError } from '@orpc/client';
 import { IconMoodSmile } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { type Control, useForm, useWatch } from 'react-hook-form';
-import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { StatusButton } from '@/components/async/status-button';

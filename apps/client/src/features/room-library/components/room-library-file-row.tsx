@@ -1,8 +1,8 @@
 import { fileKind, type ListedFile } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
+import { toast } from '@conduit/ui/components/toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { FileKindIcon } from '@/components/file-kind-icon';
 import { fileUrlsQuery } from '@/services/files/queries';

@@ -1,6 +1,6 @@
 import { Brand } from '@conduit/ui/components/brand';
 import { Button } from '@conduit/ui/components/button';
-import { Toaster } from '@conduit/ui/components/sonner';
+import { Toaster } from '@conduit/ui/components/toast';
 import { IconChevronLeft } from '@tabler/icons-react';
 import Image from 'next/image';
 import { Suspense } from 'react';
@@ -63,7 +63,7 @@ export default function AuthLayout({
         <Suspense>{children}</Suspense>
       </main>
 
-      <Toaster richColors closeButton theme="light" />
+      <Toaster />
     </ThemeProvider>
   );
 }

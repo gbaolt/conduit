@@ -17,9 +17,9 @@ import {
   InputGroupInput,
 } from '@conduit/ui/components/input-group';
 import { Skeleton } from '@conduit/ui/components/skeleton';
+import { toast } from '@conduit/ui/components/toast';
 import { IconCopy, IconRefresh } from '@tabler/icons-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { toAbsoluteAppUrl } from '@/lib/callback-url';

@@ -2,10 +2,10 @@
 
 import { CANVAS_UNTITLED, type CanvasDocument } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
+import { toast } from '@conduit/ui/components/toast';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 
 import {
   usePendingCanvasUpdates,

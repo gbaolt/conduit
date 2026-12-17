@@ -35,11 +35,11 @@ import {
   SelectValue,
 } from '@conduit/ui/components/select';
 import { Skeleton } from '@conduit/ui/components/skeleton';
+import { toast } from '@conduit/ui/components/toast';
 import { IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { UserAvatar } from '@/components/user-avatar';

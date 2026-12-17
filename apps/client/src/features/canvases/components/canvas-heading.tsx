@@ -14,11 +14,11 @@ import {
   PopoverTrigger,
 } from '@conduit/ui/components/popover';
 import { Textarea } from '@conduit/ui/components/textarea';
+import { toast } from '@conduit/ui/components/toast';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconMoodSmile, IconPhoto, IconX } from '@tabler/icons-react';
 import { type ReactElement, useRef, useState } from 'react';
-import { toast } from 'sonner';
 
 import { EmojiPickerButton } from '@/features/messages/components/emoji-picker';
 import { useUpdateCanvas } from '@/services/canvases/hooks';

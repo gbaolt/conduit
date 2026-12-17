@@ -19,10 +19,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@conduit/ui/components/alert-dialog';
+import { toast } from '@conduit/ui/components/toast';
 import { IconX } from '@tabler/icons-react';
 import { type ReactTable, Subscribe } from '@tanstack/react-table';
 import { useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import { useRevokeInvitations } from '@/services/workspaces/hooks';
@@ -47,15 +47,12 @@ function InvitationsActionBarContent({
       const message = bulkResultMessage(result, 'Revoked');
       const notify =
         result.skipped.length === 0 ? toast.success : toast.warning;
-      notify(message, { position: 'top-center' });
+      notify(message);
       setConfirmOpen(false);
       onClear();
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Could not revoke invitations.',
-        { position: 'top-center' }
+        error instanceof Error ? error.message : 'Could not revoke invitations.'
       );
     }
   }

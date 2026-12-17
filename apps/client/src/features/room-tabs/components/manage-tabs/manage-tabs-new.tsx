@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import { toast } from '@conduit/ui/components/toast';
 import {
   IconFolder,
   IconLayoutBoard,
@@ -15,7 +16,6 @@ import {
   IconPlus,
 } from '@tabler/icons-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { useCreateCanvas } from '@/services/canvases/hooks';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';

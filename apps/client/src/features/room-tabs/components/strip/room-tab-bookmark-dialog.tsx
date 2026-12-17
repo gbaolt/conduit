@@ -9,9 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@conduit/ui/components/dialog';
+import { toast } from '@conduit/ui/components/toast';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { useForm } from 'react-hook-form';
-import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { StatusButton } from '@/components/async/status-button';

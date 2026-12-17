@@ -12,6 +12,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import { toast } from '@conduit/ui/components/toast';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import {
   IconDots,
@@ -22,7 +23,6 @@ import {
   IconPencil,
   IconTrash,
 } from '@tabler/icons-react';
-import { toast } from 'sonner';
 
 import { RoomLibraryRowBody } from '@/features/room-library/components/room-library-row-body';
 import {

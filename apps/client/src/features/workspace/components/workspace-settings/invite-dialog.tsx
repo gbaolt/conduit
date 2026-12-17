@@ -27,9 +27,9 @@ import {
   SelectValue,
 } from '@conduit/ui/components/select';
 import { Tag } from '@conduit/ui/components/tag';
+import { toast } from '@conduit/ui/components/toast';
 import { IconLink } from '@tabler/icons-react';
 import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { StatusButton } from '@/components/async/status-button';

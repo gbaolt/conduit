@@ -1,8 +1,8 @@
 'use client';
 
 import { isRoomTabKey, type RoomTabsState } from '@conduit/contract';
+import { toast } from '@conduit/ui/components/toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 
 import { orpc } from '@/lib/orpc';
 import { roomCanvasesQuery } from '@/services/canvases/queries';

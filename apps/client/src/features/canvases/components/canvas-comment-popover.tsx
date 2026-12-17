@@ -4,9 +4,9 @@ import { MESSAGE_BODY_MAX } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import { Popover, PopoverContent } from '@conduit/ui/components/popover';
 import { Textarea } from '@conduit/ui/components/textarea';
+import { toast } from '@conduit/ui/components/toast';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { useRef, useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { useCreateCanvasCommentThread } from '@/services/canvases/hooks';

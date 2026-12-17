@@ -1,11 +1,11 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
+import { toast } from '@conduit/ui/components/toast';
 import { IconX } from '@tabler/icons-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { toast } from 'sonner';
 
 import { Composer } from '@/components/composer/composer';
 import { RecipientsField } from '@/components/recipients-field';

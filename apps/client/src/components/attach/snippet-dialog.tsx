@@ -29,11 +29,11 @@ import {
 import { Input } from '@conduit/ui/components/input';
 import { Spinner } from '@conduit/ui/components/spinner';
 import { Textarea } from '@conduit/ui/components/textarea';
+import { toast } from '@conduit/ui/components/toast';
 import { cn } from '@conduit/ui/lib/utils';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import React from 'react';
-import { toast } from 'sonner';
 
 import {
   RecipientsField,
@@ -256,7 +256,7 @@ export function SnippetDialog({
             {
               action: {
                 label: 'Open',
-                onClick: () =>
+                onAction: () =>
                   router.push(
                     `/${room.kind === 'dm' ? 'dms' : 'channels'}/${room.id}` as Route
                   ),
