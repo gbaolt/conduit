@@ -1,6 +1,5 @@
 'use client';
 
-import { useDirection } from '@conduit/ui/components/direction';
 import {
   Table,
   TableBody,
@@ -55,8 +54,6 @@ export function DataTable<TData extends RowData>({
   'aria-labelledby': ariaLabelledBy,
   ...props
 }: DataTableProps<TData>) {
-  const dir = useDirection();
-
   function onTableKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     const nativeEvent = event.nativeEvent;
     if (event.key !== 'Escape' || nativeEvent.defaultPrevented) return;
@@ -84,7 +81,6 @@ export function DataTable<TData extends RowData>({
   return (
     <div
       data-slot="data-table"
-      dir={dir}
       className={cn('flex w-full flex-col gap-2.5 overflow-auto', className)}
       {...props}
     >

@@ -75,9 +75,10 @@ export function InsertLayoutDialog({
           if (value != null) setLayout(value);
         }}
         defaultValue={layout}
+        placeholder={buttonLabel}
       >
         <SelectTrigger className="w-full">
-          <SelectValue placeholder={buttonLabel} />
+          <SelectValue />
         </SelectTrigger>
         <SelectContent className="w-full">
           {LAYOUTS.map(({ label, value }) => (

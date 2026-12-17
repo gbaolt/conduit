@@ -299,7 +299,7 @@
 }
 
 @utility input-otp-group {
-  @apply w-full gap-2 *:data-[slot=input-otp-slot]:rounded-md *:data-[slot=input-otp-slot]:border;
+  @apply w-full gap-2 *:data-[slot=otp-input-slot]:rounded-md *:data-[slot=otp-input-slot]:border;
 }
 
 @utility outline-shadow {

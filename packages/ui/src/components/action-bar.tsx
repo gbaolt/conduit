@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { useDirection } from '@conduit/ui/components/direction';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   mergeProps,
@@ -179,8 +178,7 @@ function ActionBar(props: ActionBarProps) {
     propsRef.current = { onEscapeKeyDown, onOpenChange };
   });
 
-  const contextDir = useDirection();
-  const dir = dirProp ?? contextDir;
+  const dir = dirProp ?? 'ltr';
 
   React.useEffect(() => {
     if (!open) return;

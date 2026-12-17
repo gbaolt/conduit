@@ -135,7 +135,7 @@ function ManageTabsRow({
         <span className="text-muted-foreground shrink-0 text-xs">Hidden</span>
       )}
       {edit && (
-        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 ease-out group-focus-within/manage-tab:opacity-100 group-hover/manage-tab:opacity-100 has-data-popup-open:opacity-100 [@media(hover:none)]:opacity-100">
+        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 ease-out group-focus-within/manage-tab:opacity-100 group-hover/manage-tab:opacity-100 has-data-open:opacity-100 [@media(hover:none)]:opacity-100">
           {roomTabCan.hide(row) ? (
             <ManageTabsAction
               label={row.hidden ? `Show ${title}` : `Hide ${title}`}

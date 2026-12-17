@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { useDirection } from '@conduit/ui/components/direction';
 import {
   Faceted,
   FacetedContent,
@@ -49,7 +48,6 @@ export function DataTableViewOptions<TData extends RowData>({
   className,
   ...props
 }: DataTableViewOptionsProps<TData>) {
-  const dir = useDirection();
   const columns = React.useMemo(
     () =>
       table
@@ -92,7 +90,6 @@ export function DataTableViewOptions<TData extends RowData>({
           </FacetedTrigger>
           <FacetedContent
             aria-label="Columns"
-            dir={dir}
             align="center"
             className={cn('w-44', className)}
             {...props}

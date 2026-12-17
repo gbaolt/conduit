@@ -35,6 +35,7 @@ export const FormSelect: FormControlFn<{
           items={items}
           name={name}
           value={value}
+          placeholder={placeholder}
           disabled={disabled}
           onValueChange={onChange}
         >
@@ -46,7 +47,7 @@ export const FormSelect: FormControlFn<{
             size={size}
             className={className}
           >
-            <SelectValue placeholder={placeholder} />
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>{children}</SelectContent>
         </Select>

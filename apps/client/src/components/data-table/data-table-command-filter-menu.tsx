@@ -9,7 +9,6 @@ import {
   CommandItem,
   CommandList,
 } from '@conduit/ui/components/command';
-import { useDirection } from '@conduit/ui/components/direction';
 import {
   Faceted,
   FacetedContent,
@@ -146,7 +145,6 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
   className,
   ...props
 }: DataTableCommandFilterMenuContentProps<TData>) {
-  const dir = useDirection();
   const isMobile = useIsMobile();
   const id = React.useId();
   const { open, setOpen, triggerRef, composedTriggerRef } =
@@ -278,7 +276,6 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
           {!hasFilters && 'Filter'}
         </PopoverTrigger>
         <PopoverContent
-          dir={dir}
           align={isMobile ? 'center' : 'start'}
           className={cn(
             'w-full max-w-(--available-width) p-0',
@@ -433,7 +430,6 @@ function FilterFieldSelector<TData extends RowData>({
   onOpenChange,
   onFilterUpdate,
 }: FilterFieldSelectorProps<TData>) {
-  const dir = useDirection();
   const columnMeta = column.columnDef.meta;
 
   return (
@@ -462,7 +458,7 @@ function FilterFieldSelector<TData extends RowData>({
         )}
         <bdi className="truncate">{columnMeta?.label ?? column.id}</bdi>
       </FacetedTrigger>
-      <FacetedContent dir={dir} className="w-48">
+      <FacetedContent className="w-48">
         <FacetedInput placeholder="Search fields..." />
         <FacetedList>
           <FacetedEmpty>No fields found.</FacetedEmpty>
@@ -493,7 +489,6 @@ function FilterOperatorSelector({
   onOpenChange,
   onFilterUpdate,
 }: FilterOperatorSelectorProps) {
-  const dir = useDirection();
   return (
     <Select
       open={open}
@@ -514,9 +509,9 @@ function FilterOperatorSelector({
         size="sm"
         className="rounded-none border-e-0 px-2.5 lowercase data-[size=sm]:rounded-none [&_svg]:hidden"
       >
-        <SelectValue placeholder={filter.operator} />
+        <SelectValue />
       </SelectTrigger>
-      <SelectContent dir={dir} id={listboxId}>
+      <SelectContent id={listboxId}>
         <SelectGroup>
           {getFilterOperators(filter.variant).map((operator) => (
             <SelectItem
@@ -622,7 +617,6 @@ function BooleanFilterValue<TData extends RowData>({
   onOpenChange,
   onFilterUpdate,
 }: FilterValueInputProps<TData>) {
-  const dir = useDirection();
   const listboxId = `${inputId}-listbox`;
 
   return (
@@ -635,6 +629,7 @@ function BooleanFilterValue<TData extends RowData>({
           : null
       }
       items={BOOLEAN_OPTIONS}
+      placeholder="Select value"
       onValueChange={(value) => {
         if (value == null) return;
         onFilterUpdate(filter.filterId, { value });
@@ -647,9 +642,9 @@ function BooleanFilterValue<TData extends RowData>({
         size="sm"
         className="rounded-none bg-transparent px-1.5 py-0.5 data-[size=sm]:rounded-none [&_svg]:hidden"
       >
-        <SelectValue placeholder="Select value" />
+        <SelectValue />
       </SelectTrigger>
-      <SelectContent dir={dir} id={listboxId}>
+      <SelectContent id={listboxId}>
         <SelectGroup>
           <SelectItem value="true">True</SelectItem>
           <SelectItem value="false">False</SelectItem>
@@ -667,7 +662,6 @@ function SelectFilterValue<TData extends RowData>({
   onOpenChange,
   onFilterUpdate,
 }: FilterValueInputProps<TData>) {
-  const dir = useDirection();
   const listboxId = `${inputId}-listbox`;
   const columnMeta = column.columnDef.meta;
   const options = getColumnSelectOptions(columnMeta);
@@ -706,7 +700,7 @@ function SelectFilterValue<TData extends RowData>({
           }
         />
       </FacetedTrigger>
-      <FacetedContent dir={dir} id={listboxId} className="w-48">
+      <FacetedContent id={listboxId} className="w-48">
         <FacetedInput
           aria-label={`Search ${columnMeta?.label ?? column.id} options`}
           placeholder={columnMeta?.placeholder ?? 'Search options...'}
@@ -780,7 +774,6 @@ function DateFilterValue<TData extends RowData>({
   onOpenChange,
   onFilterUpdate,
 }: FilterValueInputProps<TData>) {
-  const dir = useDirection();
   const isMobile = useIsMobile();
   const listboxId = `${inputId}-listbox`;
   const label = column.columnDef.meta?.label ?? column.id;
@@ -809,7 +802,6 @@ function DateFilterValue<TData extends RowData>({
         </bdi>
       </PopoverTrigger>
       <PopoverContent
-        dir={dir}
         id={listboxId}
         align={isMobile ? 'center' : 'start'}
         className="w-auto p-0"

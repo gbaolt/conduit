@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { useDirection } from '@conduit/ui/components/direction';
 import {
   Faceted,
   FacetedBadge,
@@ -70,7 +69,6 @@ function DataTableFacetedFilterContent<TData extends RowData, TValue>({
   multiple = false,
   columnFilterValue,
 }: DataTableFacetedFilterContentProps<TData, TValue>) {
-  const dir = useDirection();
   const selectedValues = Array.isArray(columnFilterValue)
     ? columnFilterValue.filter(
         (value): value is string => typeof value === 'string'
@@ -146,7 +144,6 @@ function DataTableFacetedFilterContent<TData extends RowData, TValue>({
       </FacetedTrigger>
       <FacetedContent
         aria-label={`${title} filter`}
-        dir={dir}
         className="w-auto max-w-80 min-w-50"
       >
         <FacetedInput placeholder={title} />

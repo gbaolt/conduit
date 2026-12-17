@@ -96,13 +96,17 @@ export function CodeLanguageToolbarPlugin() {
   );
 
   return (
-    <Select value={codeLanguage} onValueChange={onCodeLanguageSelect}>
+    <Select
+      value={codeLanguage}
+      placeholder="Select Language"
+      onValueChange={onCodeLanguageSelect}
+    >
       <SelectTrigger
         size="sm"
         className="hover:bg-muted dark:hover:bg-muted border-none bg-transparent shadow-none dark:bg-transparent"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <SelectValue placeholder="Select Language" />
+        <SelectValue />
       </SelectTrigger>
       <SelectContent finalFocus="none">
         {CODE_LANGUAGE_OPTIONS.map(([value, label]) => (

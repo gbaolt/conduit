@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { useDirection } from '@conduit/ui/components/direction';
 import {
   Select,
   SelectContent,
@@ -92,7 +91,6 @@ function DataTablePaginationContent<TData extends RowData>({
   const pageCount = Math.max(table.getPageCount(), 1);
   const canPreviousPage = table.getCanPreviousPage();
   const canNextPage = table.getCanNextPage();
-  const dir = useDirection();
 
   const hiddenSelectedRowCount = selectedRowCount - visibleSelectedRowCount;
   const selectionStatus = `${selectedRowCount.toLocaleString()} ${
@@ -134,9 +132,9 @@ function DataTablePaginationContent<TData extends RowData>({
             }}
           >
             <SelectTrigger aria-labelledby={pageSizeLabelId} className="w-18">
-              <SelectValue placeholder={String(pageSize)} />
+              <SelectValue />
             </SelectTrigger>
-            <SelectContent side="top" dir={dir}>
+            <SelectContent side="top">
               <SelectGroup>
                 {sizeOptions.map((size) => (
                   <SelectItem key={size} value={`${size}`}>

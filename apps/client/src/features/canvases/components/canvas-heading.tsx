@@ -109,7 +109,7 @@ export function CanvasCover({ canvas }: { canvas: CanvasDocument }) {
             <Button
               variant="secondary"
               size="sm"
-              className="absolute right-2 bottom-2 opacity-0 transition-opacity group-hover/cover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 [@media(hover:none)]:opacity-100"
+              className="absolute right-2 bottom-2 opacity-0 transition-opacity group-hover/cover:opacity-100 focus-visible:opacity-100 data-open:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <IconPhoto data-icon="inline-start" />
               Change cover
@@ -215,7 +215,7 @@ export function CanvasHeading({
           </div>
         ))}
       {edit && (
-        <div className="-ml-2.5 flex min-h-8 items-center gap-1 opacity-0 transition-opacity group-focus-within/heading:opacity-100 group-hover/heading:opacity-100 has-data-popup-open:opacity-100 [@media(hover:none)]:opacity-100">
+        <div className="-ml-2.5 flex min-h-8 items-center gap-1 opacity-0 transition-opacity group-focus-within/heading:opacity-100 group-hover/heading:opacity-100 has-data-open:opacity-100 [@media(hover:none)]:opacity-100">
           {canvas.icon ? (
             <Button
               variant="ghost"
