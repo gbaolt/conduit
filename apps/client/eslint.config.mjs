@@ -1,3 +1,4 @@
+import { retiredUiImports } from '@conduit/config/eslint/base';
 import { nextJsConfig } from '@conduit/config/eslint/next-js';
 import conduit from '@conduit/config/eslint/plugin';
 
@@ -111,7 +112,10 @@ const throwingFetch = {
 const restrict = (files, patterns) => ({
   files,
   rules: {
-    'no-restricted-imports': ['error', { patterns, paths: [searchParams] }],
+    'no-restricted-imports': [
+      'error',
+      { patterns: [...patterns, retiredUiImports], paths: [searchParams] },
+    ],
   },
 });
 

@@ -4,6 +4,13 @@ import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import turboPlugin from 'eslint-plugin-turbo';
 import tseslint from 'typescript-eslint';
 
+/** UI libraries that ui-sdk replaced. Import the @conduit/ui components instead. */
+export const retiredUiImports = {
+  regex: '^(@base-ui/.*|cmdk|input-otp|react-day-picker|sonner)$',
+  message:
+    'ui-sdk replaced this library. Import the matching @conduit/ui component instead.',
+};
+
 /**
  * Shared ESLint baseline for the monorepo (TypeScript + Prettier + import sort).
  *
@@ -28,6 +35,7 @@ export const config = [
       ],
       '@typescript-eslint/no-import-type-side-effects': 'error',
       'no-nested-ternary': 'error',
+      'no-restricted-imports': ['error', { patterns: [retiredUiImports] }],
     },
   },
   {
