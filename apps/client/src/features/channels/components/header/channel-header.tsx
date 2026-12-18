@@ -6,8 +6,8 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { ListBackLink } from '@/components/list-view';
-import { RoomTabAddMenuCustomize } from '@/features/room-tabs/components/strip/room-tab-add-menu';
 import { RoomStarButton } from '@/features/rooms/components/room-star-button';
+import { RoomTabAddMenuCustomize } from '@/features/rooms/components/room-tabs/strip/room-tab-add-menu';
 import { useActivateRoomWorkspace } from '@/features/rooms/hooks/use-activate-room-workspace';
 import { roomQuery } from '@/services/rooms/queries';
 

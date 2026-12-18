@@ -11,12 +11,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@conduit/ui/components/tooltip';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 export type EmojiPickerButtonProps = Omit<
   ComponentProps<typeof Button>,
-  'onClick'
+  'onClick' | 'children'
 > & {
+  children?: ReactNode;
   label: string;
   onPick: (emoji: string) => void;
   onOpenChange?: (open: boolean) => void;

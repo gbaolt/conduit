@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import { toast } from '@conduit/ui/components/toast';
 import {
   IconArrowsHorizontal,
   IconCopy,
@@ -35,7 +36,6 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { useDeleteCanvas } from '@/services/canvases/hooks';
@@ -176,7 +176,7 @@ export function CanvasActionMenu({
             <DropdownMenuCheckboxItem
               checked={fullWidth}
               onCheckedChange={onFullWidthChange}
-              closeOnClick
+              closeOnSelect
             >
               <IconArrowsHorizontal data-slot="icon" />
               Full width
@@ -184,7 +184,7 @@ export function CanvasActionMenu({
             <DropdownMenuCheckboxItem
               checked={commentsOpen}
               onCheckedChange={onCommentsOpenChange}
-              closeOnClick
+              closeOnSelect
             >
               <IconMessage2 data-slot="icon" />
               Comments
@@ -197,7 +197,7 @@ export function CanvasActionMenu({
             <DropdownMenuCheckboxItem
               checked={historyOpen}
               onCheckedChange={onHistoryOpenChange}
-              closeOnClick
+              closeOnSelect
             >
               <IconHistory data-slot="icon" />
               History

@@ -225,27 +225,39 @@ describe.each<Menu>(['command', 'view'])('%s menu open state', (menu) => {
     await findPopup();
   });
 
-  it('focuses inside when open by default and returns focus to the trigger', async () => {
-    const triggerRef = React.createRef<HTMLButtonElement>();
-    renderWithUrl(<Harness menu={menu} defaultOpen triggerRef={triggerRef} />);
+  it('focuses inside when opened from the trigger and returns focus to it', async () => {
+    renderWithUrl(<Harness menu={menu} />);
 
+    fireEvent.click(getTrigger(menu));
     await expectFocusInside(await findPopup());
-    expect(triggerRef.current).toBe(getTrigger(menu));
 
     press('Escape');
     await expectClosedWithFocusOn(getTrigger(menu));
   });
 
-  it('focuses inside when controlled open from mount, and Escape while closed does nothing', async () => {
+  // ui-sdk leaves focus where it is when a popup is open from its first render.
+  it('opens by default without taking focus, and Escape closes it', async () => {
+    const triggerRef = React.createRef<HTMLButtonElement>();
+    renderWithUrl(<Harness menu={menu} defaultOpen triggerRef={triggerRef} />);
+
+    const popup = await findPopup();
+    expect(popup.contains(document.activeElement)).toBe(false);
+    expect(triggerRef.current).toBe(getTrigger(menu));
+
+    press('Escape');
+    await waitFor(() => expect(queryPopup()).toBeNull());
+  });
+
+  it('closes when controlled open from mount, and Escape while closed does nothing', async () => {
     const onOpenChange = vi.fn();
     renderWithUrl(
       <ControlledHarness menu={menu} initialOpen onOpenChange={onOpenChange} />
     );
 
-    await expectFocusInside(await findPopup());
+    await findPopup();
 
     press('Escape');
-    await expectClosedWithFocusOn(getTrigger(menu));
+    await waitFor(() => expect(queryPopup()).toBeNull());
     expect(onOpenChange).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
 
@@ -350,8 +362,9 @@ describe.each([1440, 390])(
     );
 
     it('centers the calendar when a date field is picked in the command menu', async () => {
-      renderWithUrl(<Harness menu="command" defaultOpen />);
+      renderWithUrl(<Harness menu="command" />);
 
+      fireEvent.click(getTrigger('command'));
       const popup = await findPopup();
       expect(within(popup).queryByRole('grid')).toBeNull();
       fireEvent.click(within(popup).getByRole('option', { name: 'Joined' }));

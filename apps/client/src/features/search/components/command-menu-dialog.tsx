@@ -24,7 +24,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAsk } from '@/features/ask/context/ask-provider';
 import { sidebarStateQuery } from '@/services/activity/queries';
@@ -47,11 +47,8 @@ const GLYPHS = {
 } satisfies Record<CommandMenuRoom['kind'], typeof IconHash>;
 
 const SEARCH_ROW = 'search';
-// Below any room that matches, so the search row always comes last.
-const SEARCH_ROW_SCORE = 1e-6;
 const SEARCH_DETAIL = 'Search messages, files, channels, and people';
 const ASK_ROW = 'ask';
-const ASK_ROW_SCORE = SEARCH_ROW_SCORE / 2;
 const ASK_DETAIL = 'Answer from the messages and files you can access';
 
 /** What Enter does on the highlighted row, as the footer names it. */
@@ -69,8 +66,7 @@ const ENTER_LABELS = {
 const FOCUS_WAIT_MS = 3000;
 
 /** The header's search bar and Ask button, which the menu opens over. */
-const anchor = () =>
-  document.querySelector('[data-slot="command-menu-anchor"]');
+const anchor = '[data-slot="command-menu-anchor"]';
 
 /** Focuses the conversation's composer once its route has rendered it, or gives up. */
 function focusComposer(roomId: string) {
@@ -171,6 +167,10 @@ function CommandMenuDialogFooter({
 /** Jumps to any conversation the viewer can open, and hands a typed query to the search page. It opens over the header's search bar. */
 export function CommandMenuDialog() {
   const { open, setOpen } = useCommandMenu();
+  // ui-sdk moves no focus into a popup that is already open on its first render, and this
+  // component first renders on the open that loads it. Opening a frame later focuses the input.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState('');
   // Set on Enter, so the close hands focus to the opened conversation instead of back where it was.
@@ -199,6 +199,13 @@ export function CommandMenuDialog() {
   };
 
   const { recent, unread, rest } = emptyQueryRooms(rooms);
+  const matches = query
+    ? rooms
+        .map((room) => ({ room, score: commandMenuScore(room, query) }))
+        .filter(({ score }) => score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map(({ room }) => room)
+    : [];
   const active = byId.get(highlighted);
   const searching = highlighted === SEARCH_ROW;
   const asking = highlighted === ASK_ROW;
@@ -206,7 +213,7 @@ export function CommandMenuDialog() {
   return (
     <CommandPopover
       anchor={anchor}
-      open={open}
+      open={mounted && open}
       onOpenChange={setOpen}
       onOpenChangeComplete={(isOpen) => {
         if (isOpen) return;
@@ -219,19 +226,13 @@ export function CommandMenuDialog() {
     >
       <Command
         value={highlighted}
-        onValueChange={setHighlighted}
-        filter={(value, search) => {
-          if (value === SEARCH_ROW) return SEARCH_ROW_SCORE;
-          if (value === ASK_ROW) return ASK_ROW_SCORE;
-          const room = byId.get(value);
-          return room ? commandMenuScore(room, search) : 0;
-        }}
+        onValueChange={(value) => setHighlighted(value ?? '')}
+        query={query}
+        onQueryChange={setQuery}
+        // Rooms arrive matched and ranked, so the search and ask rows stay last.
+        filter={false}
       >
-        <CommandInput
-          value={query}
-          onValueChange={setQuery}
-          placeholder="Search or jump to…"
-        />
+        <CommandInput placeholder="Search or jump to…" />
         <div className="bg-background ring-border mt-1 rounded-md ring-1">
           <CommandList className="dark:bg-background/50 min-h-80 rounded-lg">
             <CommandEmpty>
@@ -244,7 +245,7 @@ export function CommandMenuDialog() {
             </CommandEmpty>
             {query ? (
               <CommandGroup>
-                {rooms.map((room) => (
+                {matches.map((room) => (
                   <CommandMenuDialogRoom
                     key={room.id}
                     room={room}

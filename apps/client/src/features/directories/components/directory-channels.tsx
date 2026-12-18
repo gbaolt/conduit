@@ -3,6 +3,7 @@
 import { canChannel, type Room } from '@conduit/contract';
 import { Badge } from '@conduit/ui/components/badge';
 import { Button } from '@conduit/ui/components/button';
+import { toast } from '@conduit/ui/components/toast';
 import {
   IconAlertTriangle,
   IconArchive,
@@ -18,7 +19,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryStates } from 'nuqs';
 import { useDeferredValue } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { FilterSearch } from '@/components/filter/filter-search';

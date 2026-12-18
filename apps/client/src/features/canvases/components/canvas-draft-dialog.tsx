@@ -129,7 +129,7 @@ function CanvasDraftDialogDestination({
         Save as
       </FieldLabel>
       <Select
-        items={options}
+        items={[...options]}
         value={value}
         disabled={loading || options.length === 1}
         onValueChange={(next) => next && onChange(next)}

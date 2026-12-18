@@ -6,6 +6,7 @@ import {
   type MessageFile,
   removeReaction,
 } from '@conduit/contract';
+import { toast } from '@conduit/ui/components/toast';
 import {
   type QueryClient,
   useMutation,
@@ -13,7 +14,6 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { toast } from 'sonner';
 
 import { client, orpc } from '@/lib/orpc';
 import { sessionQuery } from '@/services/auth/queries';

@@ -83,6 +83,7 @@ import { CALLOUT } from '@/components/editor/transformers/markdown-callout-trans
 import { HR } from '@/components/editor/transformers/markdown-hr-transformer';
 import { createTableTransformer } from '@/components/editor/transformers/markdown-table-transformer';
 import { createToggleTransformer } from '@/components/editor/transformers/markdown-toggle-transformer';
+import { $appendMarkdown } from '@/components/editor/utils/append-markdown';
 import { createMentionTransformer } from '@/features/messages/lib/mention-transformer';
 
 import {
@@ -266,6 +267,14 @@ export function $seedCanvasFromMarkdown(
   names: ReadonlyMap<string, string>
 ) {
   $convertFromMarkdownString(markdown, transformersWith(names));
+}
+
+/** Adds Markdown after the document's last block, as an agent's addition to a live canvas does. */
+export function $appendCanvasMarkdown(
+  markdown: string,
+  names: ReadonlyMap<string, string>
+) {
+  $appendMarkdown(markdown, transformersWith(names));
 }
 
 /** True while the document holds nothing but one empty line, as a new canvas does. */

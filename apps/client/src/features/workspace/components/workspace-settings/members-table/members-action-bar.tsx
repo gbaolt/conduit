@@ -15,6 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import { toast } from '@conduit/ui/components/toast';
 import {
   Tooltip,
   TooltipContent,
@@ -28,7 +29,6 @@ import {
 } from '@tabler/icons-react';
 import { type ReactTable, Subscribe } from '@tanstack/react-table';
 import { type ReactElement, useEffect, useId, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 
 import type { DataTableFeatures } from '@/lib/data-table-features';
 import {
@@ -87,15 +87,14 @@ function MembersActionBarContent({
       const result = await mutate();
       const message = bulkResultMessage(result, verb);
       if (result.skipped.length === 0) {
-        toast.success(message, { position: 'top-center' });
+        toast.success(message);
       } else {
-        toast.warning(message, { position: 'top-center' });
+        toast.warning(message);
       }
       onClear();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : 'Could not update members.',
-        { position: 'top-center' }
+        error instanceof Error ? error.message : 'Could not update members.'
       );
     }
   }

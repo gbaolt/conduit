@@ -1,5 +1,4 @@
 'use client';
-
 import { Button } from '@conduit/ui/components/button';
 import {
   Command,
@@ -9,7 +8,6 @@ import {
   CommandItem,
   CommandList,
 } from '@conduit/ui/components/command';
-import { useDirection } from '@conduit/ui/components/direction';
 import {
   Faceted,
   FacetedContent,
@@ -22,6 +20,10 @@ import {
   FacetedTrigger,
 } from '@conduit/ui/components/faceted';
 import { Input } from '@conduit/ui/components/input';
+import {
+  NumberInput,
+  NumberInputControl,
+} from '@conduit/ui/components/number-input';
 import {
   Popover,
   PopoverContent,
@@ -146,7 +148,6 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
   className,
   ...props
 }: DataTableCommandFilterMenuContentProps<TData>) {
-  const dir = useDirection();
   const isMobile = useIsMobile();
   const id = React.useId();
   const { open, setOpen, triggerRef, composedTriggerRef } =
@@ -278,7 +279,6 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
           {!hasFilters && 'Filter'}
         </PopoverTrigger>
         <PopoverContent
-          dir={dir}
           align={isMobile ? 'center' : 'start'}
           className={cn(
             'w-full max-w-(--available-width) p-0',
@@ -289,7 +289,11 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
         >
           <Command
             loop
-            className="gap-0.5 bg-transparent p-0.5 [&_[cmdk-input-wrapper]_svg]:hidden"
+            query={query.search}
+            onQueryChange={(search) =>
+              setQuery((query) => ({ ...query, search }))
+            }
+            className="gap-0.5 bg-transparent p-0.5 [&_[data-slot=command-input-wrapper]_svg]:hidden"
           >
             <CommandInput
               ref={inputRef}
@@ -298,10 +302,6 @@ function DataTableCommandFilterMenuContent<TData extends RowData>({
                 selectedColumn
                   ? (selectedColumn.columnDef.meta?.label ?? selectedColumn.id)
                   : 'Search fields...'
-              }
-              value={query.search}
-              onValueChange={(search) =>
-                setQuery((query) => ({ ...query, search }))
               }
               onKeyDown={onInputKeyDown}
             />
@@ -433,7 +433,6 @@ function FilterFieldSelector<TData extends RowData>({
   onOpenChange,
   onFilterUpdate,
 }: FilterFieldSelectorProps<TData>) {
-  const dir = useDirection();
   const columnMeta = column.columnDef.meta;
 
   return (
@@ -462,7 +461,7 @@ function FilterFieldSelector<TData extends RowData>({
         )}
         <bdi className="truncate">{columnMeta?.label ?? column.id}</bdi>
       </FacetedTrigger>
-      <FacetedContent dir={dir} className="w-48">
+      <FacetedContent className="w-48">
         <FacetedInput placeholder="Search fields..." />
         <FacetedList>
           <FacetedEmpty>No fields found.</FacetedEmpty>
@@ -493,7 +492,6 @@ function FilterOperatorSelector({
   onOpenChange,
   onFilterUpdate,
 }: FilterOperatorSelectorProps) {
-  const dir = useDirection();
   return (
     <Select
       open={open}
@@ -514,9 +512,9 @@ function FilterOperatorSelector({
         size="sm"
         className="rounded-none border-e-0 px-2.5 lowercase data-[size=sm]:rounded-none [&_svg]:hidden"
       >
-        <SelectValue placeholder={filter.operator} />
+        <SelectValue />
       </SelectTrigger>
-      <SelectContent dir={dir} id={listboxId}>
+      <SelectContent id={listboxId}>
         <SelectGroup>
           {getFilterOperators(filter.variant).map((operator) => (
             <SelectItem
@@ -562,7 +560,7 @@ function FilterValueInput<TData extends RowData>(
 
   switch (filter.variant) {
     case 'text':
-    case 'number':
+    case 'number': {
       if (filter.operator === 'isBetween') {
         return (
           <React.Suspense
@@ -585,21 +583,30 @@ function FilterValueInput<TData extends RowData>(
         );
       }
 
-      return (
+      const inputProps = {
+        id: inputId,
+        'aria-label': `${columnMeta?.label ?? column.id} filter value`,
+        placeholder: columnMeta?.placeholder ?? 'Enter value...',
+        className: 'h-8 w-24 min-w-0 shrink rounded-none px-1.5',
+      };
+      const current = typeof filter.value === 'string' ? filter.value : '';
+      const update = (value: string) =>
+        onFilterUpdate(filter.filterId, { value });
+      return filter.variant === 'text' ? (
         <Input
-          id={inputId}
-          type={filter.variant === 'text' ? 'text' : 'number'}
-          aria-label={`${columnMeta?.label ?? column.id} filter value`}
-          inputMode={filter.variant === 'text' ? undefined : 'numeric'}
-          placeholder={columnMeta?.placeholder ?? 'Enter value...'}
-          className="h-8 w-24 min-w-0 shrink rounded-none px-1.5"
-          value={typeof filter.value === 'string' ? filter.value : ''}
-          onChange={(event) =>
-            onFilterUpdate(filter.filterId, { value: event.target.value })
-          }
+          {...inputProps}
+          value={current}
+          onChange={(event) => update(event.target.value)}
         />
+      ) : (
+        <NumberInput
+          value={current === '' ? null : Number(current)}
+          onValueChange={(next) => update(next?.toString() ?? '')}
+        >
+          <NumberInputControl {...inputProps} />
+        </NumberInput>
       );
-
+    }
     case 'boolean':
       return <BooleanFilterValue {...props} />;
 
@@ -622,7 +629,6 @@ function BooleanFilterValue<TData extends RowData>({
   onOpenChange,
   onFilterUpdate,
 }: FilterValueInputProps<TData>) {
-  const dir = useDirection();
   const listboxId = `${inputId}-listbox`;
 
   return (
@@ -635,6 +641,7 @@ function BooleanFilterValue<TData extends RowData>({
           : null
       }
       items={BOOLEAN_OPTIONS}
+      placeholder="Select value"
       onValueChange={(value) => {
         if (value == null) return;
         onFilterUpdate(filter.filterId, { value });
@@ -647,9 +654,9 @@ function BooleanFilterValue<TData extends RowData>({
         size="sm"
         className="rounded-none bg-transparent px-1.5 py-0.5 data-[size=sm]:rounded-none [&_svg]:hidden"
       >
-        <SelectValue placeholder="Select value" />
+        <SelectValue />
       </SelectTrigger>
-      <SelectContent dir={dir} id={listboxId}>
+      <SelectContent id={listboxId}>
         <SelectGroup>
           <SelectItem value="true">True</SelectItem>
           <SelectItem value="false">False</SelectItem>
@@ -667,7 +674,6 @@ function SelectFilterValue<TData extends RowData>({
   onOpenChange,
   onFilterUpdate,
 }: FilterValueInputProps<TData>) {
-  const dir = useDirection();
   const listboxId = `${inputId}-listbox`;
   const columnMeta = column.columnDef.meta;
   const options = getColumnSelectOptions(columnMeta);
@@ -706,7 +712,7 @@ function SelectFilterValue<TData extends RowData>({
           }
         />
       </FacetedTrigger>
-      <FacetedContent dir={dir} id={listboxId} className="w-48">
+      <FacetedContent id={listboxId} className="w-48">
         <FacetedInput
           aria-label={`Search ${columnMeta?.label ?? column.id} options`}
           placeholder={columnMeta?.placeholder ?? 'Search options...'}
@@ -780,7 +786,6 @@ function DateFilterValue<TData extends RowData>({
   onOpenChange,
   onFilterUpdate,
 }: FilterValueInputProps<TData>) {
-  const dir = useDirection();
   const isMobile = useIsMobile();
   const listboxId = `${inputId}-listbox`;
   const label = column.columnDef.meta?.label ?? column.id;
@@ -809,7 +814,6 @@ function DateFilterValue<TData extends RowData>({
         </bdi>
       </PopoverTrigger>
       <PopoverContent
-        dir={dir}
         id={listboxId}
         align={isMobile ? 'center' : 'start'}
         className="w-auto p-0"
@@ -817,31 +821,31 @@ function DateFilterValue<TData extends RowData>({
         {filter.operator === 'isBetween' ? (
           <DataTableCalendar
             aria-label={`Select ${label} date range`}
-            autoFocus
             captionLayout="dropdown"
             mode="range"
-            selected={startDate ? { from: startDate, to: endDate } : undefined}
-            onSelect={(range) =>
+            value={
+              startDate
+                ? [
+                    getFilterDateValue(startDate),
+                    getFilterDateValue(endDate ?? startDate),
+                  ]
+                : null
+            }
+            onValueChange={(range) =>
               onFilterUpdate(filter.filterId, {
-                value: range
-                  ? [
-                      getFilterDateValue(range.from),
-                      getFilterDateValue(range.to),
-                    ]
-                  : [],
+                value: Array.isArray(range) ? range : [],
               })
             }
           />
         ) : (
           <DataTableCalendar
             aria-label={`Select ${label} date`}
-            autoFocus
             captionLayout="dropdown"
             mode="single"
-            selected={startDate}
-            onSelect={(date) => {
+            value={startDate ? getFilterDateValue(startDate) : null}
+            onValueChange={(date) => {
               onFilterUpdate(filter.filterId, {
-                value: getFilterDateValue(date),
+                value: typeof date === 'string' ? date : '',
               });
               onOpenChange(false);
             }}
@@ -907,10 +911,11 @@ function FilterValueOptions<TData extends RowData>({
     case 'date':
       return (
         <DataTableCalendar
-          autoFocus
           captionLayout="dropdown"
           mode="single"
-          onSelect={(date) => onSelect(getFilterDateValue(date))}
+          onValueChange={(date) => {
+            if (typeof date === 'string') onSelect(date);
+          }}
         />
       );
 
@@ -934,6 +939,7 @@ function TextFilterValueOption({
     <CommandGroup>
       <CommandItem
         value={search}
+        label={search}
         disabled={isEmpty}
         onSelect={() => onSelect(search)}
       >

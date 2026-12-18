@@ -67,9 +67,7 @@ export type StatusButtonProps = Omit<
    * Uncontrolled mode: loading while the returned promise is pending, then
    * success. Omit it when `status` is controlled.
    */
-  onClick?: (
-    event: React.MouseEvent<HTMLButtonElement>
-  ) => void | Promise<void>;
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void | Promise<void>;
   /** Controlled mode. The parent owns loading and success. */
   status?: ButtonStatus;
   /** Also called for the automatic return to idle after `successDuration`. */
@@ -109,7 +107,7 @@ export function StatusButton({
 
   const isBusy = status !== 'idle';
 
-  const handleClick = async (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleClick = async (event: React.MouseEvent<HTMLElement>) => {
     if (isBusy) {
       event.preventDefault();
       return;

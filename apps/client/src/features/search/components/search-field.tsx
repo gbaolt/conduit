@@ -10,27 +10,27 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@conduit/ui/components/input-group';
-import {
-  MentionFooter,
-  MentionFooterDescription,
-  MentionFooterTitle,
-  MentionItem,
-  MentionItemIcon,
-  MentionItemLabel,
-  MentionList,
-  MentionPopup,
-} from '@conduit/ui/components/mention';
 import { Tag } from '@conduit/ui/components/tag';
+import {
+  type TriggerDefinition,
+  TriggerMenu,
+  TriggerMenuContent,
+  type TriggerMenuDataItem,
+  type TriggerMenuFilter,
+  TriggerMenuFooter,
+  TriggerMenuFooterDescription,
+  TriggerMenuFooterTitle,
+  TriggerMenuInput,
+  TriggerMenuItem,
+  TriggerMenuItemIcon,
+  TriggerMenuItemLabel,
+  TriggerMenuList,
+  TriggerMenuStatus,
+} from '@conduit/ui/components/trigger-menu';
 import { IconHash, IconLock, IconSearch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useQueryStates } from 'nuqs';
-import {
-  type KeyboardEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { UserAvatar } from '@/components/user-avatar';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -40,15 +40,22 @@ import { useWorkspaceMembers } from '@/services/workspaces/hooks';
 import { searchParams } from '../lib/search-params';
 
 const SUGGESTIONS_MAX = 6;
-// The filter being typed at the caret, as in `from:@li` or `in:#des`.
-const TYPING = /(?:^|\s)(in:#|in:@|from:@)"?([^\s"]*)$/i;
 
-type Suggestion = {
-  id: string;
-  label: string;
+type Suggestion = TriggerMenuDataItem & {
   detail: string;
   icon: React.ReactNode;
 };
+
+// A name may be typed after an opening quote, as in `from:@"Jane`.
+const matchesName: TriggerMenuFilter = (item, query) => {
+  const needle = query.replace(/^"/, '').toLowerCase();
+  return [item.label, ...(item.keywords ?? [])].some((text) =>
+    text.toLowerCase().includes(needle)
+  );
+};
+
+const insertName: TriggerDefinition['insert'] = (item, { match }) =>
+  `${match.trigger}${/\s/.test(item.label) ? `"${item.label}"` : item.label} `;
 
 function filterLabel(filter: SearchFilter) {
   switch (filter.key) {
@@ -63,46 +70,28 @@ function filterLabel(filter: SearchFilter) {
   }
 }
 
-/** Channels or people for the filter typed at the caret, with the name to insert. */
-function useSuggestions(typing: RegExpMatchArray | null): Suggestion[] {
+/** The `in:` and `from:` triggers with the channels or people each suggests, and every suggestion by value. */
+function useSuggestions() {
   const { data: channels = [] } = useQuery(channelsQuery);
   const { data: members = [] } = useWorkspaceMembers();
-  const prefix = typing?.[1]?.toLowerCase();
-  const needle = typing?.[2]?.toLowerCase() ?? '';
 
   return useMemo(() => {
-    if (!prefix) return [];
-    if (prefix === 'in:#') {
-      return channels
-        .filter(
-          (channel) =>
-            !channel.archivedAt && channel.name.toLowerCase().includes(needle)
-        )
-        .slice(0, SUGGESTIONS_MAX)
-        .map((channel) => ({
-          id: channel.id,
-          label: channel.name,
-          detail:
-            channel.topic ||
-            `${channel.memberCount} ${channel.memberCount === 1 ? 'member' : 'members'}`,
-          icon: (
-            <MentionItemIcon>
-              {channel.visibility === 'private' ? <IconLock /> : <IconHash />}
-            </MentionItemIcon>
-          ),
-        }));
-    }
-    return members
-      .filter(
-        (member) =>
-          member.status === 'active' &&
-          (member.name.toLowerCase().includes(needle) ||
-            member.email.toLowerCase().includes(needle))
-      )
-      .slice(0, SUGGESTIONS_MAX)
+    const rooms: Suggestion[] = channels
+      .filter((channel) => !channel.archivedAt)
+      .map((channel) => ({
+        value: channel.id,
+        label: channel.name,
+        detail:
+          channel.topic ||
+          `${channel.memberCount} ${channel.memberCount === 1 ? 'member' : 'members'}`,
+        icon: channel.visibility === 'private' ? <IconLock /> : <IconHash />,
+      }));
+    const people: Suggestion[] = members
+      .filter((member) => member.status === 'active')
       .map((member) => ({
-        id: member.userId,
+        value: member.userId,
         label: member.name,
+        keywords: [member.email],
         detail: member.email,
         icon: (
           <UserAvatar
@@ -112,20 +101,34 @@ function useSuggestions(typing: RegExpMatchArray | null): Suggestion[] {
           />
         ),
       }));
-  }, [prefix, needle, channels, members]);
+    const trigger = (char: string, items: Suggestion[]): TriggerDefinition => ({
+      char,
+      items,
+      pattern: /\S/u,
+      filter: matchesName,
+      maxVisible: SUGGESTIONS_MAX,
+      insert: insertName,
+    });
+    return {
+      triggers: [
+        trigger('in:#', rooms),
+        trigger('in:@', people),
+        trigger('from:@', people),
+      ],
+      byValue: new Map([...rooms, ...people].map((item) => [item.value, item])),
+    };
+  }, [channels, members]);
 }
 
 /** The query field. Each filter typed shows as a chip under it, and `in:` or `from:` suggests names. */
 export function SearchField() {
   const [{ q }, setParams] = useQueryStates(searchParams);
   const [draft, setDraft] = useState(q);
-  const [caret, setCaret] = useState(q.length);
-  const [highlighted, setHighlighted] = useState(0);
-  // The caret and text where suggestions were closed. A query that arrives whole starts closed.
-  const [dismissed, setDismissed] = useState<string | null>(`${q.length}:${q}`);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   const debounced = useDebouncedValue(draft, 300);
   // The last `q` this field wrote, so a `q` set from elsewhere, such as an empty state's button, replaces the draft.
   const written = useRef(q);
+  const { triggers, byValue } = useSuggestions();
 
   const write = (text: string) => {
     written.current = text.trim();
@@ -142,118 +145,64 @@ export function SearchField() {
     if (q === written.current) return;
     written.current = q;
     setDraft(q);
-    setCaret(q.length);
-    setDismissed(`${q.length}:${q}`);
   }, [q]);
 
   const commit = (text: string) => {
     setDraft(text);
-    setCaret(text.length);
     write(text);
   };
 
-  const before = draft.slice(0, caret);
-  const typing = before.match(TYPING);
-  const suggestions = useSuggestions(typing);
-  const open =
-    !!typing && suggestions.length > 0 && dismissed !== `${caret}:${before}`;
-  const active = suggestions[Math.min(highlighted, suggestions.length - 1)];
+  const active = highlighted ? byValue.get(highlighted) : undefined;
   const { filters } = parseSearchQuery(draft);
-
-  const pick = (suggestion: Suggestion) => {
-    if (!typing || typing.index === undefined) return;
-    const start =
-      typing.index + typing[0].length - typing[0].trimStart().length;
-    const name = /\s/.test(suggestion.label)
-      ? `"${suggestion.label}"`
-      : suggestion.label;
-    const token = `${typing[1]}${name} `;
-    const next = `${draft.slice(0, start)}${token}${draft.slice(caret).trimStart()}`;
-    setDraft(next);
-    setCaret(start + token.length);
-    setHighlighted(0);
-    write(next);
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!open) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const step = event.key === 'ArrowDown' ? 1 : -1;
-      setHighlighted(
-        (current) => (current + step + suggestions.length) % suggestions.length
-      );
-    } else if ((event.key === 'Enter' || event.key === 'Tab') && active) {
-      event.preventDefault();
-      pick(active);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      setDismissed(`${caret}:${before}`);
-    }
-  };
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative">
+      <TriggerMenu triggers={triggers} onHighlight={setHighlighted}>
         <InputGroup className="h-10">
           <InputGroupAddon>
             <IconSearch />
           </InputGroupAddon>
-          <InputGroupInput
-            type="search"
+          <TriggerMenuInput
+            render={<InputGroupInput type="search" />}
             aria-label="Search"
             placeholder="Search messages, files, channels, and people"
             autoFocus
-            role="combobox"
-            aria-expanded={open}
-            aria-controls="search-suggestions"
-            aria-autocomplete="list"
             value={draft}
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setCaret(
-                event.target.selectionStart ?? event.target.value.length
-              );
-              setHighlighted(0);
-            }}
-            onSelect={(event) =>
-              setCaret(event.currentTarget.selectionStart ?? draft.length)
-            }
-            onKeyDown={onKeyDown}
-            onBlur={() => setDismissed(`${caret}:${before}`)}
+            onChange={(event) => setDraft(event.currentTarget.value)}
           />
         </InputGroup>
-        {open && (
-          <MentionPopup className="mt-1">
-            <MentionList id="search-suggestions" aria-label="Suggestions">
-              {suggestions.map((suggestion, index) => (
-                <MentionItem
-                  key={suggestion.id}
-                  highlighted={suggestion === active}
-                  className="h-9"
-                  onPointerDown={(event) => {
-                    // Keep focus in the field, so the caret stays where the name goes.
-                    event.preventDefault();
-                    pick(suggestion);
-                  }}
-                  onPointerEnter={() => setHighlighted(index)}
-                >
-                  {suggestion.icon}
-                  <MentionItemLabel>{suggestion.label}</MentionItemLabel>
-                </MentionItem>
-              ))}
-            </MentionList>
-            {active && (
-              <MentionFooter className="h-12">
-                <MentionFooterTitle>{active.label}</MentionFooterTitle>
-                <MentionFooterDescription>
-                  {active.detail}
-                </MentionFooterDescription>
-              </MentionFooter>
-            )}
-          </MentionPopup>
-        )}
-      </div>
+        <TriggerMenuStatus />
+        <TriggerMenuContent align="start">
+          <TriggerMenuList aria-label="Suggestions">
+            {(state) =>
+              (state.items as TriggerMenuDataItem[]).map((item) => {
+                const suggestion = byValue.get(item.value);
+                return (
+                  <TriggerMenuItem
+                    key={item.value}
+                    value={item.value}
+                    label={item.label}
+                    className="h-9"
+                  >
+                    <TriggerMenuItemIcon>
+                      {suggestion?.icon}
+                    </TriggerMenuItemIcon>
+                    <TriggerMenuItemLabel>{item.label}</TriggerMenuItemLabel>
+                  </TriggerMenuItem>
+                );
+              })
+            }
+          </TriggerMenuList>
+          {active && (
+            <TriggerMenuFooter>
+              <TriggerMenuFooterTitle>{active.label}</TriggerMenuFooterTitle>
+              <TriggerMenuFooterDescription>
+                {active.detail}
+              </TriggerMenuFooterDescription>
+            </TriggerMenuFooter>
+          )}
+        </TriggerMenuContent>
+      </TriggerMenu>
       {filters.length > 0 && (
         <div className="flex flex-wrap gap-1.5" aria-label="Filters">
           {filters.map((filter) => (

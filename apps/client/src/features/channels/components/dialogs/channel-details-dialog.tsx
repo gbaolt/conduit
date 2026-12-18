@@ -24,16 +24,15 @@ import {
   SelectValue,
 } from '@conduit/ui/components/select';
 import { Tabs, TabsContent } from '@conduit/ui/components/tabs';
+import { toast } from '@conduit/ui/components/toast';
 import { IconDots, IconHash, IconLock } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { PresenceDot } from '@/components/presence-dot';
 import { UserAvatar } from '@/components/user-avatar';
-import { ManageTabs } from '@/features/room-tabs/components/manage-tabs/manage-tabs';
 import {
   RoomDetailsActions,
   RoomDetailsBody,
@@ -46,6 +45,7 @@ import {
   RoomDetailsTab,
   RoomDetailsTabList,
 } from '@/features/rooms/components/room-details';
+import { ManageTabs } from '@/features/rooms/components/room-tabs/manage-tabs/manage-tabs';
 import { sessionQuery } from '@/services/auth/queries';
 import {
   useLeaveChannel,
@@ -249,7 +249,10 @@ function TabsPermissionCard({ channel }: { channel: Room }) {
         action={
           canEdit && (
             <Select
-              items={TABS_AUDIENCE}
+              items={Object.entries(TABS_AUDIENCE).map(([value, label]) => ({
+                value: value as ChannelAudience,
+                label,
+              }))}
               value={audience}
               disabled={setPermissions.isPending}
               onValueChange={(tabs) =>

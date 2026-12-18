@@ -215,12 +215,8 @@ export function DraggableBlockPlugin({
               top: pickerPosition.top,
             }}
           >
-            <Command>
-              <CommandInput
-                placeholder="Filter blocks..."
-                value={queryString}
-                onValueChange={setQueryString}
-              />
+            <Command query={queryString} onQueryChange={setQueryString}>
+              <CommandInput placeholder="Filter blocks..." />
               <CommandList>
                 <CommandEmpty>No results found.</CommandEmpty>
                 <CommandGroup>

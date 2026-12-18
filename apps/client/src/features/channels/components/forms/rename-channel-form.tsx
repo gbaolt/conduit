@@ -2,10 +2,10 @@
 
 import type { Room } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
+import { toast } from '@conduit/ui/components/toast';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { isDefinedError } from '@orpc/client';
 import { useForm } from 'react-hook-form';
-import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { StatusButton } from '@/components/async/status-button';

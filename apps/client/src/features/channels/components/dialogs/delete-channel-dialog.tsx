@@ -10,7 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@conduit/ui/components/alert-dialog';
-import { toast } from 'sonner';
+import { toast } from '@conduit/ui/components/toast';
 
 import { StatusButton } from '@/components/async/status-button';
 import { useDeleteChannel } from '@/services/channels/hooks';

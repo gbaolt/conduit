@@ -24,9 +24,15 @@ import {
   PopoverTrigger,
 } from '@conduit/ui/components/popover';
 import { IconCalendar, IconSparkles } from '@tabler/icons-react';
-import { addDays, format, isToday, startOfDay, subDays } from 'date-fns';
+import {
+  addDays,
+  format,
+  isToday,
+  parseISO,
+  startOfDay,
+  subDays,
+} from 'date-fns';
 import { useState } from 'react';
-import type { Matcher } from 'react-day-picker';
 
 import { useAiSettings } from '@/services/workspaces/hooks';
 
@@ -91,12 +97,14 @@ function DatePicker({
   id,
   value,
   onChange,
-  disabled,
+  min,
+  max,
 }: {
   id: string;
   value: Date;
   onChange: (day: Date) => void;
-  disabled: Matcher[];
+  min?: Date;
+  max: Date;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -117,12 +125,12 @@ function DatePicker({
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
           mode="single"
-          required
-          selected={value}
-          defaultMonth={value}
-          disabled={disabled}
-          onSelect={(day) => {
-            onChange(day);
+          value={format(value, 'yyyy-MM-dd')}
+          min={min && format(min, 'yyyy-MM-dd')}
+          max={format(max, 'yyyy-MM-dd')}
+          onValueChange={(day) => {
+            if (typeof day !== 'string') return;
+            onChange(parseISO(day));
             setOpen(false);
           }}
         />
@@ -169,7 +177,7 @@ export function SummarySinceDialog() {
                 id="summary-start"
                 value={start}
                 onChange={setStart}
-                disabled={[{ after: end }]}
+                max={end}
               />
             </Field>
             <Field>
@@ -178,7 +186,8 @@ export function SummarySinceDialog() {
                 id="summary-end"
                 value={end}
                 onChange={setEnd}
-                disabled={[{ before: start }, { after: today }]}
+                min={start}
+                max={today}
               />
             </Field>
           </div>

@@ -27,9 +27,9 @@ import {
   SelectValue,
 } from '@conduit/ui/components/select';
 import { Tag } from '@conduit/ui/components/tag';
+import { toast } from '@conduit/ui/components/toast';
 import { IconLink } from '@tabler/icons-react';
 import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { StatusButton } from '@/components/async/status-button';
@@ -40,7 +40,10 @@ import {
 
 import { useCopyJoinLink } from './join-link-section';
 
-const ROLE_LABELS = { member: 'Member', admin: 'Admin' } as const;
+const ROLE_ITEMS: { value: InviteRole; label: string }[] = [
+  { value: 'member', label: 'Member' },
+  { value: 'admin', label: 'Admin' },
+];
 const MAX_EMAILS = 20;
 const EmailSchema = z.email();
 
@@ -281,9 +284,9 @@ export function InviteDialog({
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="invite-role">Invite as</Label>
               <Select
-                items={ROLE_LABELS}
+                items={ROLE_ITEMS}
                 value={role}
-                onValueChange={(value) => setRole(value as InviteRole)}
+                onValueChange={(value) => value && setRole(value)}
               >
                 <SelectTrigger id="invite-role" className="w-32">
                   <SelectValue />

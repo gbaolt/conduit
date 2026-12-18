@@ -1,17 +1,16 @@
 import { Button } from '@conduit/ui/components/button';
 import { Calendar } from '@conduit/ui/components/calendar';
 import { Checkbox } from '@conduit/ui/components/checkbox';
-import { Input } from '@conduit/ui/components/input';
 import { Label } from '@conduit/ui/components/label';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@conduit/ui/components/popover';
+import { TimeInput } from '@conduit/ui/components/time-input';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { useLexicalNodeSelection } from '@lexical/react/useLexicalNodeSelection';
-import { format } from 'date-fns';
-import { setHours, setMinutes } from 'date-fns';
+import { format, parseISO, setHours, setMinutes } from 'date-fns';
 import {
   $getNodeByKey,
   IS_BOLD,
@@ -83,9 +82,9 @@ export default function DateTimeComponent({
     });
   };
 
-  const handleTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleTimeChange = (time: string | null) => {
+    if (!time) return;
     withDateTimeNode((node) => {
-      const time = e.target.value;
       if (!selected) {
         setTimeValue(time);
         return;
@@ -100,12 +99,13 @@ export default function DateTimeComponent({
     });
   };
 
-  const handleDaySelect = (date: Date | undefined) => {
+  const handleDaySelect = (day: unknown) => {
     withDateTimeNode((node) => {
-      if (!date) {
-        setSelected(date);
+      if (typeof day !== 'string') {
+        setSelected(undefined);
         return;
       }
+      const date = parseISO(day);
       const [hours, minutes] = timeValue.split(':').map((s) => parseInt(s, 10));
       const newDate = new Date(
         date.getFullYear(),
@@ -152,29 +152,29 @@ export default function DateTimeComponent({
         <Calendar
           captionLayout="dropdown"
           mode="single"
-          selected={selected}
-          onSelect={handleDaySelect}
+          value={selected ? format(selected, 'yyyy-MM-dd') : null}
+          onValueChange={handleDaySelect}
           showOutsideDays={false}
-          startMonth={new Date(1925, 0)}
-          endMonth={new Date(2042, 7)}
+          min="1925-01-01"
+          max="2042-08-31"
         />
         <div className="border-t px-3 py-2">
           <div className="flex items-center gap-2">
             <Checkbox
               id={`include-time-${nodeKey}`}
               checked={includeTime}
-              onCheckedChange={(checked: boolean) =>
-                handleCheckedChange(checked)
+              onCheckedChange={(checked) =>
+                handleCheckedChange(checked === true)
               }
             />
             <Label
               htmlFor={`include-time-${nodeKey}`}
               className="flex items-center gap-2"
             >
-              <Input
-                type="time"
+              <TimeInput
+                aria-label="Time"
                 value={timeValue}
-                onChange={handleTimeChange}
+                onValueChange={handleTimeChange}
                 disabled={!includeTime}
                 className="h-7 w-28 px-1.5 text-xs"
               />

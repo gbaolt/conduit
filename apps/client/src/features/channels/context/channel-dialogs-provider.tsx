@@ -3,8 +3,8 @@
 import type { ChannelSection, Room, RoomFolder } from '@conduit/contract';
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
 
-import { RoomFolderDialog } from '@/features/room-tabs/components/room-folder-dialog';
-import { RoomLinkDialog } from '@/features/room-tabs/components/room-link-dialog';
+import { RoomFolderDialog } from '@/features/rooms/components/room-tabs/room-folder-dialog';
+import { RoomLinkDialog } from '@/features/rooms/components/room-tabs/room-link-dialog';
 
 import { AddMembersDialog } from '../components/dialogs/add-members-dialog';
 import { ArchiveChannelDialog } from '../components/dialogs/archive-channel-dialog';

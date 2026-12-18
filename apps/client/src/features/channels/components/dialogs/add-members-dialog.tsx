@@ -11,7 +11,7 @@ import {
   ComboboxEmpty,
   ComboboxItem,
   ComboboxList,
-  ComboboxValue,
+  comboboxVisibleItems,
   useComboboxAnchor,
 } from '@conduit/ui/components/combobox';
 import {
@@ -21,9 +21,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@conduit/ui/components/dialog';
+import { toast } from '@conduit/ui/components/toast';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { useAddChannelMembers } from '@/services/channels/hooks';
@@ -56,38 +56,38 @@ export function AddMembersDialog({ channel }: { channel: Room }) {
         <Combobox
           multiple
           autoHighlight
-          items={people}
+          items={people.map((person) => ({
+            value: person,
+            label: person.name,
+          }))}
           value={selected}
           onValueChange={setSelected}
-          itemToStringLabel={(person: Person) => person.name}
+          itemToValue={(person) => person.userId}
+          itemToLabel={(person) => person.name}
           isItemEqualToValue={(a: Person, b: Person) => a.userId === b.userId}
         >
           <ComboboxChips ref={anchor}>
-            <ComboboxValue>
-              {(values: Person[]) => (
-                <>
-                  {values.map((person) => (
-                    <ComboboxChip key={person.userId}>
-                      {person.name}
-                    </ComboboxChip>
-                  ))}
-                  <ComboboxChipsInput
-                    autoFocus
-                    aria-label="Search people"
-                    placeholder={selected.length ? '' : 'Search people'}
-                  />
-                </>
-              )}
-            </ComboboxValue>
+            {selected.map((person) => (
+              <ComboboxChip key={person.userId} value={person}>
+                {person.name}
+              </ComboboxChip>
+            ))}
+            <ComboboxChipsInput
+              autoFocus
+              aria-label="Search people"
+              placeholder={selected.length ? '' : 'Search people'}
+            />
           </ComboboxChips>
           <ComboboxContent anchor={anchor}>
             <ComboboxEmpty>No one left to add.</ComboboxEmpty>
             <ComboboxList>
-              {(person: Person) => (
-                <ComboboxItem key={person.userId} value={person}>
-                  {person.name}
-                </ComboboxItem>
-              )}
+              {(state) =>
+                comboboxVisibleItems(state.items, people).map((person) => (
+                  <ComboboxItem key={person.userId} value={person}>
+                    {person.name}
+                  </ComboboxItem>
+                ))
+              }
             </ComboboxList>
           </ComboboxContent>
         </Combobox>

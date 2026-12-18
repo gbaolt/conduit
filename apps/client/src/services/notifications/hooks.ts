@@ -1,9 +1,9 @@
 'use client';
 
 import { DEFAULT_NOTIFICATION_SETTINGS, isDndActive } from '@conduit/contract';
+import { toast } from '@conduit/ui/components/toast';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
 
 import { getVapidPublicKey } from '@/lib/env';
 import { orpc } from '@/lib/orpc';

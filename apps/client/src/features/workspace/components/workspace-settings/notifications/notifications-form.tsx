@@ -15,7 +15,6 @@ import {
   FieldLabel,
   FieldTitle,
 } from '@conduit/ui/components/field';
-import { Input } from '@conduit/ui/components/input';
 import {
   Select,
   SelectContent,
@@ -25,6 +24,7 @@ import {
 } from '@conduit/ui/components/select';
 import { Skeleton } from '@conduit/ui/components/skeleton';
 import { Switch } from '@conduit/ui/components/switch';
+import { TimeInput } from '@conduit/ui/components/time-input';
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -155,22 +155,20 @@ function ScheduleFields({
       <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
         <Field>
           <FieldLabel htmlFor="dnd-start">From</FieldLabel>
-          <Input
+          <TimeInput
             id="dnd-start"
-            type="time"
             required
-            value={schedule.start}
-            onChange={(event) => patchSchedule({ start: event.target.value })}
+            value={schedule.start || null}
+            onValueChange={(value) => patchSchedule({ start: value ?? '' })}
           />
         </Field>
         <Field>
           <FieldLabel htmlFor="dnd-end">Until</FieldLabel>
-          <Input
+          <TimeInput
             id="dnd-end"
-            type="time"
             required
-            value={schedule.end}
-            onChange={(event) => patchSchedule({ end: event.target.value })}
+            value={schedule.end || null}
+            onValueChange={(value) => patchSchedule({ end: value ?? '' })}
           />
         </Field>
       </div>

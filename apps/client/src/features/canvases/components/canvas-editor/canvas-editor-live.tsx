@@ -6,6 +6,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from '@conduit/ui/components/alert';
+import { toast } from '@conduit/ui/components/toast';
 import { CollaborationPlugin } from '@lexical/react/LexicalCollaborationPlugin';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { IconPlugConnectedX } from '@tabler/icons-react';
@@ -26,7 +27,6 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { toast } from 'sonner';
 import { Doc, XmlText } from 'yjs';
 
 import { sessionQuery } from '@/services/auth/queries';

@@ -3,8 +3,8 @@
 import { DomainSchema } from '@conduit/contract';
 import { Skeleton } from '@conduit/ui/components/skeleton';
 import { Textarea } from '@conduit/ui/components/textarea';
+import { toast } from '@conduit/ui/components/toast';
 import { type FormEvent, useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import {

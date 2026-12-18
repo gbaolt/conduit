@@ -2,6 +2,7 @@
 
 import type { Organization } from '@conduit/contract';
 import { Brand, BrandIcon } from '@conduit/ui/components/brand';
+import { Progress } from '@conduit/ui/components/progress';
 import { type ReactNode, useEffect, useEffectEvent, useRef } from 'react';
 
 import { WorkspaceIcon } from '@/components/workspace-icon';
@@ -19,12 +20,9 @@ export function WorkspaceSplashMeter({ progress }: { progress: number }) {
   const filled = Math.round((progress / 100) * METER_CELLS);
 
   return (
-    <div
-      role="progressbar"
+    <Progress
+      value={Math.round(progress)}
       aria-label="Loading progress"
-      aria-valuenow={Math.round(progress)}
-      aria-valuemin={0}
-      aria-valuemax={100}
       className="flex gap-1.5"
     >
       {Array.from({ length: METER_CELLS }, (_, index) => (
@@ -39,7 +37,7 @@ export function WorkspaceSplashMeter({ progress }: { progress: number }) {
           )}
         />
       ))}
-    </div>
+    </Progress>
   );
 }
 

@@ -7,12 +7,12 @@ import {
   AlertTitle,
 } from '@conduit/ui/components/alert';
 import { Button } from '@conduit/ui/components/button';
+import { toast } from '@conduit/ui/components/toast';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { IconUserPlus, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { $getNodeByKey } from 'lexical';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import {

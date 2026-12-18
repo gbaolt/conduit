@@ -2000,7 +2000,10 @@ export function EmojiPickerValue({
 /*                                   Trigger                                  */
 /* -------------------------------------------------------------------------- */
 
-export type EmojiPickerTriggerProps = ComponentProps<typeof Button>;
+export type EmojiPickerTriggerProps = Omit<
+  ComponentProps<typeof Button>,
+  'children'
+> & { children?: ReactNode };
 
 /**
  * A shadcn Button that opens the picker: the value, or a smiley. Hovering or
@@ -2089,15 +2092,17 @@ const isTouch = () =>
 
 /* The search, except on a touch screen, where focusing it would raise the
    keyboard over the grid and push the popover off screen. */
-function openFocusTarget(context: EmojiPickerContextValue): HTMLElement | true {
+function openFocusTarget(context: EmojiPickerContextValue): HTMLElement | null {
   return (
-    (isTouch() ? null : context.searchRef.current) ??
-    context.listRef.current ??
-    true
+    (isTouch() ? null : context.searchRef.current) ?? context.listRef.current
   );
 }
 
-export type EmojiPickerContentProps = ComponentProps<typeof PopoverContent> & {
+export type EmojiPickerContentProps = Omit<
+  ComponentProps<typeof PopoverContent>,
+  'children'
+> & {
+  children?: ReactNode;
   /** Where focus goes on close, such as a composer's textarea. Defaults to the trigger. */
   returnFocus?: RefObject<HTMLElement | null>;
 };
@@ -2116,10 +2121,9 @@ export function EmojiPickerContent({
   ...props
 }: EmojiPickerContentProps) {
   const context = useEmojiPickerContext('EmojiPickerContent');
-  /* Base UI takes the open and close focus targets as props. */
   const focusProps = {
     initialFocus: () => openFocusTarget(context),
-    finalFocus: returnFocus ?? true,
+    finalFocus: returnFocus ? () => returnFocus.current : ('trigger' as const),
   };
   return (
     <PopoverContent
@@ -2467,7 +2471,7 @@ export function EmojiPickerSkinTone({
               <DropdownMenuRadioItem
                 key={option}
                 value={String(option)}
-                closeOnClick
+                closeOnSelect
               >
                 <ToneGlyph tone={option} />
                 {labels.skinTones[option]}

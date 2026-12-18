@@ -1,5 +1,4 @@
 'use client';
-
 import { Button } from '@conduit/ui/components/button';
 import { Input } from '@conduit/ui/components/input';
 import {
@@ -8,6 +7,10 @@ import {
   InputGroupInput,
   InputGroupText,
 } from '@conduit/ui/components/input-group';
+import {
+  NumberInput,
+  NumberInputControl,
+} from '@conduit/ui/components/number-input';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconX } from '@tabler/icons-react';
 import {
@@ -190,9 +193,10 @@ function DataTableToolbarFilter<TData extends RowData>({
   }
 }
 
-interface DataTableFilterInputProps<
-  TData extends RowData,
-> extends React.ComponentProps<'input'> {
+interface DataTableFilterInputProps<TData extends RowData> extends Pick<
+  React.ComponentProps<'input'>,
+  'type' | 'aria-label' | 'inputMode' | 'placeholder' | 'className'
+> {
   column: Column<DataTableFeatures, TData>;
   unit?: string;
 }
@@ -210,6 +214,33 @@ function DataTableFilterInput<TData extends RowData>({
       selector={() => column.getFilterValue()}
     >
       {(filterValue) => {
+        if (type === 'number') {
+          const value = readFilterInputValue(filterValue);
+          const number = (
+            <NumberInput
+              className={unit ? 'w-full min-w-0' : className}
+              value={value === '' ? null : Number(value)}
+              onValueChange={(next) => column.setFilterValue(next?.toString())}
+            >
+              <NumberInputControl
+                aria-label={props['aria-label']}
+                placeholder={props.placeholder}
+                className={cn('h-8', unit && 'border-0 shadow-none')}
+              />
+            </NumberInput>
+          );
+          return unit ? (
+            <InputGroup className={cn('h-8', className)}>
+              {number}
+              <InputGroupAddon align="inline-end">
+                <InputGroupText>{unit}</InputGroupText>
+              </InputGroupAddon>
+            </InputGroup>
+          ) : (
+            number
+          );
+        }
+
         const inputProps = {
           type,
           ...props,

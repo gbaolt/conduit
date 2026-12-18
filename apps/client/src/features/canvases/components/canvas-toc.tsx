@@ -1,11 +1,17 @@
 'use client';
 
-import { Button, buttonVariants } from '@conduit/ui/components/button';
+import { Button } from '@conduit/ui/components/button';
 import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
 } from '@conduit/ui/components/hover-card';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@conduit/ui/components/popover';
+import { toast } from '@conduit/ui/components/toast';
 import { cn } from '@conduit/ui/lib/utils';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $isHeadingNode, HeadingNode } from '@lexical/rich-text';
@@ -19,7 +25,6 @@ import {
 } from 'lexical';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { toast } from 'sonner';
 
 import { $isToggleNode } from '@/components/editor/nodes/toggle-node';
 import { OPEN_TOGGLE_ANCESTORS_COMMAND } from '@/components/editor/plugins/toggle-plugin';
@@ -311,17 +316,20 @@ export function CanvasToc({
       {slot &&
         createPortal(
           <div className={cn('w-18', layout.root)}>
-            <HoverCard open={wideOpen} onOpenChange={setWideOpen}>
+            <HoverCard
+              open={wideOpen}
+              onOpenChange={setWideOpen}
+              delay={100}
+              closeDelay={100}
+            >
               <HoverCardTrigger
-                delay={100}
-                closeDelay={100}
                 render={
                   <Button
                     type="button"
                     variant="ghost"
                     aria-label="Outline"
                     className={cn(
-                      'h-auto max-h-[50dvh] w-full flex-col gap-3 rounded-md py-3 opacity-100 transition-opacity duration-200 hover:bg-transparent data-popup-open:opacity-0 dark:hover:bg-transparent',
+                      'h-auto max-h-[50dvh] w-full flex-col gap-3 rounded-md py-3 opacity-100 transition-opacity duration-200 hover:bg-transparent data-open:opacity-0 dark:hover:bg-transparent',
                       layout.track
                     )}
                   />
@@ -367,25 +375,20 @@ export function CanvasToc({
 
       {compactSlot &&
         createPortal(
-          <HoverCard open={compactOpen} onOpenChange={setCompactOpen}>
-            <HoverCardTrigger
-              delay={100}
-              closeDelay={100}
+          <Popover open={compactOpen} onOpenChange={setCompactOpen}>
+            <PopoverTrigger
               render={
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
                   aria-label="Outline"
-                  className={cn(
-                    buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-                    'bg-background/80 hover:bg-muted'
-                  )}
-                  onClick={() => setCompactOpen((open) => !open)}
+                  className="bg-background/80 hover:bg-muted"
                 />
               }
             >
               <IconList />
-            </HoverCardTrigger>
-            <HoverCardContent
+            </PopoverTrigger>
+            <PopoverContent
               aria-label="Outline"
               align="end"
               className="w-56 overflow-hidden rounded-md p-0"
@@ -399,8 +402,8 @@ export function CanvasToc({
                 }}
                 onCopyLink={copyLink}
               />
-            </HoverCardContent>
-          </HoverCard>,
+            </PopoverContent>
+          </Popover>,
           compactSlot
         )}
     </>

@@ -1,6 +1,5 @@
 'use client';
 
-import { Button } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +13,7 @@ import {
   EmojiPickerContent,
   EmojiPickerTrigger,
 } from '@conduit/ui/components/emoji-picker';
+import { Toolbar, ToolbarButton } from '@conduit/ui/components/toolbar';
 import {
   Tooltip,
   TooltipContent,
@@ -229,11 +229,13 @@ function InsertBar({
   const [barFocused, setBarFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const menu = (name: string) => (open: boolean) =>
+  const menu = (name: string) => (open: boolean) => {
+    if (open) picked.current = false;
     setOpenMenu((current) => {
       if (open) return name;
       return current === name ? null : current;
     });
+  };
   const shown =
     openMenu !== null ||
     ((editorFocused || barFocused || hovered) && !scrolledAway);
@@ -242,11 +244,7 @@ function InsertBar({
   );
   // A pick leaves focus in the document; Escape hands it back to the trigger.
   const picked = useRef(false);
-  const finalFocus = () => {
-    const back = !picked.current;
-    picked.current = false;
-    return back;
-  };
+  const finalFocus = () => (picked.current ? editor.getRootElement() : null);
 
   useEffect(
     () =>
@@ -270,8 +268,7 @@ function InsertBar({
   const current = STYLES.find(({ type }) => type === blockType) ?? STYLES[0];
 
   return (
-    <div
-      role="toolbar"
+    <Toolbar
       aria-label="Insert"
       data-hidden={shown ? undefined : ''}
       inert={!shown}
@@ -287,7 +284,7 @@ function InsertBar({
           label="Insert a block"
           render={
             <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" />}
+              render={<ToolbarButton variant="ghost" size="icon-sm" />}
             />
           }
         >
@@ -309,7 +306,7 @@ function InsertBar({
       <DropdownMenu onOpenChange={menu('style')}>
         <DropdownMenuTrigger
           render={
-            <Button
+            <ToolbarButton
               variant="ghost"
               size="sm"
               aria-label={`Text style: ${current.label}`}
@@ -330,7 +327,7 @@ function InsertBar({
               <DropdownMenuRadioItem
                 key={type}
                 value={type}
-                closeOnClick
+                closeOnSelect
                 onClick={() => run(byTitle(option))}
               >
                 {label}
@@ -368,7 +365,7 @@ function InsertBar({
               key={title}
               label={title}
               render={
-                <Button
+                <ToolbarButton
                   variant="ghost"
                   size="icon-sm"
                   onClick={() => run(option)}
@@ -380,7 +377,7 @@ function InsertBar({
           )
         );
       })}
-    </div>
+    </Toolbar>
   );
 }
 

@@ -83,7 +83,6 @@ export default function HeroSection() {
               className="mt-8 flex items-center justify-center gap-3"
             >
               <Button
-                nativeButton={false}
                 render={
                   <a href={getSignInUrl()}>
                     <span className="text-nowrap">Get started</span>
@@ -92,7 +91,6 @@ export default function HeroSection() {
               />
               <Button
                 variant="outline"
-                nativeButton={false}
                 className="btn-outline"
                 render={
                   <Link href="#product">

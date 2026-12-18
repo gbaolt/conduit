@@ -69,17 +69,7 @@ export function DmItem({ dm }: { dm: Dm }) {
     <RoomItem roomId={dm.id}>
       <DmActionsContextMenu
         dm={dm}
-        render={
-          <RoomDndItem
-            item={{ kind: 'dm', id: dm.id, dm }}
-            preview={
-              <>
-                {avatar}
-                <span className="truncate">{title}</span>
-              </>
-            }
-          />
-        }
+        render={<RoomDndItem item={{ kind: 'dm', id: dm.id, dm }} />}
       >
         <RoomItemButton href={`/dm/${dm.id}`}>
           {avatar}

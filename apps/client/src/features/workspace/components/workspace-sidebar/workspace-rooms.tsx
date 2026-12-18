@@ -175,7 +175,12 @@ export function WorkspaceRooms() {
 
   return (
     <RoomDnd
-      sections={groups.filter((group) => group.section)}
+      groups={groups.map((group) => ({ ...group, section: !!group.section }))}
+      label={(item) =>
+        item.kind === 'dm'
+          ? dmTitle(item.dm, viewerId)
+          : `#${item.channel.name}`
+      }
       onSectionsChange={(sectionIds) => reorder.mutate({ sectionIds })}
       accepts={(item, groupId) => dropOn(item, groupId) !== null}
       onDrop={(item, groupId) => {

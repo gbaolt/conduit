@@ -1,12 +1,11 @@
 'use client';
-
 import { Button } from '@conduit/ui/components/button';
-import { useDirection } from '@conduit/ui/components/direction';
-import {
-  InputGroup,
-  InputGroupInput,
-} from '@conduit/ui/components/input-group';
+import { InputGroup } from '@conduit/ui/components/input-group';
 import { Label } from '@conduit/ui/components/label';
+import {
+  NumberInput,
+  NumberInputControl,
+} from '@conduit/ui/components/number-input';
 import {
   Popover,
   PopoverContent,
@@ -61,7 +60,6 @@ function DataTableSliderFilterContent<TData extends RowData>({
 }: DataTableSliderFilterProps<TData> & {
   columnFilterValue: unknown;
 }) {
-  const dir = useDirection();
   const id = React.useId();
 
   const numberMeta = getColumnNumberOptions(column.columnDef.meta);
@@ -225,7 +223,6 @@ function DataTableSliderFilterContent<TData extends RowData>({
       </PopoverTrigger>
       <PopoverContent
         aria-label={`${title} filter`}
-        dir={dir}
         align="start"
         className="flex w-auto flex-col gap-4"
       >
@@ -239,43 +236,57 @@ function DataTableSliderFilterContent<TData extends RowData>({
               From
             </Label>
             <InputGroup className="h-8 w-24">
-              <InputGroupInput
-                id={`${id}-from`}
-                className="h-8"
-                type="number"
-                aria-valuemin={min}
-                aria-valuemax={max}
-                aria-invalid={(showInvalid && drafts[0] !== null) || undefined}
-                inputMode="numeric"
-                pattern="[0-9]*"
-                placeholder={min.toString()}
+              <NumberInput
+                className="w-full min-w-0"
                 min={min}
                 max={max}
-                value={drafts[0] ?? range[0].toString()}
-                onChange={(event) => onDraftChange(0, event.target.value)}
-                onKeyDown={onInputKeyDown}
-              />
+                value={
+                  drafts[0] === ''
+                    ? null
+                    : Number(drafts[0] ?? range[0].toString())
+                }
+                onValueChange={(value) =>
+                  onDraftChange(0, value?.toString() ?? '')
+                }
+              >
+                <NumberInputControl
+                  id={`${id}-from`}
+                  className="h-8"
+                  aria-invalid={
+                    (showInvalid && drafts[0] !== null) || undefined
+                  }
+                  placeholder={min.toString()}
+                  onKeyDown={onInputKeyDown}
+                />
+              </NumberInput>
             </InputGroup>
             <Label htmlFor={`${id}-to`} className="sr-only">
               to
             </Label>
             <InputGroup className="h-8 w-24">
-              <InputGroupInput
-                id={`${id}-to`}
-                className="h-8"
-                type="number"
-                aria-valuemin={min}
-                aria-valuemax={max}
-                aria-invalid={(showInvalid && drafts[1] !== null) || undefined}
-                inputMode="numeric"
-                pattern="[0-9]*"
-                placeholder={max.toString()}
+              <NumberInput
+                className="w-full min-w-0"
                 min={min}
                 max={max}
-                value={drafts[1] ?? range[1].toString()}
-                onChange={(event) => onDraftChange(1, event.target.value)}
-                onKeyDown={onInputKeyDown}
-              />
+                value={
+                  drafts[1] === ''
+                    ? null
+                    : Number(drafts[1] ?? range[1].toString())
+                }
+                onValueChange={(value) =>
+                  onDraftChange(1, value?.toString() ?? '')
+                }
+              >
+                <NumberInputControl
+                  id={`${id}-to`}
+                  className="h-8"
+                  aria-invalid={
+                    (showInvalid && drafts[1] !== null) || undefined
+                  }
+                  placeholder={max.toString()}
+                  onKeyDown={onInputKeyDown}
+                />
+              </NumberInput>
             </InputGroup>
           </div>
           <Label id={`${id}-slider-label`} className="sr-only">

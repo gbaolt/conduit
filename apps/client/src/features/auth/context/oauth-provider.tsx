@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from '@conduit/ui/components/toast';
 import { useRouter } from 'next/navigation';
 import { useQueryState } from 'nuqs';
 import {
@@ -10,7 +11,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { toast } from 'sonner';
 
 import { toAbsoluteAppUrl } from '@/lib/callback-url';
 import { authClient } from '@/services/auth/client';

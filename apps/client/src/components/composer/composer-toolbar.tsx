@@ -2,6 +2,7 @@
 
 import { MESSAGE_BODY_MAX } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
+import { Toolbar, ToolbarButton } from '@conduit/ui/components/toolbar';
 import {
   Tooltip,
   TooltipContent,
@@ -139,7 +140,8 @@ function useActiveFormats(editor: LexicalEditor) {
   return active;
 }
 
-function ToolbarButton({
+function ComposerButton({
+  control: Control = ToolbarButton,
   label,
   shortcut,
   pressed,
@@ -148,6 +150,7 @@ function ToolbarButton({
   onClick,
   children,
 }: {
+  control?: typeof Button;
   label: string;
   shortcut?: string;
   pressed?: boolean;
@@ -160,7 +163,7 @@ function ToolbarButton({
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button
+          <Control
             type="button"
             variant="ghost"
             size={size}
@@ -230,78 +233,77 @@ export function ComposerFormattingBar({
   };
 
   return (
-    <div
-      role="toolbar"
+    <Toolbar
       aria-label="Formatting"
       className={cn(
         'border-border/60 flex-wrap items-center gap-0.5 border-b p-1',
         open ? 'flex' : 'hidden sm:flex'
       )}
     >
-      <ToolbarButton
+      <ComposerButton
         label="Bold"
         shortcut="Ctrl+B"
         pressed={active.bold}
         onClick={() => format('bold')}
       >
         <IconBold />
-      </ToolbarButton>
-      <ToolbarButton
+      </ComposerButton>
+      <ComposerButton
         label="Italic"
         shortcut="Ctrl+I"
         pressed={active.italic}
         onClick={() => format('italic')}
       >
         <IconItalic />
-      </ToolbarButton>
-      <ToolbarButton
+      </ComposerButton>
+      <ComposerButton
         label="Strikethrough"
         shortcut="Ctrl+Shift+X"
         pressed={active.strikethrough}
         onClick={() => format('strikethrough')}
       >
         <IconStrikethrough />
-      </ToolbarButton>
+      </ComposerButton>
       <Divider />
-      <ToolbarButton
+      <ComposerButton
         label="Link"
         shortcut="Ctrl+Shift+U"
         pressed={active.link}
         onClick={toggleLink}
       >
         <IconLink />
-      </ToolbarButton>
+      </ComposerButton>
       <Divider />
-      <ToolbarButton
+      <ComposerButton
         label="Bulleted list"
         pressed={active.block === 'bullet'}
         onClick={() => toggleList('bullet')}
       >
         <IconList />
-      </ToolbarButton>
-      <ToolbarButton
+      </ComposerButton>
+      <ComposerButton
         label="Numbered list"
         pressed={active.block === 'number'}
         onClick={() => toggleList('number')}
       >
         <IconListNumbers />
-      </ToolbarButton>
+      </ComposerButton>
       <Divider />
-      <ToolbarButton
+      <ComposerButton
         label="Inline code"
         pressed={active.code}
         onClick={() => format('code')}
       >
         <IconCode />
-      </ToolbarButton>
-      <ToolbarButton
+      </ComposerButton>
+      <ComposerButton
         label="Code block"
         pressed={active.block === 'code'}
         onClick={toggleCodeBlock}
       >
         <IconBraces />
-      </ToolbarButton>
-      <ToolbarButton
+      </ComposerButton>
+      <ComposerButton
         label="Table"
         onClick={() =>
           showModal('Insert table', (onClose) => (
@@ -310,9 +312,9 @@ export function ComposerFormattingBar({
         }
       >
         <IconTable />
-      </ToolbarButton>
+      </ComposerButton>
       {modal}
-    </div>
+    </Toolbar>
   );
 }
 
@@ -328,6 +330,7 @@ export function ComposerActionBar({
   onCancel,
   attach,
   sendBlocked,
+  confirm,
   children,
 }: {
   length: number;
@@ -343,6 +346,8 @@ export function ComposerActionBar({
   attach?: ReactNode;
   /** Why Send waits, such as "Uploading 2 files…". */
   sendBlocked?: string;
+  /** What Send or Save does, which a person approves before an agent may press it. */
+  confirm: string;
   /** Extra controls placed before the length and Send. */
   children?: ReactNode;
 }) {
@@ -352,7 +357,8 @@ export function ComposerActionBar({
   return (
     <div className="flex items-center gap-0.5 p-1.5 pt-1">
       {attach}
-      <ToolbarButton
+      <ComposerButton
+        control={Button}
         label="Formatting"
         size="icon-sm"
         pressed={formattingOpen}
@@ -360,7 +366,7 @@ export function ComposerActionBar({
         onClick={onToggleFormatting}
       >
         <IconTextSize />
-      </ToolbarButton>
+      </ComposerButton>
       <EmojiPickerButton
         label="Emoji"
         variant="ghost"
@@ -370,14 +376,15 @@ export function ComposerActionBar({
       >
         <IconMoodSmile />
       </EmojiPickerButton>
-      <ToolbarButton
+      <ComposerButton
+        control={Button}
         label="Mention"
         size="icon-sm"
         className="button-action"
         onClick={() => insertAtCaret(editor, '@')}
       >
         <IconAt />
-      </ToolbarButton>
+      </ComposerButton>
       <div className="ml-auto flex min-w-0 items-center gap-2">
         {children}
         {sendBlocked && (
@@ -422,6 +429,7 @@ export function ComposerActionBar({
               size="sm"
               disabled={!canSend}
               aria-describedby={overLimit ? limitId : undefined}
+              data-agent-confirm={confirm}
               onClick={onSubmit}
             >
               Save
@@ -434,6 +442,7 @@ export function ComposerActionBar({
             disabled={!canSend}
             aria-label="Send message"
             aria-describedby={overLimit ? limitId : undefined}
+            data-agent-confirm={confirm}
             className="size-8 pointer-coarse:size-11"
             onMouseDown={(event) => event.preventDefault()}
             onClick={onSubmit}

@@ -68,7 +68,7 @@ export function FontSizeToolbarPlugin() {
         </InputGroupButton>
       </InputGroupAddon>
       <InputGroupInput
-        value={fontSize}
+        value={String(fontSize)}
         onChange={(e) =>
           updateFontSize(parseInt(e.target.value) || DEFAULT_FONT_SIZE)
         }

@@ -1,11 +1,11 @@
 'use client';
 
 import type { Organization } from '@conduit/contract';
+import { toast } from '@conduit/ui/components/toast';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Route } from 'next';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { toast } from 'sonner';
 
 import {
   clearWorkspaceCache,

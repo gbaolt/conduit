@@ -24,15 +24,7 @@ export function ChannelItem({ channel }: { channel: Room }) {
       <ChannelActionsContextMenu
         channel={channel}
         render={
-          <RoomDndItem
-            item={{ kind: 'channel', id: channel.id, channel }}
-            preview={
-              <>
-                <Glyph />
-                <span className="truncate">{channel.name}</span>
-              </>
-            }
-          />
+          <RoomDndItem item={{ kind: 'channel', id: channel.id, channel }} />
         }
       >
         <RoomItemButton href={`/channels/${channel.id}`}>

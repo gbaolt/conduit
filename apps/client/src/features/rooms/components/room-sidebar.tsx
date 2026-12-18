@@ -1,6 +1,10 @@
 'use client';
 
 import {
+  Collapsible,
+  CollapsibleTrigger,
+} from '@conduit/ui/components/collapsible';
+import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -103,7 +107,16 @@ export function RoomGroup({
     'data-drop-over': drop.over || undefined,
     className:
       'data-drop-over:bg-sidebar-accent/60 data-drop-over:ring-sidebar-ring/60 rounded-md transition-[background-color,box-shadow] duration-150 ease-out ring-inset data-drop-over:ring-1',
-    children,
+    children: (
+      <Collapsible
+        className="contents"
+        open={!collapsed.has(id)}
+        onOpenChange={() => collapsed.toggle(id)}
+        aria-labelledby={labelId}
+      >
+        {children}
+      </Collapsible>
+    ),
   };
 
   return (
@@ -134,15 +147,12 @@ export function RoomGroupLabel({
   icon: ReactNode;
   children: ReactNode;
 }) {
-  const { collapsed, toggle, unreadsOnly, labelId } = use(RoomGroupContext);
+  const { collapsed, unreadsOnly, labelId } = use(RoomGroupContext);
 
   return (
     <SidebarGroupLabel
       render={
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          onClick={toggle}
+        <CollapsibleTrigger
           // Room for the jump and menu buttons plus 4px, so a long name truncates before them.
           className="hover:bg-sidebar-accent group/room-group-label mb-1 gap-1.5 pr-16 text-left md:pr-13"
         />
@@ -244,7 +254,7 @@ export function RoomGroupActions({ children }: { children: ReactNode }) {
     // The buttons are absolutely placed on their own; inside the row they flow, keeping relative for their hit area.
     // Below md each button's hit area reaches 8px past it, so a 16px gap keeps neighbouring areas apart.
     <div
-      data-room-dnd-skip=""
+      data-sortable-skip=""
       className="absolute top-3.5 right-3 flex items-center gap-4 *:relative *:top-auto *:right-auto md:gap-1"
     >
       {children}

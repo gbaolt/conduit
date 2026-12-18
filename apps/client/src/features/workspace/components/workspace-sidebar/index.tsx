@@ -6,7 +6,12 @@ import {
 } from '@conduit/ui/components/resizable';
 import { cn } from '@conduit/ui/lib/utils';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useSyncExternalStore,
+} from 'react';
 
 import { listHref, useAtList } from '@/components/list-view';
 import { ResizeHandle } from '@/components/resize-handle';
@@ -21,6 +26,8 @@ import {
 } from '../../lib/layout-cookie';
 
 const subscribeNever = () => () => {};
+
+const SavedLayoutContext = createContext<Layout | undefined>(undefined);
 
 /** The sidebar's scrolling column. Put the workspace header, its nav, and the room groups inside. */
 export function WorkspaceSidebarNav({
@@ -65,36 +72,45 @@ export function WorkspaceSidebar({
   const layout = defaultLayout ?? parseLayout(saved);
 
   return (
-    <ResizablePanelGroup
-      // The group reads its layout once, so a loading shell that hydrated without the cookie remounts with it.
-      key={layout ? 'saved' : 'default'}
-      data-view={atList ? 'list' : 'page'}
-      className={atList ? 'max-md:*:last:hidden!' : 'max-md:*:not-last:hidden!'}
-      defaultLayout={layout}
-      onLayoutChanged={(layout, { isUserInteraction }) => {
-        if (isUserInteraction) writeLayoutCookie(layout);
-      }}
-    >
-      {children}
-    </ResizablePanelGroup>
+    <SavedLayoutContext value={layout}>
+      <ResizablePanelGroup
+        // The panels read their sizes once, so a loading shell that hydrated without the cookie remounts with it.
+        key={layout ? 'saved' : 'default'}
+        role="group"
+        aria-label="Sidebar layout"
+        data-view={atList ? 'list' : 'page'}
+        className={
+          atList ? 'max-md:*:last:hidden!' : 'max-md:*:not-last:hidden!'
+        }
+        onLayoutCommit={([sidebar, main]) => {
+          if (sidebar !== undefined && main !== undefined) {
+            writeLayoutCookie({ [SIDEBAR_PANEL]: sidebar, [MAIN_PANEL]: main });
+          }
+        }}
+      >
+        {children}
+      </ResizablePanelGroup>
+    </SavedLayoutContext>
   );
 }
 
 /** The sidebar column and the handle that resizes it. */
 export function WorkspaceSidebarPanel({ children }: { children: ReactNode }) {
+  const saved = use(SavedLayoutContext);
+
   return (
     <>
       <ResizablePanel
-        id={SIDEBAR_PANEL}
-        defaultSize={300}
-        minSize={240}
-        maxSize={360}
-        groupResizeBehavior="preserve-pixel-size"
-        className="bg-pane"
+        // Server markup renders `defaultSize`, so the saved width goes here to avoid a jump on hydration.
+        defaultSize={saved?.[SIDEBAR_PANEL] ?? '300px'}
+        minSize="240px"
+        maxSize="360px"
+        // A phone shows one pane alone, and it has to fill the row the sidebar's width no longer bounds.
+        className="bg-pane max-md:flex-1!"
       >
         {children}
       </ResizablePanel>
-      <ResizeHandle className="bg-sidebar-border" />
+      <ResizeHandle aria-label="Resize sidebar" className="bg-sidebar-border" />
     </>
   );
 }
@@ -119,11 +135,7 @@ export function WorkspaceSidebarMain({
   className?: string;
 }) {
   return (
-    <ResizablePanel
-      id={MAIN_PANEL}
-      minSize={500}
-      groupResizeBehavior="preserve-pixel-size"
-    >
+    <ResizablePanel minSize="500px">
       <div className={cn('h-full overflow-y-auto', className)}>{children}</div>
     </ResizablePanel>
   );

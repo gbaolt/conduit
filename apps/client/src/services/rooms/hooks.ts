@@ -1,12 +1,12 @@
 'use client';
 
 import type { RoomMembership, SidebarEntry } from '@conduit/contract';
+import { toast } from '@conduit/ui/components/toast';
 import {
   type QueryKey,
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { toast } from 'sonner';
 
 import { orpc } from '@/lib/orpc';
 import { sidebarStateQuery } from '@/services/activity/queries';
@@ -113,7 +113,7 @@ export function useStarRoom() {
       })),
       onSuccess: (_data, { roomId }) => {
         toast.success('Added to Favorites', {
-          action: { label: 'Undo', onClick: () => unstar({ roomId }) },
+          action: { label: 'Undo', onAction: () => unstar({ roomId }) },
         });
       },
     })

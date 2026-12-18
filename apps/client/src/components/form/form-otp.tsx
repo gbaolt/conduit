@@ -1,14 +1,14 @@
 'use client';
 
 import {
+  createInputOTPController,
   InputOTP,
   InputOTPGroup,
   InputOTPSeparator,
   InputOTPSlot,
 } from '@conduit/ui/components/input-otp';
-import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import type { ReactNode } from 'react';
-import { Activity } from 'react';
+import { Activity, useState } from 'react';
 
 import { useMediaQuery } from '@/hooks/use-media-query';
 
@@ -20,15 +20,21 @@ export const FormInputOTP: FormControlFn<{
   fieldClassName?: string;
 }> = ({ children, fieldClassName, ...props }) => {
   const isMobile = useMediaQuery('(max-width: 556px)');
+  // The root is a div, so react-hook-form gets the controller, whose focus()
+  // moves focus to the hidden native input when validation fails.
+  const [controller] = useState(createInputOTPController);
 
   return (
     <FormBase fieldClassName={fieldClassName} {...props}>
-      {(field) => (
+      {({ onChange, ref, ...field }) => (
         <div className="flex w-full flex-col items-center gap-2.5">
           <InputOTP
             {...field}
+            ref={(node) => ref(node && controller)}
+            controller={controller}
+            onValueChange={onChange}
             maxLength={6}
-            pattern={REGEXP_ONLY_DIGITS}
+            pattern="digits"
             className="justify-center"
           >
             <Activity mode={isMobile ? 'visible' : 'hidden'}>

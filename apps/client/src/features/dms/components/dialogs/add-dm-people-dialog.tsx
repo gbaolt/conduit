@@ -10,10 +10,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@conduit/ui/components/dialog';
+import { toast } from '@conduit/ui/components/toast';
 import { isDefinedError } from '@orpc/client';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { useAddDmPeople } from '@/services/dms/hooks';

@@ -16,7 +16,7 @@ import { PinnedButton } from '@/features/messages/components/pinned';
 import { SummaryChannelItems } from '@/features/messages/components/summary/summary-menu';
 import { RoomGate } from '@/features/rooms/components/room-gate';
 import { RoomPageSkeleton } from '@/features/rooms/components/room-skeletons';
-import { RoomTabs } from '@/features/rooms/components/room-tabs';
+import { RoomTabs } from '@/features/rooms/components/room-tabs/room-tabs';
 import { prefetchRoom } from '@/features/rooms/lib/prefetch-room';
 import { ThreadLayout } from '@/features/threads/components/thread-layout';
 import { Prefetch } from '@/lib/query/hydration';

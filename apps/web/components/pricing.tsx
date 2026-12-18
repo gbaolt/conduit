@@ -128,7 +128,6 @@ export default function Pricing() {
                 <Button
                   className="w-full"
                   variant={plan.variant}
-                  nativeButton={false}
                   render={<a href={getSignInUrl()}>Get Started</a>}
                 />
               </div>

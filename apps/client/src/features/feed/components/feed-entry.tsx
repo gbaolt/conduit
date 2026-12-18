@@ -135,7 +135,7 @@ export function FeedEntry({
           checked={selected}
           onCheckedChange={(checked, details) =>
             onSelectedChange(
-              checked,
+              checked === true,
               (details.event as MouseEvent | undefined)?.shiftKey === true
             )
           }

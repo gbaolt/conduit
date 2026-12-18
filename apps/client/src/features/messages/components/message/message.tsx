@@ -57,6 +57,7 @@ export function Message({
   children: ReactNode;
 }) {
   const hold = useHold<HTMLDivElement>();
+
   return (
     <MessageContext value={{ grouped, createdAt }}>
       <UI.Message

@@ -40,11 +40,7 @@ export function AcceptInvitation({
   if (preview.isError) {
     return (
       <Panel title={preview.error.message}>
-        <Button
-          nativeButton={false}
-          render={<Link href="/" />}
-          variant="outline"
-        >
+        <Button render={<Link href="/" />} variant="outline">
           Go to Conduit
         </Button>
       </Panel>

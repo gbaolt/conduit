@@ -16,12 +16,12 @@ import {
   SelectValue,
 } from '@conduit/ui/components/select';
 import { Skeleton } from '@conduit/ui/components/skeleton';
+import { toast } from '@conduit/ui/components/toast';
 import { IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useQueryStates } from 'nuqs';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { useCreateCanvas } from '@/services/canvases/hooks';
@@ -120,7 +120,7 @@ export function CanvasListToolbar() {
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-4">
       <Select
-        items={SCOPES}
+        items={[...SCOPES]}
         value={scope}
         onValueChange={(next) =>
           void setParams({ scope: next === 'all' ? null : next })

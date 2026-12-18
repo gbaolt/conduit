@@ -252,8 +252,10 @@ export function SearchResults() {
   return (
     <Tabs
       value={tab}
-      onValueChange={(value: SearchTab) =>
-        void setParams({ tab: value === 'messages' ? null : value })
+      onValueChange={(value) =>
+        void setParams({
+          tab: value === 'messages' ? null : (value as SearchTab | null),
+        })
       }
       className="min-h-0 flex-1 gap-0"
     >
