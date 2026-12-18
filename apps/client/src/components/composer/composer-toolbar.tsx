@@ -328,6 +328,7 @@ export function ComposerActionBar({
   onCancel,
   attach,
   sendBlocked,
+  confirm,
   children,
 }: {
   length: number;
@@ -343,6 +344,8 @@ export function ComposerActionBar({
   attach?: ReactNode;
   /** Why Send waits, such as "Uploading 2 files…". */
   sendBlocked?: string;
+  /** What Send or Save does, which a person approves before an agent may press it. */
+  confirm: string;
   /** Extra controls placed before the length and Send. */
   children?: ReactNode;
 }) {
@@ -422,6 +425,7 @@ export function ComposerActionBar({
               size="sm"
               disabled={!canSend}
               aria-describedby={overLimit ? limitId : undefined}
+              data-agent-confirm={confirm}
               onClick={onSubmit}
             >
               Save
@@ -434,6 +438,7 @@ export function ComposerActionBar({
             disabled={!canSend}
             aria-label="Send message"
             aria-describedby={overLimit ? limitId : undefined}
+            data-agent-confirm={confirm}
             className="size-8 pointer-coarse:size-11"
             onMouseDown={(event) => event.preventDefault()}
             onClick={onSubmit}

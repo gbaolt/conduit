@@ -15,10 +15,9 @@ import { NOBODY, type To } from '@/lib/recipients';
 import { useOpenDm } from '@/services/dms/hooks';
 import { useSendToRoom } from '@/services/messages/hooks';
 
-function placeholderFor(to: To) {
-  if (to.kind === 'channel') return `Message #${to.room.name}`;
-  if (!to.people.length) return 'Start a new message';
-  return `Message ${to.people.map((row) => row.person.name).join(', ')}`;
+function destinationOf(to: To) {
+  if (to.kind === 'channel') return `#${to.room.name}`;
+  return to.people.map((row) => row.person.name).join(', ');
 }
 
 /**
@@ -32,6 +31,7 @@ export function NewMessage() {
   const openDm = useOpenDm();
   const { recipients } = useRecipients();
   const [to, setTo] = useState<To>(NOBODY);
+  const destination = destinationOf(to);
   // A message that could not go out comes back into a fresh composer.
   const [unsent, setUnsent] = useState({ key: 0, body: '' });
   const toInput = useRef<HTMLInputElement>(null);
@@ -96,7 +96,12 @@ export function NewMessage() {
         <Composer
           key={unsent.key}
           initialMarkdown={unsent.body}
-          placeholder={placeholderFor(to)}
+          placeholder={
+            destination ? `Message ${destination}` : 'Start a new message'
+          }
+          submitConfirm={
+            destination ? `Sends the message to ${destination}` : undefined
+          }
           onSubmit={submit}
         />
       </div>
