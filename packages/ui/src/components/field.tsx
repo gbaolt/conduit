@@ -1,15 +1,31 @@
 'use client';
 
-import { Label } from '@conduit/ui/components/label';
+import { labelClassName } from '@conduit/ui/components/label';
 import { Separator } from '@conduit/ui/components/separator';
 import { cn } from '@conduit/ui/lib/utils';
+import {
+  Field as FieldPrimitive,
+  FieldDescription as FieldDescriptionPrimitive,
+  FieldError as FieldErrorPrimitive,
+  FieldGroup as FieldGroupPrimitive,
+  FieldLabel as FieldLabelPrimitive,
+  FieldLegend as FieldLegendPrimitive,
+  FieldSet as FieldSetPrimitive,
+} from '@ui-sdk/react/field';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { useMemo } from 'react';
 
-function FieldSet({ className, ...props }: React.ComponentProps<'fieldset'>) {
+type PartProps<T extends React.ElementType> = Omit<
+  React.ComponentProps<T>,
+  'className'
+> & { className?: string };
+
+function FieldSet({
+  className,
+  ...props
+}: PartProps<typeof FieldSetPrimitive>) {
   return (
-    <fieldset
-      data-slot="field-set"
+    <FieldSetPrimitive
       className={cn(
         'flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3',
         className
@@ -23,10 +39,11 @@ function FieldLegend({
   className,
   variant = 'legend',
   ...props
-}: React.ComponentProps<'legend'> & { variant?: 'legend' | 'label' }) {
+}: PartProps<typeof FieldLegendPrimitive> & {
+  variant?: 'legend' | 'label';
+}) {
   return (
-    <legend
-      data-slot="field-legend"
+    <FieldLegendPrimitive
       data-variant={variant}
       className={cn(
         'mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base',
@@ -37,10 +54,12 @@ function FieldLegend({
   );
 }
 
-function FieldGroup({ className, ...props }: React.ComponentProps<'div'>) {
+function FieldGroup({
+  className,
+  ...props
+}: PartProps<typeof FieldGroupPrimitive>) {
   return (
-    <div
-      data-slot="field-group"
+    <FieldGroupPrimitive
       className={cn(
         'group/field-group @container/field-group flex w-full flex-col gap-4 data-[slot=checkbox-group]:gap-2 *:data-[slot=field-group]:gap-4',
         className
@@ -51,7 +70,7 @@ function FieldGroup({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 const fieldVariants = cva(
-  'group/field flex w-full gap-2 data-[invalid=true]:text-destructive',
+  'group/field flex w-full gap-2 data-invalid:text-destructive',
   {
     variants: {
       orientation: {
@@ -73,11 +92,10 @@ function Field({
   className,
   orientation = 'vertical',
   ...props
-}: React.ComponentProps<'div'> & VariantProps<typeof fieldVariants>) {
+}: PartProps<typeof FieldPrimitive> & VariantProps<typeof fieldVariants>) {
   return (
-    <div
+    <FieldPrimitive
       role="group"
-      data-slot="field"
       data-orientation={orientation}
       className={cn(fieldVariants({ orientation }), className)}
       {...props}
@@ -101,12 +119,12 @@ function FieldContent({ className, ...props }: React.ComponentProps<'div'>) {
 function FieldLabel({
   className,
   ...props
-}: React.ComponentProps<typeof Label>) {
+}: PartProps<typeof FieldLabelPrimitive>) {
   return (
-    <Label
-      data-slot="field-label"
+    <FieldLabelPrimitive
       className={cn(
-        'group/field-label peer/field-label has-data-checked:border-primary/30 has-data-checked:bg-primary/5 dark:has-data-checked:border-primary/20 dark:has-data-checked:bg-primary/10 flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border *:data-[slot=field]:p-2.5',
+        labelClassName,
+        'group/field-label peer/field-label has-data-checked:border-primary/30 has-data-checked:bg-primary/5 dark:has-data-checked:border-primary/20 dark:has-data-checked:bg-primary/10 flex w-fit gap-2 leading-snug group-data-disabled/field:opacity-50 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border *:data-[slot=field]:p-2.5',
         'has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col',
         className
       )}
@@ -128,10 +146,12 @@ function FieldTitle({ className, ...props }: React.ComponentProps<'div'>) {
   );
 }
 
-function FieldDescription({ className, ...props }: React.ComponentProps<'p'>) {
+function FieldDescription({
+  className,
+  ...props
+}: PartProps<typeof FieldDescriptionPrimitive>) {
   return (
-    <p
-      data-slot="field-description"
+    <FieldDescriptionPrimitive
       className={cn(
         'text-muted-foreground text-left text-sm leading-normal font-normal group-has-data-horizontal/field:text-balance [[data-variant=legend]+&]:-mt-1.5',
         'last:mt-0 nth-last-2:-mt-1',
@@ -177,8 +197,10 @@ function FieldError({
   className,
   children,
   errors,
+  match = true,
   ...props
-}: React.ComponentProps<'div'> & {
+}: PartProps<typeof FieldErrorPrimitive> & {
+  children?: React.ReactNode;
   errors?: Array<{ message?: string } | undefined>;
 }) {
   const content = useMemo(() => {
@@ -213,14 +235,13 @@ function FieldError({
   }
 
   return (
-    <div
-      role="alert"
-      data-slot="field-error"
+    <FieldErrorPrimitive
+      match={match}
       className={cn('text-destructive text-sm font-normal', className)}
       {...props}
     >
       {content}
-    </div>
+    </FieldErrorPrimitive>
   );
 }
 

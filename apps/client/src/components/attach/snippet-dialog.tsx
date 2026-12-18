@@ -367,7 +367,7 @@ export function SnippetDialog({
                 </Combobox>
               </Field>
             </div>
-            <Field data-invalid={tooLarge || undefined}>
+            <Field invalid={tooLarge || undefined}>
               <FieldLabel htmlFor={ids.content}>Content</FieldLabel>
               <SnippetContent
                 id={ids.content}
