@@ -3,7 +3,6 @@
 import { Button } from '@conduit/ui/components/button';
 import {
   Sortable,
-  SortableContent,
   SortableItem,
   SortableItemHandle,
 } from '@conduit/ui/components/sortable';
@@ -14,14 +13,6 @@ import {
 } from '@conduit/ui/components/tooltip';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { cn } from '@conduit/ui/lib/utils';
-import {
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import {
   IconEye,
   IconEyeOff,
@@ -35,7 +26,6 @@ import {
 } from '@tabler/icons-react';
 import type { ComponentProps } from 'react';
 
-import { useDialogKeyboardDrag } from '../../hooks/use-dialog-keyboard-drag';
 import {
   roomTabCan,
   type RoomTabRow,
@@ -165,7 +155,7 @@ function ManageTabsRow({
 
 /**
  * The room's tabs as a list. Messages stays first; every other row drags by its handle into a new order, with the
- * mouse, a touch long-press, or the keyboard.
+ * mouse, a touch, or the keyboard.
  */
 export function ManageTabsList({
   rows,
@@ -174,25 +164,11 @@ export function ManageTabsList({
   rows: RoomTabRow[];
   edit: ManageTabsEdit | null;
 }) {
-  const sensors = useSensors(
-    // A press that moves less than this is still a click on a row's buttons.
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 250, tolerance: 5 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
-  const { ref, ...keyboardDrag } = useDialogKeyboardDrag<HTMLDivElement>();
   const pinned = rows.filter((row) => !roomTabCan.move(row));
   const movable = rows.filter(roomTabCan.move);
 
   return (
-    <div
-      ref={ref}
-      className="divide-border bg-card flex flex-col divide-y overflow-hidden rounded-lg border"
-    >
+    <div className="divide-border bg-card flex flex-col divide-y overflow-hidden rounded-lg border">
       {pinned.map((row) => (
         <ManageTabsRow key={row.key} row={row} edit={edit} />
       ))}
@@ -204,19 +180,16 @@ export function ManageTabsList({
         onValueChange={
           edit ? (next) => edit.reorder([...pinned, ...next]) : undefined
         }
-        sensors={sensors}
-        {...keyboardDrag}
+        className="divide-border flex flex-col divide-y"
       >
-        <SortableContent className="divide-border flex flex-col divide-y">
-          {movable.map((row) => (
-            <SortableItem
-              key={row.key}
-              value={row.key}
-              className="data-dragging:ring-foreground/10 data-dragging:relative data-dragging:z-10 data-dragging:opacity-100 data-dragging:shadow-md data-dragging:ring-1"
-              render={<ManageTabsRow row={row} edit={edit} />}
-            />
-          ))}
-        </SortableContent>
+        {movable.map((row) => (
+          <SortableItem
+            key={row.key}
+            value={row.key}
+            className="data-moving:ring-ring data-drag-preview:rounded-md data-moving:ring-1"
+            render={<ManageTabsRow row={row} edit={edit} />}
+          />
+        ))}
       </Sortable>
     </div>
   );

@@ -246,18 +246,7 @@ export function RoomTabStrip({
         const tab = roomTabElement(row, props, nav);
         if (row.kind === 'messages')
           return <Fragment key={row.key}>{tab}</Fragment>;
-        // A canvas or Files & links keeps its tab role, which the drag handle's button role would replace.
-        const role =
-          row.kind === 'canvas' || row.kind === 'files' ? 'tab' : undefined;
-        return (
-          <RoomTabStripItem
-            key={row.key}
-            value={row.key}
-            role={role}
-            tabIndex={nav.tabIndex}
-            render={tab}
-          />
-        );
+        return <RoomTabStripItem key={row.key} value={row.key} render={tab} />;
       })}
     </RoomTabStripSortable>
   );

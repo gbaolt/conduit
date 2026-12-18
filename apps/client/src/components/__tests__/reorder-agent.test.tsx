@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-import {
-  Sortable,
-  SortableContent,
-  SortableItem,
-} from '@conduit/ui/components/sortable';
+import { Sortable, SortableItem } from '@conduit/ui/components/sortable';
 import { cleanup, render } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -25,13 +21,11 @@ it('moves a tab by stable key and rejects unknown or pinned keys', async () => {
       getItemLabel={(tab) => tab.name}
       onValueChange={save}
     >
-      <SortableContent>
-        {tabs.map((tab) => (
-          <SortableItem key={tab.id} value={tab.id}>
-            {tab.name}
-          </SortableItem>
-        ))}
-      </SortableContent>
+      {tabs.map((tab) => (
+        <SortableItem key={tab.id} value={tab.id}>
+          {tab.name}
+        </SortableItem>
+      ))}
     </Sortable>
   );
   const list = agent.snapshot().find((item) => item.label === 'Tab order');

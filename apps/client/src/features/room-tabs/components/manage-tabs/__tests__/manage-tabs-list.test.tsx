@@ -5,22 +5,15 @@ import {
   DialogTitle,
 } from '@conduit/ui/components/dialog';
 import {
-  act,
   cleanup,
   fireEvent,
   render,
   screen,
   within,
 } from '@testing-library/react';
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { drag, settle, stubPointerApis } from '@/lib/__tests__/pointer';
 
 import {
   canvas,
@@ -58,22 +51,27 @@ const rowOf = (name: string) => {
   return within(row);
 };
 
-// dnd-kit measures, announces and attaches its key listener on timers, so let them run.
-const settle = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  });
+const handle = (name: string) =>
+  screen.getByRole('button', { name: `Move ${name}` });
 
-beforeAll(() => {
-  Element.prototype.scrollIntoView ??= function scrollIntoView() {};
-});
+// Real keys go to the focused element.
+async function press(target: HTMLElement, key: string) {
+  target.focus();
+  fireEvent.keyDown(target, { key, code: key === ' ' ? 'Space' : key });
+  await settle();
+}
+
+const keysOf = (calls: RoomTabRow[][][]) =>
+  calls.map(([order]) => order?.map((row) => row.key));
 
 beforeEach(() => {
+  stubPointerApis();
   // jsdom lays nothing out, so each row is a 40px band in list order, inside one box that holds them all.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
     function getBoundingClientRect(this: Element) {
       const index = rows.findIndex(
-        (row) => row.key === this.getAttribute('data-tab')
+        (row) =>
+          row.key === this.closest('[data-tab]')?.getAttribute('data-tab')
       );
       const top = index < 0 ? 0 : index * 40;
       const height = index < 0 ? rows.length * 40 : 40;
@@ -150,17 +148,13 @@ describe('ManageTabsList', () => {
     const edit = editSpies();
     setup(edit);
 
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Move Plan' }), {
-      code: 'Space',
-      key: ' ',
-    });
-    await settle();
-    fireEvent.keyDown(document, { code: 'ArrowDown', key: 'ArrowDown' });
-    await settle();
-    fireEvent.keyDown(document, { code: 'Space', key: ' ' });
-    await settle();
+    await press(handle('Plan'), ' ');
+    await press(handle('Plan'), 'ArrowDown');
+    expect(edit.reorder).not.toHaveBeenCalled();
+    await press(handle('Plan'), ' ');
 
     expect(edit.reorder).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(handle('Plan'));
     expect(edit.reorder.mock.calls[0]?.[0].map((row) => row.key)).toEqual([
       'messages',
       'files',
@@ -181,23 +175,17 @@ describe('ManageTabsList', () => {
         </DialogContent>
       </Dialog>
     );
-    // Real keys go to the focused handle, so the dialog's popup sees them on their way to the document.
-    const press = async (code: string, key: string) => {
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Move Plan' }), {
-        code,
-        key,
-      });
-      await settle();
-    };
+    await settle();
 
-    await press('Space', ' ');
-    await press('Escape', 'Escape');
+    await press(handle('Plan'), ' ');
+    await press(handle('Plan'), 'ArrowDown');
+    await press(handle('Plan'), 'Escape');
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(edit.reorder).not.toHaveBeenCalled();
 
-    await press('Space', ' ');
-    await press('ArrowDown', 'ArrowDown');
-    await press('Space', ' ');
+    await press(handle('Plan'), ' ');
+    await press(handle('Plan'), 'ArrowDown');
+    await press(handle('Plan'), ' ');
     expect(edit.reorder.mock.calls[0]?.[0].map((row) => row.key)).toEqual([
       'messages',
       'files',
@@ -205,6 +193,54 @@ describe('ManageTabsList', () => {
       'canvas:c1',
       'link:l1',
     ]);
+  });
+
+  it('moves a tab dragged by its handle past the next row', async () => {
+    const edit = editSpies();
+    setup(edit);
+
+    await drag(handle('Plan'), [
+      { x: 10, y: 100 },
+      { x: 10, y: 110 },
+      { x: 10, y: 150 },
+    ]);
+
+    expect(keysOf(edit.reorder.mock.calls)).toEqual([
+      ['messages', 'files', 'folder:f1', 'canvas:c1', 'link:l1'],
+    ]);
+  });
+
+  it('puts a dragged tab back when Escape cancels the drag', async () => {
+    const edit = editSpies();
+    setup(edit);
+
+    await drag(
+      handle('Plan'),
+      [
+        { x: 10, y: 100 },
+        { x: 10, y: 110 },
+        { x: 10, y: 150 },
+      ],
+      { release: false }
+    );
+    expect(
+      Array.from(
+        document.querySelectorAll('[data-tab]:not([data-drag-preview])')
+      ).map((row) => row.getAttribute('data-tab'))
+    ).toEqual(['messages', 'files', 'folder:f1', 'canvas:c1', 'link:l1']);
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: 'Escape',
+    });
+    await settle();
+    fireEvent.pointerUp(handle('Plan'), { pointerId: 1, clientY: 150 });
+    await settle();
+
+    expect(edit.reorder).not.toHaveBeenCalled();
+    expect(
+      Array.from(
+        document.querySelectorAll('[data-tab]:not([data-drag-preview])')
+      ).map((row) => row.getAttribute('data-tab'))
+    ).toEqual(['messages', 'files', 'canvas:c1', 'folder:f1', 'link:l1']);
   });
 
   it('shows no controls to a viewer who may not edit tabs', () => {
