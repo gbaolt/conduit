@@ -8,18 +8,18 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import {
-  endLanding,
-  readLandingVisit,
-  readLastVisit,
-  restorePath,
-  signInEntry,
-} from '@/lib/last-visit';
+  readLandingRestore,
+  resolveLandingRestore,
+} from '@/lib/landing-restore';
+import { readLastVisit, restorePath } from '@/lib/last-visit';
 import {
   clearWorkspaceCache,
   fetchActiveWorkspaceId,
   useSwitchWorkspace,
 } from '@/services/workspaces/hooks';
+import { workspacesQuery } from '@/services/workspaces/queries';
 
+import { signInEntry } from '../lib/sign-in-entry';
 import {
   markWorkspaceBooted,
   readWorkspaceEntry,
@@ -37,6 +37,7 @@ import {
   nextPaint,
   type Opening,
   waitForOpening,
+  withTimeout,
   type WorkspaceTransition,
 } from '../lib/workspace-transition';
 
@@ -45,6 +46,10 @@ const ENTERING: WorkspaceTransition = {
   progress: 45,
   status: 'Preparing workspace',
 };
+const SESSION_TIMEOUT_MS = 10_000;
+
+/** The signed-in session the dashboard enters for. `null` while it loads. */
+export type EntrySession = { id: string; userId: string } | 'unknown' | null;
 
 /**
  * Drives the workspace splash. On a first open or a hard reload it covers the dashboard until the sidebar's
@@ -52,17 +57,18 @@ const ENTERING: WorkspaceTransition = {
  * page (see `readWorkspaceEntry`). It covers every switch while the old workspace's cache is dropped and the
  * new one's lists and default channel are fetched. A viewer with no active workspace, as right after sign-in,
  * gets their only workspace or the one they last used in this browser, as a switch, or else chooses on onboarding.
+ * Entry runs once per session: Next keeps the dashboard mounted but hidden across a sign-out and a sign-in.
  */
 export function useWorkspaceTransition({
   activeWorkspace,
   isActivePending,
   workspaces,
-  userId,
+  session,
 }: {
   activeWorkspace: Organization | null;
   isActivePending: boolean;
   workspaces: Organization[];
-  userId: string | undefined;
+  session: EntrySession;
 }) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -71,13 +77,29 @@ export function useWorkspaceTransition({
   const [entry] = useState(readWorkspaceEntry);
   // Each flow takes a ticket, so a stale flow's steps never move the splash of a newer one.
   const ticket = useRef(0);
-  const entered = useRef(false);
+  // The session entry last ran for.
+  const entered = useRef<string | null>(null);
   const pathnameRef = useRef(pathname);
   const activeId = activeWorkspace?.id;
 
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
+
+  const userId = typeof session === 'object' ? session?.userId : undefined;
+
+  /** Reads the visit `/` restores while it is pending, before any page of this load is recorded over it. */
+  const resolveRestore = (
+    workspace: Organization,
+    rooms: Parameters<typeof restorePath>[2]
+  ) => {
+    if (readLandingRestore() !== 'pending') return null;
+    const path = userId
+      ? restorePath(readLastVisit(userId), workspace.id, rooms)
+      : null;
+    resolveLandingRestore(path);
+    return path;
+  };
 
   useEffect(() => {
     if (entry === 'splash') writeSplash(ENTERING);
@@ -116,14 +138,8 @@ export function useWorkspaceTransition({
     if (!pathnameRef.current.startsWith('/settings')) {
       step(72, 'Loading channels & people');
       const { channels, dms } = await loadWorkspaceLists(queryClient);
-      const restore =
-        userId &&
-        restorePath(readLandingVisit(userId), workspace.id, { channels, dms });
-      const opening = enteringOpening(
-        pathnameRef.current,
-        channels,
-        restore || null
-      );
+      const restore = resolveRestore(workspace, { channels, dms });
+      const opening = enteringOpening(restore ?? pathnameRef.current, channels);
       if (opening) {
         step(92, 'Opening workspace');
         await open(opening, id);
@@ -177,41 +193,72 @@ export function useWorkspaceTransition({
     })();
   };
 
-  const openSignInEntry = async () => {
-    const activeId = await fetchActiveWorkspaceId().catch(() => null);
-    const active = workspaces.find(({ id }) => id === activeId);
+  // A cached reload opens straight onto the page, which waits only for its restore.
+  const enterInstantly = async (workspace: Organization) => {
+    settle();
+    if (readLandingRestore() !== 'pending') return;
+    const { channels, dms } = await loadWorkspaceLists(queryClient);
+    resolveRestore(workspace, { channels, dms });
+  };
+
+  /**
+   * The workspace the server holds active. Better Auth's atom keeps its last value across a remount, so its null
+   * can be stale, as after choosing on onboarding. A workspace just created or joined may be newer than `workspaces`.
+   */
+  const fetchActiveWorkspace = async () => {
+    const activeId = await withTimeout(
+      fetchActiveWorkspaceId().catch(() => null),
+      SESSION_TIMEOUT_MS
+    );
+    if (!activeId) return null;
+    const find = (list: Organization[]) =>
+      list.find(({ id }) => id === activeId) ?? null;
+    return (
+      find(workspaces) ??
+      find(
+        await queryClient
+          .fetchQuery({ ...workspacesQuery, staleTime: 0 })
+          .catch(() => [])
+      )
+    );
+  };
+
+  const runEntry = async () => {
+    // Without an active workspace, the splash covers the dashboard until a workspace or onboarding opens.
+    if (!activeWorkspace && readSplash().phase === 'idle')
+      writeSplash(ENTERING);
+    const active = activeWorkspace ?? (await fetchActiveWorkspace());
     if (active) {
-      if (entry === 'instant') settle();
+      if (entry === 'instant') void enterInstantly(active);
       else void enter(active);
       return;
     }
 
-    endLanding();
+    resolveLandingRestore(null);
     const signIn = signInEntry(
       workspaces,
       userId ? readLastVisit(userId) : null
     );
     if (signIn.kind === 'open') switchWorkspace(signIn.workspace);
     else if (signIn.kind === 'choose') {
-      // Next keeps this tree hidden while onboarding shows, so entry runs again once a choice brings it back.
-      // The entering splash covers the dashboard until onboarding replaces it.
-      entered.current = false;
+      // Onboarding picks the workspace. Entry runs again when its choice shows this dashboard once more.
+      entered.current = null;
       router.replace('/onboarding');
     } else finish(null, ticket.current);
   };
 
-  const onActiveSettled = useEffectEvent(() => {
-    if (activeWorkspace && entry === 'instant') settle();
-    else if (activeWorkspace) void enter(activeWorkspace);
-    else void openSignInEntry();
+  const onSessionSettled = useEffectEvent(() => {
+    void runEntry();
   });
 
-  // Runs once, when Better Auth first knows the active workspace.
+  const sessionId = typeof session === 'object' ? session?.id : session;
+
+  // Runs once per session, when Better Auth first knows the active workspace.
   useEffect(() => {
-    if (isActivePending || entered.current) return;
-    entered.current = true;
-    onActiveSettled();
-  }, [isActivePending]);
+    if (isActivePending || !sessionId || entered.current === sessionId) return;
+    entered.current = sessionId;
+    onSessionSettled();
+  }, [isActivePending, sessionId]);
 
   return { switchWorkspace };
 }

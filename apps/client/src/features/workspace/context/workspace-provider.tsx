@@ -10,7 +10,10 @@ import { useActiveWorkspace } from '@/services/workspaces/hooks';
 import { workspacesQuery } from '@/services/workspaces/queries';
 
 import { useRecordLastVisit } from '../hooks/use-record-last-visit';
-import { useWorkspaceTransition } from '../hooks/use-workspace-transition';
+import {
+  type EntrySession,
+  useWorkspaceTransition,
+} from '../hooks/use-workspace-transition';
 
 type WorkspaceContextValue = {
   workspaces: Organization[];
@@ -18,6 +21,12 @@ type WorkspaceContextValue = {
   isPending: boolean;
   switchWorkspace: (workspace: Organization) => void;
 };
+
+function useEntrySession(): EntrySession {
+  const { data, isError } = useQuery(sessionQuery);
+  if (data) return { id: data.session.id, userId: data.user.id };
+  return isError ? 'unknown' : null;
+}
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
@@ -29,14 +38,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const { data: activeOrganization, isPending } = useActiveWorkspace();
   const activeWorkspace = activeOrganization ?? null;
-  const userId = useQuery(sessionQuery).data?.user.id;
+  const session = useEntrySession();
   const { switchWorkspace } = useWorkspaceTransition({
     activeWorkspace,
     isActivePending: isPending,
     workspaces,
-    userId,
+    session,
   });
-  useRecordLastVisit(userId, activeWorkspace?.id);
+  useRecordLastVisit(
+    typeof session === 'object' ? session?.userId : undefined,
+    activeWorkspace?.id
+  );
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({

@@ -1,45 +1,9 @@
-import type { Organization } from '@conduit/contract';
 import { describe, expect, it } from 'vitest';
 
-import { parseLastVisit, restorePath, signInEntry } from '../last-visit';
+import { parseLastVisit, restorePath } from '../last-visit';
 
-const acme = { id: 'org_acme', name: 'Acme' } as Organization;
-const globex = { id: 'org_globex', name: 'Globex' } as Organization;
-
-describe('signInEntry', () => {
-  it('opens the only workspace, remembered or not', () => {
-    expect(signInEntry([acme], null)).toEqual({
-      kind: 'open',
-      workspace: acme,
-    });
-    expect(signInEntry([acme], { workspaceId: 'org_gone', path: '/' })).toEqual(
-      { kind: 'open', workspace: acme }
-    );
-  });
-
-  it('sends a first sign-in with several workspaces to choose', () => {
-    expect(signInEntry([acme, globex], null)).toEqual({ kind: 'choose' });
-  });
-
-  it('opens the workspace last used in this browser', () => {
-    expect(
-      signInEntry([acme, globex], {
-        workspaceId: globex.id,
-        path: '/channels/c1',
-      })
-    ).toEqual({ kind: 'open', workspace: globex });
-  });
-
-  it('asks again when the remembered workspace is no longer in the list', () => {
-    expect(
-      signInEntry([acme, globex], { workspaceId: 'org_left', path: '/' })
-    ).toEqual({ kind: 'choose' });
-  });
-
-  it('opens nothing without workspaces', () => {
-    expect(signInEntry([], null)).toEqual({ kind: 'none' });
-  });
-});
+const acme = { id: 'org_acme' };
+const globex = { id: 'org_globex' };
 
 describe('restorePath', () => {
   const rooms = { channels: [{ id: 'c1' }], dms: [{ id: 'd1' }] };
@@ -68,9 +32,6 @@ describe('restorePath', () => {
         rooms
       )
     ).toBeNull();
-    expect(
-      restorePath({ workspaceId: acme.id, path: '/channels/c1' }, null, rooms)
-    ).toBeNull();
   });
 
   it('opens the workspace home for a room that is gone', () => {
@@ -86,9 +47,12 @@ describe('restorePath', () => {
     ).toBeNull();
   });
 
-  it('trusts a room path while its list has not loaded', () => {
+  it('trusts a room path when its list failed to load', () => {
     expect(
-      restorePath({ workspaceId: acme.id, path: '/channels/c9' }, acme.id, {})
+      restorePath({ workspaceId: acme.id, path: '/channels/c9' }, acme.id, {
+        channels: null,
+        dms: null,
+      })
     ).toBe('/channels/c9');
   });
 
