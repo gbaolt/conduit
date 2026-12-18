@@ -24,6 +24,9 @@ vi.mock('@/services/workspaces/hooks', () => ({
 vi.mock('../../hooks/use-workspace-transition', () => ({
   useWorkspaceTransition: () => ({ switchWorkspace: () => {} }),
 }));
+vi.mock('../../hooks/use-record-last-visit', () => ({
+  useRecordLastVisit: () => {},
+}));
 
 const { WorkspaceProvider } = await import('../workspace-provider');
 

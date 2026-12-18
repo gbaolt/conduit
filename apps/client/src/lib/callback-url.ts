@@ -1,4 +1,5 @@
-// Browsers read `/\evil.com` as `//evil.com`, so no backslash may appear anywhere.
+// Browsers read `/\evil.com` as `//evil.com`, and drop tabs and newlines, so `/\t/evil.com` reads the same.
+// None of them may appear anywhere.
 export function isSafeInternalPath(
   value: string | null | undefined
 ): value is string {
@@ -6,7 +7,7 @@ export function isSafeInternalPath(
     typeof value === 'string' &&
     value.startsWith('/') &&
     !value.startsWith('//') &&
-    !value.includes('\\')
+    !/[\\\t\n\r]/.test(value)
   );
 }
 

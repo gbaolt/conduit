@@ -2,6 +2,7 @@ import type { Organization } from '@conduit/contract';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { prefetchRoom } from '@/features/rooms/lib/prefetch-room';
+import { parseRoomPath } from '@/lib/room-path';
 import { channelsQuery } from '@/services/channels/queries';
 import { dmsQuery } from '@/services/dms/queries';
 import { messagesQuery } from '@/services/messages/queries';
@@ -54,7 +55,7 @@ export function isWide() {
 }
 
 /** `promise`'s value, or `undefined` once `ms` elapses first. */
-function withTimeout<T>(promise: Promise<T>, ms: number) {
+export function withTimeout<T>(promise: Promise<T>, ms: number) {
   return Promise.race([promise, delay(ms).then(() => undefined)]);
 }
 
@@ -88,7 +89,10 @@ function waitForQuery(
   });
 }
 
-/** Polls until `readPath()` matches `target`, `isCancelled()` flips, or `timeoutMs` elapses. */
+/**
+ * Polls until `readPath()` is `target` or a page under it, `isCancelled()` flips, or `timeoutMs` elapses. A list
+ * page such as `/dms` can replace itself with one of its rooms before a poll sees it.
+ */
 async function waitForRoute(
   readPath: () => string,
   target: string,
@@ -96,8 +100,12 @@ async function waitForRoute(
   isCancelled: () => boolean
 ) {
   const deadline = Date.now() + timeoutMs;
+  const reached = () => {
+    const path = readPath();
+    return path === target || path.startsWith(`${target}/`);
+  };
 
-  while (readPath() !== target && Date.now() < deadline && !isCancelled()) {
+  while (!reached() && Date.now() < deadline && !isCancelled()) {
     await delay(30);
   }
 }
@@ -139,22 +147,25 @@ export async function loadWorkspaceLists(queryClient: QueryClient) {
     }
   }
 
-  return { channels, failed: !channels || !dms || !members };
+  return { channels, dms: dms ?? null, failed: !channels || !dms || !members };
 }
 
 /**
- * What the dashboard opens onto when it loads at `pathname`: the room a conversation route shows, or, on
- * `/` from tablet width up, the default channel `DefaultChannelRedirect` opens. Nothing for other routes.
+ * What the dashboard opens onto at `path`: the page itself, with the room a conversation route shows. On `/` it is
+ * the default channel `DefaultChannelRedirect` opens from tablet width up, and nothing on a phone.
  */
 export function enteringOpening(
-  pathname: string,
+  path: string,
   channels: { id: string; isDefault: boolean }[] | null
 ): Opening | undefined {
-  const roomId = /^\/(?:channels|dms?)\/([^/]+)$/.exec(pathname)?.[1];
-  if (roomId) return { route: pathname, roomId, preload: false };
+  // The route is waited on by pathname, which carries no query.
+  const route = path.replace(/[?#].*$/, '');
+  const room = parseRoomPath(route);
+  if (room) return { route, roomId: room.roomId, preload: false };
+  if (route !== '/') return { route, preload: false };
 
   const home = channels?.find((channel) => channel.isDefault);
-  if (pathname !== '/' || !home || !isWide()) return undefined;
+  if (!home || !isWide()) return undefined;
 
   return { route: `/channels/${home.id}`, roomId: home.id, preload: true };
 }

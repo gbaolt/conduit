@@ -78,6 +78,17 @@ export function useActiveWorkspace() {
   return authClient.useActiveOrganization();
 }
 
+/**
+ * The session's active workspace id, read from the server. `useActiveWorkspace` keeps its last value across a
+ * remount and refetches after the first render, so a null there can be stale, as after choosing on onboarding.
+ */
+export async function fetchActiveWorkspaceId() {
+  const { data } = await authClient.getSession({
+    query: { disableCookieCache: true },
+  });
+  return data?.session.activeOrganizationId ?? null;
+}
+
 /** The viewer's role in the active workspace. Plain `member` until it loads, so nothing privileged flashes in; the server enforces the real rule. */
 export function useWorkspaceRole(): WorkspaceRole {
   const { data } = authClient.useActiveMemberRole();
