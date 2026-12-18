@@ -1,4 +1,4 @@
-/** Panel id to percent of the group, the shape `react-resizable-panels` saves and restores. */
+/** Panel id to percent of the group, as the workspace sidebar saves it in the layout cookie. */
 export type Layout = Record<string, number>;
 
 export const LAYOUT_COOKIE = 'conduit-layout';

@@ -54,25 +54,23 @@ export function SidePanelLayout({ children }: { children: ReactNode }) {
 
   return (
     <DockContext value={dock}>
-      <ResizablePanelGroup className="min-h-0 min-w-0 flex-1 overflow-hidden pe-2 pb-2">
-        <ResizablePanel
-          id="main"
-          minSize="60%"
-          groupResizeBehavior="preserve-pixel-size"
-        >
+      <ResizablePanelGroup
+        role="group"
+        aria-label="Side panel layout"
+        className="min-h-0 min-w-0 flex-1 overflow-hidden pe-2 pb-2"
+      >
+        <ResizablePanel minSize="60%">
           <SidebarInset className="border-sidebar-border h-full min-h-0 overflow-hidden rounded-xl border">
             {children}
           </SidebarInset>
         </ResizablePanel>
         {owner && (
           <>
-            <ResizeHandle className="w-2 bg-transparent" />
-            <ResizablePanel
-              id="side"
-              defaultSize={512}
-              minSize={448}
-              groupResizeBehavior="preserve-pixel-size"
-            >
+            <ResizeHandle
+              aria-label="Resize side panel"
+              className="w-2 bg-transparent"
+            />
+            <ResizablePanel defaultSize="512px" minSize="448px">
               <aside
                 ref={setTarget}
                 className="border-sidebar-border bg-background h-full overflow-hidden rounded-xl border"
