@@ -5,7 +5,7 @@ import { TabsList } from '@conduit/ui/components/tabs';
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { type ReactNode, useRef } from 'react';
 
-import { readTabStripOverflow, tabStripScrollDelta } from '../lib/room-tab';
+import { readTabStripOverflow, tabStripScrollDelta } from '../../lib/room-tab';
 
 /** The tabs bar: a strip that scrolls sideways under fading edges, with a chevron at each end, then `end`. */
 export function RoomTabsBar({

@@ -26,19 +26,19 @@ import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
-import { useRoomTabKeyboardMove } from '../../hooks/use-room-tab-keyboard-move';
+import { useRoomTabKeyboardMove } from '../../../hooks/use-room-tab-keyboard-move';
 import {
   activeRoomTabKey,
   type RoomTabFocus,
   roomTabFocusTarget,
   roomTabStop,
-} from '../../lib/room-tab-keys';
-import { reorderRoomTabs } from '../../lib/room-tab-order';
+} from '../../../lib/room-tab-keys';
+import { reorderRoomTabs } from '../../../lib/room-tab-order';
 import {
   type RoomTabRow,
   roomTabRows,
   roomTabTitle,
-} from '../../lib/room-tab-rows';
+} from '../../../lib/room-tab-rows';
 import { RoomTabFolder } from './room-tab-folder';
 import { RoomTabLink } from './room-tab-link';
 import {

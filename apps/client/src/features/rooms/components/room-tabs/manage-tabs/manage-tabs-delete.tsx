@@ -19,7 +19,7 @@ import {
   useRemoveRoomBookmark,
 } from '@/services/room-tabs/hooks';
 
-import { type RoomTabRow, roomTabTitle } from '../../lib/room-tab-rows';
+import { type RoomTabRow, roomTabTitle } from '../../../lib/room-tab-rows';
 
 type DeletableRow = Extract<RoomTabRow, { kind: 'canvas' | 'folder' | 'link' }>;
 

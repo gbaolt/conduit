@@ -24,7 +24,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 
-import { RoomLibraryRowBody } from '@/features/room-library/components/room-library-row-body';
+import { RoomLibraryRowBody } from '@/features/rooms/components/room-library/room-library-row-body';
 import {
   useMoveRoomBookmark,
   useRemoveRoomBookmark,
@@ -33,7 +33,7 @@ import {
 import {
   folderItemMoveTargets,
   folderItemSubtitle,
-} from '../../lib/room-tab-folder';
+} from '../../../lib/room-tab-folder';
 import { RoomTabLinkIcon } from './room-tab-link';
 
 const rowClass = buttonVariants({

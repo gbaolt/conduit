@@ -31,7 +31,7 @@ import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
-import { roomTabRows } from '../../lib/room-tab-rows';
+import { roomTabRows } from '../../../lib/room-tab-rows';
 import { RoomFolderDialog } from '../room-folder-dialog';
 import { RoomLinkDialog } from '../room-link-dialog';
 

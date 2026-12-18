@@ -22,7 +22,7 @@ import {
 } from '@conduit/ui/components/toggle-group';
 import { IconSearch, IconX } from '@tabler/icons-react';
 
-import { LIBRARY_FILTERS, LIBRARY_SORTS } from '../lib/room-library';
+import { LIBRARY_FILTERS, LIBRARY_SORTS } from '../../lib/room-library';
 
 /** The search field. Escape and the clear button empty it. */
 export function RoomLibrarySearch({

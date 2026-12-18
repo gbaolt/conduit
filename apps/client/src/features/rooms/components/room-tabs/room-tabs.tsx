@@ -7,9 +7,7 @@ import { useQueryState } from 'nuqs';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { CanvasViewSkeleton } from '@/features/canvases/components/canvas-view-skeleton';
-import { RoomLibrary } from '@/features/room-library/components/room-library';
-import { RoomTabAddMenu } from '@/features/room-tabs/components/strip/room-tab-add-menu';
-import { RoomTabStrip } from '@/features/room-tabs/components/strip/room-tab-strip';
+import { RoomLibrary } from '@/features/rooms/components/room-library/room-library';
 import { canvasQuery, roomCanvasesQuery } from '@/services/canvases/queries';
 
 import {
@@ -18,8 +16,10 @@ import {
   type RoomCanvasIds,
   roomTabParam,
   updateMountedCanvasTabs,
-} from '../lib/room-tab';
+} from '../../lib/room-tab';
 import { RoomTabsBar } from './room-tabs-bar';
+import { RoomTabAddMenu } from './strip/room-tab-add-menu';
+import { RoomTabStrip } from './strip/room-tab-strip';
 
 const CanvasViewById = dynamic(
   () =>

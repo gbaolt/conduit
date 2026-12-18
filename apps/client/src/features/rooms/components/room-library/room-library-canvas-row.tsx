@@ -3,7 +3,7 @@ import { Button } from '@conduit/ui/components/button';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { IconLayoutBoard } from '@tabler/icons-react';
 
-import { sharedByLine } from '../lib/room-library';
+import { sharedByLine } from '../../lib/room-library';
 import {
   RoomLibraryRowBody,
   roomLibraryRowClass,

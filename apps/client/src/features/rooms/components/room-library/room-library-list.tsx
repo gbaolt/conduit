@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { FileViewer } from '@/components/file-viewer';
 import { fileUrlsQuery } from '@/services/files/queries';
 
-import { useLoadMore } from '../hooks/use-load-more';
+import { useLoadMore } from '../../hooks/use-load-more';
 import { roomLibraryItemKey, RoomLibraryRow } from './room-library-row';
 
 /** The one bordered list that rows, and their loading skeletons, sit in. */

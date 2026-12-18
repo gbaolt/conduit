@@ -17,7 +17,7 @@ import {
   IconSearch,
 } from '@tabler/icons-react';
 
-import { libraryEmptyCopy } from '../lib/room-library';
+import { libraryEmptyCopy } from '../../lib/room-library';
 import { RoomLibraryItems } from './room-library-list';
 
 const SKELETON_TITLE_WIDTHS = ['w-48', 'w-64', 'w-40', 'w-56', 'w-44', 'w-60'];

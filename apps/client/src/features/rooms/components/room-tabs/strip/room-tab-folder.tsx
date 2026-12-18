@@ -30,7 +30,7 @@ import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
-import { folderItems } from '../../lib/room-tab-folder';
+import { folderItems } from '../../../lib/room-tab-folder';
 import { RoomLinkDialog } from '../room-link-dialog';
 import { RoomTabBookmarkDialog } from './room-tab-bookmark-dialog';
 import { RoomTabFolderItem } from './room-tab-folder-item';

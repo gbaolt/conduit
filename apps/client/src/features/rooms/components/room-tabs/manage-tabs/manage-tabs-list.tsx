@@ -30,7 +30,7 @@ import {
   roomTabCan,
   type RoomTabRow,
   roomTabTitle,
-} from '../../lib/room-tab-rows';
+} from '../../../lib/room-tab-rows';
 
 function ManageTabsIcon({ row }: { row: RoomTabRow }) {
   const emoji =

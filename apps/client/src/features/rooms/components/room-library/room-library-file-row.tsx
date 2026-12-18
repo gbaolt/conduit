@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { FileKindIcon } from '@/components/file-kind-icon';
 import { fileUrlsQuery } from '@/services/files/queries';
 
-import { sharedByLine } from '../lib/room-library';
+import { sharedByLine } from '../../lib/room-library';
 import {
   roomLibraryAnchorClass,
   RoomLibraryRowBody,

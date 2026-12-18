@@ -20,8 +20,8 @@ import {
   folder,
   link,
   tabsState,
-} from '../../../lib/__tests__/fixtures';
-import { type RoomTabRow, roomTabRows } from '../../../lib/room-tab-rows';
+} from '../../../../lib/__tests__/fixtures';
+import { type RoomTabRow, roomTabRows } from '../../../../lib/room-tab-rows';
 import { type ManageTabsEdit, ManageTabsList } from '../manage-tabs-list';
 
 const rows = roomTabRows(

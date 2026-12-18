@@ -11,7 +11,6 @@ import { format } from 'date-fns';
 
 import { PresenceDot } from '@/components/presence-dot';
 import { UserAvatar } from '@/components/user-avatar';
-import { ManageTabs } from '@/features/room-tabs/components/manage-tabs/manage-tabs';
 import {
   RoomDetailsActions,
   RoomDetailsBody,
@@ -23,6 +22,7 @@ import {
   RoomDetailsTab,
   RoomDetailsTabList,
 } from '@/features/rooms/components/room-details';
+import { ManageTabs } from '@/features/rooms/components/room-tabs/manage-tabs/manage-tabs';
 import { usePresenceStatus } from '@/services/activity/hooks';
 import { sessionQuery } from '@/services/auth/queries';
 import { dmTitle } from '@/services/dms/dm-title';
