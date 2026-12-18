@@ -10,6 +10,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  comboboxVisibleItems,
 } from '@conduit/ui/components/combobox';
 import {
   Dialog,
@@ -209,6 +210,7 @@ export function SnippetDialog({
   const languages = useLanguages(open);
   const [title, setTitle] = React.useState('');
   const [type, setType] = React.useState<SnippetLanguage>(AUTO);
+  const types = [AUTO, PLAIN_TEXT, ...languages];
   const [content, setContent] = React.useState('');
   const [wrap, setWrap] = React.useState(false);
   const ids = {
@@ -347,7 +349,7 @@ export function SnippetDialog({
                 <FieldLabel>Type</FieldLabel>
                 <Combobox
                   autoHighlight
-                  items={[AUTO, PLAIN_TEXT, ...languages].map((item) => ({
+                  items={types.map((item) => ({
                     value: item,
                     label: item.name,
                   }))}
@@ -364,11 +366,13 @@ export function SnippetDialog({
                   <ComboboxContent>
                     <ComboboxEmpty>No language by that name.</ComboboxEmpty>
                     <ComboboxList>
-                      {({ value: item }: { value: SnippetLanguage }) => (
-                        <ComboboxItem key={item.id} value={item}>
-                          {item.name}
-                        </ComboboxItem>
-                      )}
+                      {(state) =>
+                        comboboxVisibleItems(state.items, types).map((item) => (
+                          <ComboboxItem key={item.id} value={item}>
+                            {item.name}
+                          </ComboboxItem>
+                        ))
+                      }
                     </ComboboxList>
                   </ComboboxContent>
                 </Combobox>

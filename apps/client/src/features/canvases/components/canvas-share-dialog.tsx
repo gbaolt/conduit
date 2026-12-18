@@ -16,7 +16,7 @@ import {
   ComboboxEmpty,
   ComboboxItem,
   ComboboxList,
-  ComboboxValue,
+  comboboxVisibleItems,
   useComboboxAnchor,
 } from '@conduit/ui/components/combobox';
 import {
@@ -127,35 +127,31 @@ function CanvasShareDialogInvite({
           isItemEqualToValue={(a: Person, b: Person) => a.userId === b.userId}
         >
           <ComboboxChips ref={anchor} className="min-w-0 flex-1">
-            <ComboboxValue>
-              {(values: Person[]) => (
-                <>
-                  {values.map((person) => (
-                    <ComboboxChip key={person.userId} value={person}>
-                      {person.name}
-                    </ComboboxChip>
-                  ))}
-                  <ComboboxChipsInput
-                    id={inputId}
-                    placeholder={selected.length ? '' : 'Search people'}
-                  />
-                </>
-              )}
-            </ComboboxValue>
+            {selected.map((person) => (
+              <ComboboxChip key={person.userId} value={person}>
+                {person.name}
+              </ComboboxChip>
+            ))}
+            <ComboboxChipsInput
+              id={inputId}
+              placeholder={selected.length ? '' : 'Search people'}
+            />
           </ComboboxChips>
           <ComboboxContent anchor={anchor}>
             <ComboboxEmpty>Everyone already has access.</ComboboxEmpty>
             <ComboboxList>
-              {({ value: person }: { value: Person }) => (
-                <ComboboxItem key={person.userId} value={person}>
-                  <UserAvatar
-                    name={person.name}
-                    image={person.image}
-                    className="size-5 text-[10px]"
-                  />
-                  <span className="truncate">{person.name}</span>
-                </ComboboxItem>
-              )}
+              {(state) =>
+                comboboxVisibleItems(state.items, people).map((person) => (
+                  <ComboboxItem key={person.userId} value={person}>
+                    <UserAvatar
+                      name={person.name}
+                      image={person.image}
+                      className="size-5 text-[10px]"
+                    />
+                    <span className="truncate">{person.name}</span>
+                  </ComboboxItem>
+                ))
+              }
             </ComboboxList>
           </ComboboxContent>
         </Combobox>

@@ -41,20 +41,6 @@ function getServerSnapshot() {
   return false;
 }
 
-function useComposedRef<T>(
-  ref: React.Ref<T> | undefined,
-  localRef: React.RefObject<T | null>
-) {
-  return React.useCallback(
-    (node: T | null) => {
-      localRef.current = node;
-      if (typeof ref === 'function') ref(node);
-      else if (ref) ref.current = node;
-    },
-    [ref, localRef]
-  );
-}
-
 function focusFirst(
   candidates: React.RefObject<HTMLElement | null>[],
   preventScroll = false
@@ -159,7 +145,6 @@ function ActionBar(props: ActionBarProps) {
     loop = true,
     className,
     style,
-    ref,
     render,
     ...rootProps
   } = props;
@@ -171,7 +156,6 @@ function ActionBar(props: ActionBarProps) {
   );
 
   const rootRef = React.useRef<RootElement>(null);
-  const composedRef = useComposedRef(ref, rootRef);
 
   const propsRef = React.useRef({ onEscapeKeyDown, onOpenChange });
   React.useLayoutEffect(() => {
@@ -222,7 +206,7 @@ function ActionBar(props: ActionBarProps) {
         role: 'toolbar',
         'aria-orientation': orientation,
         dir,
-        ref: composedRef,
+        ref: rootRef,
         className: cn(
           'fixed z-50 animate-in rounded-lg border bg-card duration-250 fade-in-0 outline-none zoom-in-95 [animation-timing-function:cubic-bezier(0.16,1,0.3,1)] data-[side=bottom]:slide-in-from-bottom-4 data-[side=top]:slide-in-from-top-4 motion-reduce:animate-none motion-reduce:transition-none',
           orientation === 'horizontal'
@@ -281,7 +265,6 @@ function ActionBarGroup(props: DivProps) {
     onMouseDown: onMouseDownProp,
     className,
     render,
-    ref,
     ...groupProps
   } = props;
 
@@ -290,7 +273,6 @@ function ActionBarGroup(props: DivProps) {
   const [focusableItemCount, setFocusableItemCount] = React.useState(0);
 
   const groupRef = React.useRef<HTMLDivElement>(null);
-  const composedRef = useComposedRef(ref, groupRef);
   const isClickFocusRef = React.useRef(false);
   const itemsRef = React.useRef<Map<string, ItemData>>(new Map());
 
@@ -423,7 +405,7 @@ function ActionBarGroup(props: DivProps) {
           role: 'group',
           dir,
           tabIndex: isTabbingBackOut || focusableItemCount === 0 ? -1 : 0,
-          ref: composedRef,
+          ref: groupRef,
           className: cn(
             'flex gap-1.5 outline-none',
             orientation === 'horizontal'
@@ -469,7 +451,6 @@ function ActionBarItem(props: ActionBarItemProps) {
   } = props;
 
   const itemRef = React.useRef<ItemElement>(null);
-  const composedRef = useComposedRef(ref, itemRef);
   const isMouseClickRef = React.useRef(false);
 
   const { onOpenChange, dir, orientation, loop } =
@@ -614,7 +595,7 @@ function ActionBarItem(props: ActionBarItemProps) {
       tabIndex={isTabStop ? 0 : -1}
       {...itemProps}
       className={cn(orientation === 'vertical' && 'w-full', className)}
-      ref={composedRef}
+      {...mergeProps({ ref: itemRef }, { ref })}
       onClick={onClick}
       onFocus={onFocus}
       onKeyDown={onKeyDown}

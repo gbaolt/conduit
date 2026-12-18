@@ -11,7 +11,7 @@ import {
   ComboboxEmpty,
   ComboboxItem,
   ComboboxList,
-  ComboboxValue,
+  comboboxVisibleItems,
   useComboboxAnchor,
 } from '@conduit/ui/components/combobox';
 import {
@@ -67,31 +67,27 @@ export function AddMembersDialog({ channel }: { channel: Room }) {
           isItemEqualToValue={(a: Person, b: Person) => a.userId === b.userId}
         >
           <ComboboxChips ref={anchor}>
-            <ComboboxValue>
-              {(values: Person[]) => (
-                <>
-                  {values.map((person) => (
-                    <ComboboxChip key={person.userId} value={person}>
-                      {person.name}
-                    </ComboboxChip>
-                  ))}
-                  <ComboboxChipsInput
-                    autoFocus
-                    aria-label="Search people"
-                    placeholder={selected.length ? '' : 'Search people'}
-                  />
-                </>
-              )}
-            </ComboboxValue>
+            {selected.map((person) => (
+              <ComboboxChip key={person.userId} value={person}>
+                {person.name}
+              </ComboboxChip>
+            ))}
+            <ComboboxChipsInput
+              autoFocus
+              aria-label="Search people"
+              placeholder={selected.length ? '' : 'Search people'}
+            />
           </ComboboxChips>
           <ComboboxContent anchor={anchor}>
             <ComboboxEmpty>No one left to add.</ComboboxEmpty>
             <ComboboxList>
-              {({ value: person }: { value: Person }) => (
-                <ComboboxItem key={person.userId} value={person}>
-                  {person.name}
-                </ComboboxItem>
-              )}
+              {(state) =>
+                comboboxVisibleItems(state.items, people).map((person) => (
+                  <ComboboxItem key={person.userId} value={person}>
+                    {person.name}
+                  </ComboboxItem>
+                ))
+              }
             </ComboboxList>
           </ComboboxContent>
         </Combobox>

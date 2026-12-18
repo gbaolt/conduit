@@ -13,24 +13,7 @@ import * as React from 'react';
 
 const Combobox = ComboboxPrimitive.Combobox;
 
-function ComboboxValue({
-  children,
-  ...props
-}: Omit<
-  React.ComponentProps<typeof ComboboxPrimitive.ComboboxValue>,
-  'children'
-> & {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  children?: React.ReactNode | ((value: any) => React.ReactNode);
-}) {
-  return (
-    <ComboboxPrimitive.ComboboxValue {...props}>
-      {typeof children === 'function'
-        ? (state) => children(state.value)
-        : children}
-    </ComboboxPrimitive.ComboboxValue>
-  );
-}
+const ComboboxValue = ComboboxPrimitive.ComboboxValue;
 
 function ComboboxTrigger({
   className,
@@ -138,7 +121,7 @@ function ComboboxContent({
       }
       data-chips={!!anchor}
       className={cn(
-        'group/combobox-content text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 bg-popover/70 **:data-[slot$=-item]:focus:bg-foreground/10 **:data-[slot$=-item]:data-highlighted:bg-foreground/10 **:data-[slot$=-separator]:bg-foreground/5 **:data-[slot$=-trigger]:focus:bg-foreground/10 **:data-[slot$=-trigger]:aria-expanded:bg-foreground/10! **:data-[variant=destructive]:focus:bg-foreground/10! **:data-[variant=destructive]:text-accent-foreground! **:data-[variant=destructive]:**:text-accent-foreground! relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) animate-none! overflow-hidden rounded-lg shadow-md ring-1 duration-100 before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-[inherit] before:backdrop-blur-2xl before:backdrop-saturate-150 data-[chips=true]:min-w-(--anchor-width) *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none',
+        'group/combobox-content text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 bg-popover/70 **:data-[slot$=-item]:focus:bg-foreground/10 **:data-[slot$=-item]:data-highlighted:bg-foreground/10 **:data-[slot$=-separator]:bg-foreground/5 **:data-[slot$=-trigger]:focus:bg-foreground/10 **:data-[slot$=-trigger]:aria-expanded:bg-foreground/10! **:data-[variant=destructive]:focus:bg-foreground/10! **:data-[variant=destructive]:text-accent-foreground! **:data-[variant=destructive]:**:text-accent-foreground! relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-lg shadow-md ring-1 duration-100 before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-[inherit] before:backdrop-blur-2xl before:backdrop-saturate-150 data-[chips=true]:min-w-(--anchor-width) *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none',
         className
       )}
       {...props}
@@ -148,15 +131,8 @@ function ComboboxContent({
 
 function ComboboxList({
   className,
-  children,
   ...props
-}: Omit<
-  React.ComponentProps<typeof ComboboxPrimitive.ComboboxList>,
-  'children'
-> & {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  children?: React.ReactNode | ((item: any, index: number) => React.ReactNode);
-}) {
+}: React.ComponentProps<typeof ComboboxPrimitive.ComboboxList>) {
   return (
     <ComboboxPrimitive.ComboboxList
       className={cn(
@@ -164,12 +140,39 @@ function ComboboxList({
         className
       )}
       {...props}
-    >
-      {typeof children === 'function'
-        ? (state) => state.items.map((item, index) => children(item, index))
-        : children}
-    </ComboboxPrimitive.ComboboxList>
+    />
   );
+}
+
+/**
+ * The entries of `items` that the list shows, in the list's order. `visible` is the list's `state.items`,
+ * whose values are the same references the caller passed in `items`.
+ */
+function comboboxVisibleItems<T>(
+  visible: ComboboxPrimitive.ListData<unknown>,
+  items: readonly T[]
+): T[] {
+  const byValue = new Map<unknown, T>(items.map((item) => [item, item]));
+  const shown: T[] = [];
+  const collect = (
+    entries:
+      | ComboboxPrimitive.ListData<unknown>
+      | ComboboxPrimitive.ListGroup<unknown>['items']
+  ) => {
+    for (const entry of entries) {
+      if (typeof entry === 'string') {
+        const item = byValue.get(entry);
+        if (item !== undefined) shown.push(item);
+      } else if ('items' in entry) {
+        collect(entry.items);
+      } else if ('value' in entry) {
+        const item = byValue.get(entry.value);
+        if (item !== undefined) shown.push(item);
+      }
+    }
+  };
+  collect(visible);
+  return shown;
 }
 
 function ComboboxItem({
@@ -226,7 +229,7 @@ function ComboboxEmpty({
   return (
     <ComboboxPrimitive.ComboboxEmpty
       className={cn(
-        'text-muted-foreground hidden w-full justify-center py-2 text-center text-sm group-data-empty/combobox-content:flex',
+        'text-muted-foreground hidden w-full justify-center py-2 text-center text-sm data-empty:flex',
         className
       )}
       {...props}
@@ -327,5 +330,6 @@ export {
   ComboboxSeparator,
   ComboboxTrigger,
   ComboboxValue,
+  comboboxVisibleItems,
   useComboboxAnchor,
 };

@@ -9,7 +9,7 @@ import {
   ComboboxEmpty,
   ComboboxItem,
   ComboboxList,
-  ComboboxValue,
+  comboboxVisibleItems,
   useComboboxAnchor,
 } from '@conduit/ui/components/combobox';
 import {
@@ -84,6 +84,7 @@ export function RecipientsField({
   const anchor = useComboboxAnchor();
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState<Recipient>();
+  const chips = chipsOf(to);
 
   return (
     <Combobox
@@ -91,7 +92,7 @@ export function RecipientsField({
       autoHighlight
       defaultOpen={autoFocus}
       items={recipients.map((row) => ({ value: row, label: labelOf(row) }))}
-      value={chipsOf(to)}
+      value={chips}
       onValueChange={(next) => {
         onChange(choose(to, next));
         setQuery('');
@@ -105,48 +106,47 @@ export function RecipientsField({
       filter={(item, text) => matchesQuery(item.value, text)}
     >
       <ComboboxChips ref={anchor} className={className}>
-        <ComboboxValue>
-          {(chips: Recipient[]) => (
-            <>
-              {chips.map((chip) => (
-                <ComboboxChip key={chip.key} value={chip}>
-                  {recipientsFieldTitle(chip)}
-                </ComboboxChip>
-              ))}
-              <ComboboxChipsInput
-                ref={inputRef}
-                autoFocus={autoFocus}
-                aria-label={label}
-                placeholder={chips.length ? '' : '#a-channel or @somebody'}
-              />
-            </>
-          )}
-        </ComboboxValue>
+        {chips.map((chip) => (
+          <ComboboxChip key={chip.key} value={chip}>
+            {recipientsFieldTitle(chip)}
+          </ComboboxChip>
+        ))}
+        <ComboboxChipsInput
+          ref={inputRef}
+          autoFocus={autoFocus}
+          aria-label={label}
+          placeholder={chips.length ? '' : '#a-channel or @somebody'}
+        />
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
         <ComboboxEmpty>No channels or people match.</ComboboxEmpty>
         <ComboboxList>
-          {({ value: row }: { value: Recipient }) => (
-            <ComboboxItem
-              key={row.key}
-              value={row}
-              className="gap-2.5 px-2 py-1.5"
-            >
-              <RecipientsFieldGlyph row={row} />
-              <MentionItemLabel>
-                {labelOf(row)}
-                {row.kind === 'person' && row.isViewer && (
-                  <span className="text-muted-foreground font-normal">
-                    {' '}
-                    (you)
-                  </span>
+          {(state) =>
+            comboboxVisibleItems(state.items, recipients).map((row) => (
+              <ComboboxItem
+                key={row.key}
+                value={row}
+                className="gap-2.5 px-2 py-1.5"
+              >
+                <RecipientsFieldGlyph row={row} />
+                <MentionItemLabel>
+                  {labelOf(row)}
+                  {row.kind === 'person' && row.isViewer && (
+                    <span className="text-muted-foreground font-normal">
+                      {' '}
+                      (you)
+                    </span>
+                  )}
+                </MentionItemLabel>
+                {row.kind === 'person' && (
+                  <PresenceDot
+                    userId={row.person.userId}
+                    className="shrink-0"
+                  />
                 )}
-              </MentionItemLabel>
-              {row.kind === 'person' && (
-                <PresenceDot userId={row.person.userId} className="shrink-0" />
-              )}
-            </ComboboxItem>
-          )}
+              </ComboboxItem>
+            ))
+          }
         </ComboboxList>
         {highlighted && (
           <MentionFooter>

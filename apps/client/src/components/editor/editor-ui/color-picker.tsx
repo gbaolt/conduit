@@ -1184,7 +1184,7 @@ function ColorPickerHueSlider(props: ColorPickerHueSliderProps) {
       className={cn(
         "[&_[data-slot='slider-track'][data-horizontal]]:h-3",
         "[&_[data-slot='slider-track']]:bg-[linear-gradient(to_right,#ff0000_0%,#ffff00_16.66%,#00ff00_33.33%,#00ffff_50%,#0000ff_66.66%,#ff00ff_83.33%,#ff0000_100%)]",
-        "[&_[data-slot='slider-range']]:bg-transparent",
+        "[&_[data-slot='slider-indicator']]:bg-transparent",
         "[&_[data-slot='slider-thumb']]:border-primary/50 [&_[data-slot='slider-thumb']]:bg-background",
         className
       )}
@@ -1236,7 +1236,7 @@ function ColorPickerAlphaSlider(props: ColorPickerAlphaSliderProps) {
         // color gradient overlay via ::before on the track
         "[&_[data-slot='slider-track']]:before:absolute [&_[data-slot='slider-track']]:before:inset-0 [&_[data-slot='slider-track']]:before:rounded-full [&_[data-slot='slider-track']]:before:content-['']",
         "[&_[data-slot='slider-track']]:before:[background:linear-gradient(to_right,transparent,var(--alpha-color))]",
-        "[&_[data-slot='slider-range']]:bg-transparent",
+        "[&_[data-slot='slider-indicator']]:bg-transparent",
         "[&_[data-slot='slider-thumb']]:border-primary/50 [&_[data-slot='slider-thumb']]:bg-background",
         className
       )}

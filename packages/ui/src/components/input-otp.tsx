@@ -85,7 +85,10 @@ function InputOTPSeparator({
   );
 }
 
+const createInputOTPController = OTPInputPrimitive.createOTPInputController;
+
 export {
+  createInputOTPController,
   InputOTP,
   InputOTPGroup,
   InputOTPSeparator,
