@@ -1,6 +1,7 @@
 import { Button } from '@conduit/ui/components/button';
 import { DialogFooter } from '@conduit/ui/components/dialog';
 import { Field, FieldGroup, FieldLabel } from '@conduit/ui/components/field';
+import { FileInput, FileInputTrigger } from '@conduit/ui/components/file-input';
 import { Input } from '@conduit/ui/components/input';
 import {
   Tabs,
@@ -107,7 +108,7 @@ export function InsertImageUploadedDialogBody({
 
   const isDisabled = src === '';
 
-  const loadImage = (files: FileList | null) => {
+  const loadImage = (files: File[]) => {
     const reader = new FileReader();
     reader.onload = function () {
       if (typeof reader.result === 'string') {
@@ -115,7 +116,7 @@ export function InsertImageUploadedDialogBody({
       }
       return '';
     };
-    const file = files?.[0];
+    const file = files[0];
     if (file) {
       reader.readAsDataURL(file);
     }
@@ -125,13 +126,19 @@ export function InsertImageUploadedDialogBody({
     <FieldGroup>
       <Field>
         <FieldLabel htmlFor="image-upload">Image Upload</FieldLabel>
-        <Input
-          id="image-upload"
-          type="file"
-          onChange={(e) => loadImage(e.target.files)}
+        <FileInput
           accept="image/*"
-          data-test-id="image-modal-file-upload"
-        />
+          onValueChange={loadImage}
+          aria-label="Image Upload"
+        >
+          <FileInputTrigger
+            id="image-upload"
+            data-test-id="image-modal-file-upload"
+            render={<Button variant="outline" />}
+          >
+            {({ value }) => value[0]?.name ?? 'Choose image'}
+          </FileInputTrigger>
+        </FileInput>
       </Field>
       <Field>
         <FieldLabel htmlFor="alt-text">Alt Text</FieldLabel>

@@ -20,6 +20,7 @@ import {
 } from '@/components/async/status-button';
 import { FormCheckbox } from '@/components/form/form-checkbox';
 import { FormInput } from '@/components/form/form-input';
+import { FormPasswordInput } from '@/components/form/form-password-input';
 import { verifyEmailPath } from '@/features/auth/lib/email-otp-type';
 import { navigateWithTransition } from '@/features/auth/lib/navigate-with-transition';
 import { SignUpSchema } from '@/features/auth/lib/validations';
@@ -107,18 +108,17 @@ export function SignUpForm({ callbackURL, isOAuthPending }: SignUpFormProps) {
           label="Email"
           placeholder="example@conduit.com"
         />
-        <FormInput
+        <FormPasswordInput
           control={control}
           name="password"
-          type="password"
           autoComplete="new-password"
           label="Password"
           placeholder="********"
         />
-        <FormInput
+        <FormPasswordInput
           control={control}
           name="confirmPassword"
-          type="password"
+          autoComplete="new-password"
           label="Confirm your password"
           placeholder="********"
         />

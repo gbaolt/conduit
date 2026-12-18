@@ -13,10 +13,11 @@ import {
 } from '@conduit/ui/components/alert';
 import { Button } from '@conduit/ui/components/button';
 import { FieldGroup } from '@conduit/ui/components/field';
+import { FileInput, FileInputTrigger } from '@conduit/ui/components/file-input';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { isDefinedError } from '@orpc/client';
 import { IconAlertCircle } from '@tabler/icons-react';
-import { type ChangeEvent, type SyntheticEvent, useRef, useState } from 'react';
+import { type SyntheticEvent, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
@@ -39,12 +40,9 @@ function IconPicker({
   workspace: Pick<Organization, 'id' | 'name' | 'logo'>;
 }) {
   const upload = useUploadWorkspaceIcon();
-  const input = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
 
-  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  const onChange = ([file]: File[]) => {
     if (!file) return;
     if (!Object.hasOwn(ICON_CONTENT_TYPES, file.type)) {
       return setFileError('Use a PNG, JPEG, or WebP image.');
@@ -68,24 +66,18 @@ function IconPicker({
         className="size-16 rounded-xl"
       />
       <div className="flex flex-col items-start gap-2">
-        <input
-          ref={input}
-          type="file"
-          accept={Object.keys(ICON_CONTENT_TYPES).join(',')}
-          className="sr-only"
-          tabIndex={-1}
+        <FileInput
           aria-label="Workspace icon file"
-          onChange={onChange}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
+          accept={Object.keys(ICON_CONTENT_TYPES).join(',')}
           disabled={upload.isPending}
-          onClick={() => input.current?.click()}
+          value={[]}
+          onValueChange={onChange}
+          onReject={() => setFileError('Use a PNG, JPEG, or WebP image.')}
         >
-          {upload.isPending ? 'Uploading...' : 'Upload image'}
-        </Button>
+          <FileInputTrigger render={<Button variant="outline" size="sm" />}>
+            {upload.isPending ? 'Uploading...' : 'Upload image'}
+          </FileInputTrigger>
+        </FileInput>
         {error && (
           <p role="alert" className="text-destructive text-sm">
             {error}
