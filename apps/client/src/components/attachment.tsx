@@ -2,6 +2,7 @@
 
 import { formatFileSize, type MessageFile } from '@conduit/contract';
 import { Button, buttonVariants } from '@conduit/ui/components/button';
+import { Progress } from '@conduit/ui/components/progress';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconAlertCircle, IconDownload, IconX } from '@tabler/icons-react';
 import { type ComponentProps, createContext, type ReactNode, use } from 'react';
@@ -169,36 +170,34 @@ const RING = 2 * Math.PI * 9;
 /** Upload progress drawn over the preview. The stroke eases between progress events instead of jumping. */
 export function AttachmentProgress({ progress }: { progress: number }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className="bg-background/70 absolute inset-0 m-auto size-6 rounded-full"
-      role="progressbar"
+    <Progress
+      value={Math.round(progress * 100)}
       aria-label="Uploading"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(progress * 100)}
+      className="bg-background/70 absolute inset-0 m-auto size-6 rounded-full"
     >
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        fill="none"
-        strokeWidth="2.5"
-        className="stroke-muted-foreground/25"
-      />
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        fill="none"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeDasharray={RING}
-        strokeDashoffset={RING * (1 - progress)}
-        transform="rotate(-90 12 12)"
-        className="stroke-foreground transition-[stroke-dashoffset] duration-200 ease-linear"
-      />
-    </svg>
+      <svg viewBox="0 0 24 24" aria-hidden className="size-full">
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          fill="none"
+          strokeWidth="2.5"
+          className="stroke-muted-foreground/25"
+        />
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={RING}
+          strokeDashoffset={RING * (1 - progress)}
+          transform="rotate(-90 12 12)"
+          className="stroke-foreground transition-[stroke-dashoffset] duration-200 ease-linear"
+        />
+      </svg>
+    </Progress>
   );
 }
 

@@ -33,7 +33,6 @@ import { useState } from 'react';
 import { StatusButton } from '@/components/async/status-button';
 import { PresenceDot } from '@/components/presence-dot';
 import { UserAvatar } from '@/components/user-avatar';
-import { ManageTabs } from '@/features/room-tabs/components/manage-tabs/manage-tabs';
 import {
   RoomDetailsActions,
   RoomDetailsBody,
@@ -46,6 +45,7 @@ import {
   RoomDetailsTab,
   RoomDetailsTabList,
 } from '@/features/rooms/components/room-details';
+import { ManageTabs } from '@/features/rooms/components/room-tabs/manage-tabs/manage-tabs';
 import { sessionQuery } from '@/services/auth/queries';
 import {
   useLeaveChannel,

@@ -1,7 +1,10 @@
 import { Button } from '@conduit/ui/components/button';
 import { DialogFooter } from '@conduit/ui/components/dialog';
-import { Input } from '@conduit/ui/components/input';
 import { Label } from '@conduit/ui/components/label';
+import {
+  NumberInput,
+  NumberInputControl,
+} from '@conduit/ui/components/number-input';
 import { INSERT_TABLE_COMMAND } from '@lexical/table';
 import type { LexicalEditor } from 'lexical';
 import type { JSX } from 'react';
@@ -35,25 +38,35 @@ export function InsertTableDialog({
     <>
       <div className="grid gap-2">
         <Label htmlFor="table-modal-rows">Rows</Label>
-        <Input
-          id="table-modal-rows"
-          placeholder="# of rows (1-500)"
-          onChange={(e) => setRows(e.target.value)}
-          value={rows}
-          data-test-id="table-modal-rows"
-          type="number"
-        />
+        <NumberInput
+          className="w-full min-w-0"
+          min={1}
+          max={500}
+          value={rows === '' ? null : Number(rows)}
+          onValueChange={(value) => setRows(value?.toString() ?? '')}
+        >
+          <NumberInputControl
+            id="table-modal-rows"
+            placeholder="# of rows (1-500)"
+            data-test-id="table-modal-rows"
+          />
+        </NumberInput>
       </div>
       <div className="grid gap-2">
         <Label htmlFor="table-modal-columns">Columns</Label>
-        <Input
-          id="table-modal-columns"
-          placeholder="# of columns (1-50)"
-          onChange={(e) => setColumns(e.target.value)}
-          value={columns}
-          data-test-id="table-modal-columns"
-          type="number"
-        />
+        <NumberInput
+          className="w-full min-w-0"
+          min={1}
+          max={50}
+          value={columns === '' ? null : Number(columns)}
+          onValueChange={(value) => setColumns(value?.toString() ?? '')}
+        >
+          <NumberInputControl
+            id="table-modal-columns"
+            placeholder="# of columns (1-50)"
+            data-test-id="table-modal-columns"
+          />
+        </NumberInput>
       </div>
       <DialogFooter data-test-id="table-model-confirm-insert">
         <Button disabled={isDisabled} onClick={onClick}>

@@ -16,6 +16,7 @@ import {
 import type { Route } from 'next';
 import type { ReactNode } from 'react';
 
+import { AgentBridge } from '@/components/agent-bridge';
 import { NavUser, type NavUserInfo } from '@/components/nav-user';
 import { RailLink } from '@/components/rail-link';
 import { SidePanelLayout } from '@/components/side-panel';
@@ -68,6 +69,7 @@ export function AppShell({
         <AskProvider>
           <CommandMenuProvider>
             <WorkspaceActivity />
+            <AgentBridge />
             <SidebarProvider
               className="bg-sidebar h-svh"
               style={

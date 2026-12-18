@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+
 import { retiredUiImports } from '@conduit/config/eslint/base';
 import { nextJsConfig } from '@conduit/config/eslint/next-js';
 import conduit from '@conduit/config/eslint/plugin';
@@ -8,19 +10,18 @@ const featureDeps = {
   auth: [],
   onboarding: ['auth'],
   workspace: ['rooms', 'channels', 'dms'],
-  rooms: ['workspace', 'messages', 'canvases', 'room-library', 'room-tabs'],
-  channels: ['rooms', 'room-tabs'],
-  dms: ['rooms', 'room-tabs'],
+  rooms: ['workspace', 'messages', 'canvases'],
+  channels: ['rooms'],
+  dms: ['rooms'],
   messages: ['rooms', 'channels', 'dms'],
   feed: ['rooms', 'messages'],
   threads: ['rooms', 'messages'],
   directories: ['workspace', 'channels'],
   files: ['rooms', 'messages'],
+  saved: ['messages'],
   search: ['rooms', 'messages', 'files', 'ask'],
   ask: ['rooms', 'messages'],
   canvases: ['rooms', 'workspace', 'messages'],
-  'room-tabs': ['messages', 'room-library'],
-  'room-library': [],
 };
 
 const services = [
@@ -35,10 +36,37 @@ const services = [
   'messages',
   'notifications',
   'room-library',
+  'room-tabs',
   'rooms',
   'search',
   'workspaces',
 ];
+
+function assertFolders(dir, names, fix) {
+  const folders = readdirSync(new URL(`./src/${dir}`, import.meta.url), {
+    withFileTypes: true,
+  })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  const unlisted = folders.filter((name) => !names.includes(name));
+  const stale = names.filter((name) => !folders.includes(name));
+  if (unlisted.length > 0 || stale.length > 0) {
+    throw new Error(
+      `src/${dir} and its list in apps/client/eslint.config.mjs disagree (unlisted: ${unlisted.join(', ') || 'none'}; stale: ${stale.join(', ') || 'none'}). ${fix}`
+    );
+  }
+}
+
+assertFolders(
+  'features',
+  Object.keys(featureDeps),
+  'A folder under features/ is a domain. Code that renders only inside a room goes in features/rooms/components/<area>/. See .agents/skills/conduit-structure.'
+);
+assertFolders(
+  'services',
+  services,
+  'Add the new services/<domain>/ folder to the services list.'
+);
 
 const roomKinds = ['channels', 'dms'];
 

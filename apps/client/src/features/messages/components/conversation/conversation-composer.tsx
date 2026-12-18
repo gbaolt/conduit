@@ -33,7 +33,12 @@ export function ConversationComposer({
   ...composer
 }: { roomId: string; parentId?: string; uploads: FileUploads } & Pick<
   ComposerProps,
-  'placeholder' | 'onSubmit' | 'onEditLast' | 'autoFocus' | 'actions'
+  | 'placeholder'
+  | 'onSubmit'
+  | 'onEditLast'
+  | 'autoFocus'
+  | 'actions'
+  | 'submitConfirm'
 >) {
   const draft = useDraft(roomId, parentId);
   const onChange = useComposerActivity(roomId, draft ?? '', parentId);

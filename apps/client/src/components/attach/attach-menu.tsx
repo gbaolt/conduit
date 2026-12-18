@@ -6,7 +6,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
-import { Input } from '@conduit/ui/components/input';
+import {
+  createFileInputController,
+  FileInput,
+} from '@conduit/ui/components/file-input';
 import {
   Tooltip,
   TooltipContent,
@@ -17,12 +20,7 @@ import {
   IconFileCode,
   IconFiles,
 } from '@tabler/icons-react';
-import {
-  type ComponentProps,
-  type ReactElement,
-  useRef,
-  useState,
-} from 'react';
+import { type ComponentProps, type ReactElement, useState } from 'react';
 
 import { FilesDialog } from './files-dialog';
 import { SnippetDialog } from './snippet-dialog';
@@ -48,7 +46,7 @@ export function AttachMenu({
   full?: string;
   files?: AttachFiles;
 }) {
-  const picker = useRef<HTMLInputElement>(null);
+  const [picker] = useState(createFileInputController);
   const [snippetOpen, setSnippetOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
 
@@ -84,25 +82,21 @@ export function AttachMenu({
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={Boolean(full)}
-            onClick={() => picker.current?.click()}
+            onClick={() => picker.open()}
           >
             <IconDeviceDesktopUp data-slot="icon" />
             Upload from your device
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Input
-        ref={picker}
-        type="file"
+      <FileInput
+        controller={picker}
+        aria-label="Attach files"
         multiple
-        hidden
-        tabIndex={-1}
+        disabled={Boolean(full)}
         accept={accept}
-        onChange={(event) => {
-          const files = [...(event.currentTarget.files ?? [])];
-          event.currentTarget.value = '';
-          if (files.length > 0) onFiles(files);
-        }}
+        value={[]}
+        onValueChange={onFiles}
       />
       {files && (
         <FilesDialog
@@ -111,7 +105,7 @@ export function AttachMenu({
           onOpenChange={setFilesOpen}
           onUpload={() => {
             setFilesOpen(false);
-            picker.current?.click();
+            picker.open();
           }}
         />
       )}

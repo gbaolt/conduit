@@ -367,6 +367,11 @@ export function Conversation({
                   parentId={parentId}
                   uploads={uploads}
                   placeholder={PLACEHOLDERS[kind](title)}
+                  submitConfirm={
+                    parentId
+                      ? `Sends the reply to the thread in ${title}`
+                      : `Sends the message to ${title}`
+                  }
                   autoFocus={Boolean(parentId)}
                   onSubmit={(body) => {
                     send(body, alsoSend, uploads.ready);

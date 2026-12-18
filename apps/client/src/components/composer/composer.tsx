@@ -65,6 +65,7 @@ import {
   markdownOf,
 } from '@/features/messages/lib/composer-extension';
 
+import { ComposerFrame } from './composer-frame';
 import { ComposerActionBar, ComposerFormattingBar } from './composer-toolbar';
 
 export type ComposerProps = {
@@ -95,6 +96,8 @@ export type ComposerProps = {
   sendBlocked?: string;
   /** Rendered under the frame, such as the edit hint. */
   children?: ReactNode;
+  /** What Send or Save does, which a person approves before an agent may press it, such as "Sends the message to #general". */
+  submitConfirm?: string;
 };
 
 const FENCE = /^```([\w-]*)$/;
@@ -140,7 +143,6 @@ function ComposerBehavior({
   placeholder,
   mode,
   autoFocus,
-  anchor,
   isLinkEditMode,
   setIsLinkEditMode,
   initialMarkdown,
@@ -155,6 +157,9 @@ function ComposerBehavior({
   attachments,
   hasFiles = false,
   sendBlocked,
+  submitConfirm = mode === 'send'
+    ? 'Sends the message'
+    : 'Saves the edited message for everyone who can read it',
 }: Required<Pick<ComposerProps, 'mode' | 'placeholder'>> &
   Pick<
     ComposerProps,
@@ -170,14 +175,15 @@ function ComposerBehavior({
     | 'attachments'
     | 'hasFiles'
     | 'sendBlocked'
+    | 'submitConfirm'
   > & {
-    anchor: HTMLDivElement | null;
     menuOpen: RefObject<boolean>;
     isLinkEditMode: boolean;
     setIsLinkEditMode: (editing: boolean) => void;
   }) {
   const [editor] = useLexicalComposerContext();
   const suggestions = use(MentionSuggestions);
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [markdown, setMarkdown] = useState(initialMarkdown ?? '');
   const [formattingOpen, setFormattingOpen] = useState(false);
   // Send and Enter measure the same trimmed body the server checks.
@@ -336,7 +342,7 @@ function ComposerBehavior({
   }, [editor, canCancel, canEditLast, takesFiles, menuOpen, setIsLinkEditMode]);
 
   return (
-    <>
+    <ComposerFrame ref={setAnchor} label={placeholder} markdown={markdown}>
       <LazyCodeHighlightPlugin />
       <CodeBlockPlugin />
       <TabFocusPlugin />
@@ -389,10 +395,11 @@ function ComposerBehavior({
         onCancel={onCancel}
         attach={attach}
         sendBlocked={sendBlocked}
+        confirm={submitConfirm}
       >
         {actions}
       </ComposerActionBar>
-    </>
+    </ComposerFrame>
   );
 }
 
@@ -469,35 +476,28 @@ export function Composer({
   }, [editor, namesAtMount]);
 
   const { onChange } = behavior;
-  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [isLinkEditMode, setIsLinkEditMode] = useState(false);
 
   return (
     <div className="border-border bg-input/30 dark:bg-background rounded-2xl border p-1 shadow-sm not-dark:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,1),0_0_0_1px_rgba(0,0,0,0.04)]">
-      <div
-        ref={setAnchor}
-        className="outline-shadow bg-background dark:bg-pane relative flex flex-col rounded-xl border"
+      <LexicalExtensionEditorComposer
+        key={editor.getKey()}
+        initialEditor={editor}
       >
-        <LexicalExtensionEditorComposer
-          key={editor.getKey()}
-          initialEditor={editor}
-        >
-          <ComposerBehavior
-            {...behavior}
-            onChange={(markdown) => {
-              latest.current = markdown;
-              onChange?.(markdown);
-            }}
-            placeholder={placeholder}
-            mode={mode}
-            initialMarkdown={latest.current}
-            menuOpen={menuOpen}
-            anchor={anchor}
-            isLinkEditMode={isLinkEditMode}
-            setIsLinkEditMode={setIsLinkEditMode}
-          />
-        </LexicalExtensionEditorComposer>
-      </div>
+        <ComposerBehavior
+          {...behavior}
+          onChange={(markdown) => {
+            latest.current = markdown;
+            onChange?.(markdown);
+          }}
+          placeholder={placeholder}
+          mode={mode}
+          initialMarkdown={latest.current}
+          menuOpen={menuOpen}
+          isLinkEditMode={isLinkEditMode}
+          setIsLinkEditMode={setIsLinkEditMode}
+        />
+      </LexicalExtensionEditorComposer>
       {children}
     </div>
   );

@@ -196,6 +196,7 @@ export function CanvasEditorDocument({
                 setAnchor(element);
               }}
               canvas={canvas}
+              names={namesAtMount}
               editable={editable}
               hidden={loading || liveFailed || previewId !== null}
             />

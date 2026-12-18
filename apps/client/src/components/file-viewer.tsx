@@ -6,7 +6,7 @@ import {
   formatFileSize,
   type MessageFile,
 } from '@conduit/contract';
-import { Button, buttonVariants } from '@conduit/ui/components/button';
+import { Button } from '@conduit/ui/components/button';
 import {
   Dialog,
   DialogContent,

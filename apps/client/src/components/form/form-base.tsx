@@ -95,7 +95,7 @@ export function FormBase<
 
         return (
           <Field
-            data-invalid={fieldState.invalid}
+            invalid={fieldState.invalid}
             orientation={orientation}
             className={className}
           >

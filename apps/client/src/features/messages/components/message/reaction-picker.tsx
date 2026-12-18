@@ -13,6 +13,10 @@ import {
   EmojiPickerTrigger,
 } from '@conduit/ui/components/emoji-picker';
 import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from '@conduit/ui/components/toggle-group';
+import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -69,10 +73,15 @@ export function ReactionPickerButton({
           <EmojiPickerPreview />
           <EmojiPickerSkinTone />
         </EmojiPickerFooter>
-        <div
-          role="group"
+        <ToggleGroup
+          spacing={1}
+          value={editing === null ? [] : [String(editing)]}
+          onValueChange={([slot]) => {
+            setEditing(slot === undefined ? null : Number(slot));
+            searchRef.current?.focus();
+          }}
           aria-label="Quick reactions"
-          className="bg-muted/40 flex h-10 shrink-0 items-center gap-1 border-t px-2"
+          className="bg-muted/40 flex h-10 w-full shrink-0 items-center gap-1 rounded-none border-t px-2"
         >
           <p
             aria-live="polite"
@@ -86,21 +95,15 @@ export function ReactionPickerButton({
             <Tooltip key={slot}>
               <TooltipTrigger
                 render={
-                  <button
-                    type="button"
+                  <ToggleGroupItem
+                    value={String(slot)}
                     aria-label={`Change quick reaction ${slot + 1}, ${emoji}`}
-                    aria-pressed={editing === slot}
                     className={cn(
-                      'focus-visible:ring-ring/50 flex size-7 items-center justify-center rounded-md border border-dashed transition-[transform,background-color,border-color] duration-150 ease-out outline-none focus-visible:ring-3 active:scale-[0.97] motion-reduce:transition-none pointer-coarse:size-11',
+                      'focus-visible:ring-ring/50 flex size-7 min-w-0 items-center justify-center rounded-md border border-dashed p-0 transition-[transform,background-color,border-color] duration-150 ease-out outline-none focus-visible:ring-3 active:scale-[0.97] motion-reduce:transition-none pointer-coarse:size-11',
                       editing === slot
                         ? 'border-primary bg-primary/10 border-solid'
                         : 'hover:bg-accent hover:border-border border-transparent'
                     )}
-                    onClick={() => {
-                      setEditing(editing === slot ? null : slot);
-                      // Typing right away searches for the replacement.
-                      searchRef.current?.focus();
-                    }}
                   />
                 }
               >
@@ -116,7 +119,7 @@ export function ReactionPickerButton({
               </TooltipContent>
             </Tooltip>
           ))}
-        </div>
+        </ToggleGroup>
       </EmojiPickerContent>
     </EmojiPicker>
   );

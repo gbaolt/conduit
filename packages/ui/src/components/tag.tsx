@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@conduit/ui/components/button';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconX } from '@tabler/icons-react';
 import * as React from 'react';
@@ -34,15 +35,17 @@ function Tag({
         {children}
       </span>
       {showCloseButton && (
-        <button
+        <Button
+          variant="ghost"
+          size="icon-xs"
           type="button"
           data-slot="tag-close"
           aria-label={closeLabel}
           onClick={onClose}
-          className="focus-visible:ring-ring/50 inline-flex size-5 shrink-0 items-center justify-center rounded-[calc(var(--radius-sm)-2px)] opacity-60 transition-[opacity,background-color] duration-150 outline-none hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 active:scale-95 dark:hover:bg-white/10"
+          className="focus-visible:ring-ring/50 inline-flex size-5 shrink-0 items-center justify-center rounded-[calc(var(--radius-sm)-2px)] p-0 opacity-60 transition-[opacity,background-color] duration-150 outline-none hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 active:scale-95 dark:hover:bg-white/10"
         >
-          <IconX className="size-3" aria-hidden />
-        </button>
+          <IconX className="size-3!" aria-hidden />
+        </Button>
       )}
     </span>
   );

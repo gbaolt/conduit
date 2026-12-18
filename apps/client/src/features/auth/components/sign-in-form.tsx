@@ -30,6 +30,7 @@ import {
   StatusButton,
 } from '@/components/async/status-button';
 import { FormInput } from '@/components/form/form-input';
+import { FormPasswordInput } from '@/components/form/form-password-input';
 import { verifyEmailPath } from '@/features/auth/lib/email-otp-type';
 import { navigateWithTransition } from '@/features/auth/lib/navigate-with-transition';
 import { SignInSchema } from '@/features/auth/lib/validations';
@@ -122,10 +123,9 @@ export function SignInForm({ callbackURL, isOAuthPending }: SignInFormProps) {
             label="Email"
             placeholder="example@conduit.com"
           />
-          <FormInput
+          <FormPasswordInput
             control={control}
             name="password"
-            type="password"
             autoComplete="current-password"
             label="Password"
             placeholder="********"

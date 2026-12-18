@@ -1,5 +1,4 @@
 'use client';
-
 import { Button } from '@conduit/ui/components/button';
 import {
   Command,
@@ -21,6 +20,10 @@ import {
   FacetedTrigger,
 } from '@conduit/ui/components/faceted';
 import { Input } from '@conduit/ui/components/input';
+import {
+  NumberInput,
+  NumberInputControl,
+} from '@conduit/ui/components/number-input';
 import {
   Popover,
   PopoverContent,
@@ -557,7 +560,7 @@ function FilterValueInput<TData extends RowData>(
 
   switch (filter.variant) {
     case 'text':
-    case 'number':
+    case 'number': {
       if (filter.operator === 'isBetween') {
         return (
           <React.Suspense
@@ -580,21 +583,30 @@ function FilterValueInput<TData extends RowData>(
         );
       }
 
-      return (
+      const inputProps = {
+        id: inputId,
+        'aria-label': `${columnMeta?.label ?? column.id} filter value`,
+        placeholder: columnMeta?.placeholder ?? 'Enter value...',
+        className: 'h-8 w-24 min-w-0 shrink rounded-none px-1.5',
+      };
+      const current = typeof filter.value === 'string' ? filter.value : '';
+      const update = (value: string) =>
+        onFilterUpdate(filter.filterId, { value });
+      return filter.variant === 'text' ? (
         <Input
-          id={inputId}
-          type={filter.variant === 'text' ? 'text' : 'number'}
-          aria-label={`${columnMeta?.label ?? column.id} filter value`}
-          inputMode={filter.variant === 'text' ? undefined : 'numeric'}
-          placeholder={columnMeta?.placeholder ?? 'Enter value...'}
-          className="h-8 w-24 min-w-0 shrink rounded-none px-1.5"
-          value={typeof filter.value === 'string' ? filter.value : ''}
-          onChange={(event) =>
-            onFilterUpdate(filter.filterId, { value: event.target.value })
-          }
+          {...inputProps}
+          value={current}
+          onChange={(event) => update(event.target.value)}
         />
+      ) : (
+        <NumberInput
+          value={current === '' ? null : Number(current)}
+          onValueChange={(next) => update(next?.toString() ?? '')}
+        >
+          <NumberInputControl {...inputProps} />
+        </NumberInput>
       );
-
+    }
     case 'boolean':
       return <BooleanFilterValue {...props} />;
 

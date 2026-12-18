@@ -1,10 +1,15 @@
-import { Button } from '@conduit/ui/components/button';
 import { Input } from '@conduit/ui/components/input';
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from '@conduit/ui/components/input-group';
+import {
+  NumberInput,
+  NumberInputControl,
+  NumberInputDecrement,
+  NumberInputIncrement,
+} from '@conduit/ui/components/number-input';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 
@@ -102,7 +107,7 @@ export const FormInputGroup: FormControlFn<
 };
 
 export const FormNumberInput: FormControlFn<
-  Omit<ComponentPropsWithoutRef<typeof Input>, 'children'> & {
+  Omit<ComponentPropsWithoutRef<typeof NumberInputControl>, 'children'> & {
     step?: number;
     min?: number;
     max?: number;
@@ -136,66 +141,41 @@ export const FormNumberInput: FormControlFn<
       orientation={orientation}
       descPosition={descPosition}
     >
-      {(field) => {
-        const handleIncrement = () => {
-          const newValue = (field.value || 0) + step;
-          if (max === undefined || newValue <= max) {
-            field.onChange(newValue);
-          }
-        };
-
-        const handleDecrement = () => {
-          const newValue = (field.value || 0) - step;
-          if (min === undefined || newValue >= min) {
-            field.onChange(newValue);
-          }
-        };
-        return (
-          <div className={cn('flex', itemClassName)}>
-            <div className="relative w-full">
-              <Input
-                type="number"
-                {...field}
-                {...inputProps}
-                onChange={(e) => {
-                  const value =
-                    e.target.value === '' ? 0 : Number(e.target.value);
-                  field.onChange(value);
-                }}
-                step={step}
-                min={min}
-                max={max}
-                className={cn(
-                  '[appearance:textfield] [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
-                  inputProps.className
-                )}
-              />
-              <div className="absolute top-1/4 right-0 flex h-1/2 -translate-y-1/2 flex-col">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-full w-5 rounded-b-none p-0 [&]:rounded-tl-none!"
-                  onClick={handleIncrement}
-                  disabled={max !== undefined && (field.value || 0) >= max}
-                >
-                  <IconChevronUp className="size-3" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-full w-5 rounded-t-none p-0 [&]:rounded-bl-none!"
-                  style={{ borderBottomLeftRadius: 0 }}
-                  onClick={handleDecrement}
-                  disabled={min !== undefined && (field.value || 0) <= min}
-                >
-                  <IconChevronDown className="size-3" />
-                </Button>
-              </div>
+      {({ name, value, disabled, onChange, ...field }) => (
+        <div className={cn('flex', itemClassName)}>
+          <NumberInput
+            className="relative w-full"
+            name={name}
+            value={value}
+            disabled={disabled}
+            min={min}
+            max={max}
+            step={step}
+            onValueChange={(next) => onChange(next ?? 0)}
+          >
+            <NumberInputControl
+              {...field}
+              {...inputProps}
+              className={cn('pr-6', inputProps.className)}
+            />
+            <div className="absolute inset-y-0 right-0 flex w-6 flex-col">
+              <NumberInputIncrement
+                aria-label="Increase"
+                className="grid flex-1 place-items-center disabled:opacity-50"
+              >
+                <IconChevronUp className="size-3" />
+              </NumberInputIncrement>
+              <NumberInputDecrement
+                aria-label="Decrease"
+                className="grid flex-1 place-items-center disabled:opacity-50"
+              >
+                <IconChevronDown className="size-3" />
+              </NumberInputDecrement>
             </div>
-            {children}
-          </div>
-        );
-      }}
+          </NumberInput>
+          {children}
+        </div>
+      )}
     </FormBase>
   );
 };

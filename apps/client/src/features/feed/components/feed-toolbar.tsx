@@ -1,7 +1,6 @@
 'use client';
 
 import { type FeedGroup, isGroupUnread } from '@conduit/contract';
-import { Button } from '@conduit/ui/components/button';
 import {
   ButtonGroup,
   ButtonGroupSeparator,
@@ -17,6 +16,7 @@ import {
 } from '@conduit/ui/components/dropdown-menu';
 import { Field, FieldLabel } from '@conduit/ui/components/field';
 import { Switch } from '@conduit/ui/components/switch';
+import { Toolbar, ToolbarButton } from '@conduit/ui/components/toolbar';
 import {
   IconChevronDown,
   IconMail,
@@ -92,7 +92,7 @@ function FeedToolbarSelect({
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button
+            <ToolbarButton
               variant="secondary"
               size="icon-sm"
               aria-label={`Selected: ${label}. Select by state`}
@@ -142,7 +142,7 @@ function FeedToolbarActions({
       <p className="text-sm font-medium tabular-nums" aria-live="polite">
         {selected.length} selected
       </p>
-      <Button
+      <ToolbarButton
         variant="ghost"
         size="sm"
         disabled={unreadIds.length === 0}
@@ -150,8 +150,8 @@ function FeedToolbarActions({
       >
         <IconMailOpened data-icon="inline-start" />
         Mark read
-      </Button>
-      <Button
+      </ToolbarButton>
+      <ToolbarButton
         variant="ghost"
         size="sm"
         disabled={readIds.length === 0}
@@ -159,8 +159,8 @@ function FeedToolbarActions({
       >
         <IconMail data-icon="inline-start" />
         Mark unread
-      </Button>
-      <Button
+      </ToolbarButton>
+      <ToolbarButton
         variant="ghost"
         size="icon-sm"
         aria-label="Clear selection"
@@ -168,7 +168,7 @@ function FeedToolbarActions({
         onClick={() => onSelect([])}
       >
         <IconX />
-      </Button>
+      </ToolbarButton>
     </>
   );
 }
@@ -202,14 +202,14 @@ function FeedToolbarFilters() {
           sort={sort}
           onSortChange={(next) => void setParams({ sort: next })}
         />
-        <Button
+        <ToolbarButton
           variant="ghost"
           size="sm"
           disabled={unreadCount === 0 || markAllRead.isPending}
           onClick={() => markAllRead.mutate()}
         >
           Mark all read
-        </Button>
+        </ToolbarButton>
       </div>
     </>
   );
@@ -226,8 +226,7 @@ export function FeedToolbar({
   onSelect: (groups: FeedGroup[]) => void;
 }) {
   return (
-    <div
-      role="toolbar"
+    <Toolbar
       aria-label="Activity"
       className="flex min-h-12 flex-wrap items-center gap-x-1 gap-y-1 py-2"
     >
@@ -241,6 +240,6 @@ export function FeedToolbar({
       ) : (
         <FeedToolbarFilters />
       )}
-    </div>
+    </Toolbar>
   );
 }

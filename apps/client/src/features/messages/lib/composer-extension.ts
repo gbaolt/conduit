@@ -79,10 +79,12 @@ function withTable(transformers: Transformer[]) {
   return [...transformers, createTableTransformer(transformers)];
 }
 
-const exportTransformers = withTable([
-  ...blockTransformers,
-  createMentionTransformer(new Map()),
-]);
+/** What the composer reads Markdown with. `names` labels the mentions in it. */
+export function composerTransformers(names: ReadonlyMap<string, string>) {
+  return withTable([...blockTransformers, createMentionTransformer(names)]);
+}
+
+const exportTransformers = composerTransformers(new Map());
 
 /** The Markdown to send. A list the member left open on an empty item would otherwise end in a bare bullet. */
 export function markdownOf(editor: LexicalEditor) {
@@ -119,7 +121,7 @@ export function createComposerExtension(
       ? () => {
           $convertFromMarkdownString(
             initialMarkdown,
-            withTable([...blockTransformers, createMentionTransformer(names)])
+            composerTransformers(names)
           );
         }
       : undefined,

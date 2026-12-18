@@ -1,6 +1,7 @@
 'use client';
 
 import type { Message } from '@conduit/contract';
+import { Toggle } from '@conduit/ui/components/toggle';
 import {
   Tooltip,
   TooltipContent,
@@ -40,18 +41,17 @@ export function MessageReactions({
           <Tooltip key={emoji}>
             <TooltipTrigger
               render={
-                <button
-                  type="button"
+                <Toggle
                   disabled={!canReact}
-                  aria-pressed={reacted}
-                  aria-label={`${emoji} ${userIds.length}`}
+                  pressed={reacted}
+                  onPressedChange={() => toggle(message, emoji)}
+                  aria-label={`React ${emoji}, ${userIds.length}`}
                   className={cn(
-                    'focus-visible:ring-ring/50 inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums outline-none focus-visible:ring-3 pointer-coarse:h-8 pointer-coarse:px-2.5',
+                    'focus-visible:ring-ring/50 h-6 min-w-0 gap-1 rounded-full border px-2 text-xs font-normal tabular-nums focus-visible:ring-3 disabled:pointer-events-auto disabled:opacity-100 pointer-coarse:h-8 pointer-coarse:px-2.5',
                     reacted
-                      ? 'border-primary bg-primary/10 text-foreground'
+                      ? 'border-primary bg-primary/10 text-foreground hover:bg-primary/10 aria-pressed:bg-primary/10'
                       : 'border-border hover:bg-muted'
                   )}
-                  onClick={() => toggle(message, emoji)}
                 />
               }
             >
