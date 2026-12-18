@@ -11,7 +11,7 @@ Slack-style tabs for channels and DMs. The tab strip under the header gains a pe
 - **Files & links is always shown.** It does not wait for the first file or link. It can be hidden from Manage tabs but not deleted. Messages can be neither hidden nor deleted.
 - **Folders hold links, canvases and files.** A file item points at a file already shared in the room, or at a new upload that is posted to the room first, as Slack does.
 - **Tab permission is a channel setting.** The Settings page gets a "Choose who can add, remove, and reorder tabs" card with **Everyone** (default) and **Channel managers**. A DM is always Everyone. Even when it is set to managers, anyone who can post may add, remove, and rename items inside a folder (Slack's rule).
-- **Reorder uses diceui Sortable** (`npx shadcn@latest add @diceui/sortable`, built on `@dnd-kit/core` + `@dnd-kit/sortable`). It works horizontally for the strip and vertically for Manage tabs and the sidebar, and it supports keyboard dragging (Enter or Space to pick up, arrows to move, Esc to cancel) with screen-reader announcements.
+- **Reorder uses `Sortable` from `@conduit/ui`**, built on ui-sdk's `createReorder`. It works horizontally for the strip and vertically for Manage tabs and the sidebar, and it supports keyboard dragging (Enter or Space to pick up, arrows to move, Esc to cancel) with screen-reader announcements. Sidebar rows move between groups through ui-sdk's `createTransfer`.
 
 Non-goals: a Pins tab (the header's pinned button stays), Lists, Workflows, live push of tab changes to other viewers (they refetch on focus and on navigation), a mobile layout beyond the existing responsive strip.
 
