@@ -53,7 +53,7 @@ function ManageTabsAction({
   ...props
 }: ComponentProps<typeof Button> & { label: string }) {
   return (
-    <Tooltip>
+    <Tooltip delay={300}>
       <TooltipTrigger
         render={
           <Button
@@ -67,11 +67,6 @@ function ManageTabsAction({
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
-}
-
-/** Holds the place of a control a row lacks, so icons and actions line up across rows. */
-function ManageTabsSlot() {
-  return <span aria-hidden className="size-7 shrink-0" />;
 }
 
 /** What a viewer who may edit tabs can do. Without it the list only shows the tabs. */
@@ -100,43 +95,43 @@ function ManageTabsRow({
       )}
       {...props}
     >
-      {edit &&
-        (roomTabCan.move(row) ? (
-          <SortableItemHandle
-            aria-label={`Move ${title}`}
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-muted-foreground"
-              />
-            }
-          >
-            <IconGripVertical />
-          </SortableItemHandle>
-        ) : (
-          <ManageTabsSlot />
-        ))}
+      {edit && roomTabCan.move(row) ? (
+        <SortableItemHandle
+          aria-label={`Move ${title}`}
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground"
+            />
+          }
+        >
+          <IconGripVertical />
+        </SortableItemHandle>
+      ) : (
+        <span className="size-7 shrink-0" />
+      )}
+
       <ManageTabsIcon row={row} />
       <p className="group-data-hidden/manage-tab:text-muted-foreground min-w-0 flex-1 truncate text-sm">
         {title}
       </p>
+
       {row.hidden && (
         <span className="text-muted-foreground shrink-0 text-xs">Hidden</span>
       )}
+
       {edit && (
         <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 ease-out group-focus-within/manage-tab:opacity-100 group-hover/manage-tab:opacity-100 has-data-open:opacity-100 [@media(hover:none)]:opacity-100">
-          {roomTabCan.hide(row) ? (
+          {roomTabCan.hide(row) && (
             <ManageTabsAction
               label={row.hidden ? `Show ${title}` : `Hide ${title}`}
               onClick={() => edit.toggleHidden(row)}
             >
               {row.hidden ? <IconEye /> : <IconEyeOff />}
             </ManageTabsAction>
-          ) : (
-            <ManageTabsSlot />
           )}
-          {roomTabCan.delete(row) ? (
+          {roomTabCan.delete(row) && (
             <ManageTabsAction
               label={`Delete ${title}`}
               className="hover:text-destructive"
@@ -144,8 +139,6 @@ function ManageTabsRow({
             >
               <IconTrash />
             </ManageTabsAction>
-          ) : (
-            <ManageTabsSlot />
           )}
         </div>
       )}
