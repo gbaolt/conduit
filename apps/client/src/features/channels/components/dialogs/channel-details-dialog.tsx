@@ -24,11 +24,11 @@ import {
   SelectValue,
 } from '@conduit/ui/components/select';
 import { Tabs, TabsContent } from '@conduit/ui/components/tabs';
+import { toast } from '@conduit/ui/components/toast';
 import { IconDots, IconHash, IconLock } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { PresenceDot } from '@/components/presence-dot';
@@ -249,7 +249,10 @@ function TabsPermissionCard({ channel }: { channel: Room }) {
         action={
           canEdit && (
             <Select
-              items={TABS_AUDIENCE}
+              items={Object.entries(TABS_AUDIENCE).map(([value, label]) => ({
+                value: value as ChannelAudience,
+                label,
+              }))}
               value={audience}
               disabled={setPermissions.isPending}
               onValueChange={(tabs) =>

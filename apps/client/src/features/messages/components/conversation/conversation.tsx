@@ -383,7 +383,9 @@ export function Conversation({
                         <Checkbox
                           id={`also-send-${parentId}`}
                           checked={alsoSend}
-                          onCheckedChange={setAlsoSend}
+                          onCheckedChange={(checked) =>
+                            setAlsoSend(checked === true)
+                          }
                         />
                         <Label
                           htmlFor={`also-send-${parentId}`}

@@ -1,8 +1,7 @@
 'use client';
 
 import { ProgressProvider } from '@bprogress/next/app';
-import { Toaster } from '@conduit/ui/components/sonner';
-import { TooltipProvider } from '@conduit/ui/components/tooltip';
+import { Toaster } from '@conduit/ui/components/toast';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { type ReactNode, useState } from 'react';
@@ -27,11 +26,11 @@ export function Providers({ children }: { children: ReactNode }) {
         options={{ showSpinner: false }}
       >
         <QueryClientProvider client={queryClient}>
-          <TooltipProvider>{children}</TooltipProvider>
+          {children}
           <ReactQueryDevtools initialIsOpen={false} />
         </QueryClientProvider>
       </ProgressProvider>
-      <Toaster closeButton />
+      <Toaster />
     </ThemeProvider>
   );
 }

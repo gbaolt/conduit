@@ -5,6 +5,7 @@ import { Badge } from '@conduit/ui/components/badge';
 import { Button } from '@conduit/ui/components/button';
 import { Card } from '@conduit/ui/components/card';
 import { Skeleton } from '@conduit/ui/components/skeleton';
+import { toast } from '@conduit/ui/components/toast';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   IconAlertTriangle,
@@ -17,7 +18,6 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useQueryStates } from 'nuqs';
 import { useDeferredValue } from 'react';
-import { toast } from 'sonner';
 
 import { FilterSearch } from '@/components/filter/filter-search';
 import { FilterSelect } from '@/components/filter/filter-select';

@@ -4,11 +4,11 @@ import type { ChannelHit, MessageHit, PersonHit } from '@conduit/contract';
 import { Badge } from '@conduit/ui/components/badge';
 import { Button } from '@conduit/ui/components/button';
 import { Skeleton } from '@conduit/ui/components/skeleton';
+import { toast } from '@conduit/ui/components/toast';
 import { IconHash, IconLock, IconMessage } from '@tabler/icons-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
 
 import { UserAvatar } from '@/components/user-avatar';
 import { MessageExcerpt } from '@/features/messages/components/message/message-excerpt';

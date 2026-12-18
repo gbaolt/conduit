@@ -28,7 +28,6 @@ export function ForwardButton({
     <Button
       variant={variant}
       size={size}
-      nativeButton={false}
       render={
         isAbsoluteUrl(href) ? <a href={href} /> : <Link href={href as Route} />
       }

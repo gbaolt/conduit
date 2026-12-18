@@ -9,7 +9,7 @@ import {
   FieldTitle,
 } from '@conduit/ui/components/field';
 import { RadioGroup, RadioGroupItem } from '@conduit/ui/components/radio-group';
-import { toast } from 'sonner';
+import { toast } from '@conduit/ui/components/toast';
 
 import {
   useAiSettings,

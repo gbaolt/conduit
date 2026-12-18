@@ -1,4 +1,5 @@
 import { Button } from '@conduit/ui/components/button';
+import { toast } from '@conduit/ui/components/toast';
 import {
   Tooltip,
   TooltipContent,
@@ -13,7 +14,6 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { CLEAR_HISTORY_COMMAND } from 'lexical';
 import { SendIcon } from 'lucide-react';
 import { useEffect } from 'react';
-import { toast } from 'sonner';
 
 import {
   docFromHash,

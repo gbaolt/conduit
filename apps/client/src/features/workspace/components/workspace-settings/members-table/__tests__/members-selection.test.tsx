@@ -185,7 +185,10 @@ describe('member bulk selection after dataset changes', () => {
 
   it('closes an open Role menu when its last selected member vanishes', async () => {
     select('removed');
-    fireEvent.click(await screen.findByRole('button', { name: 'Role' }));
+    const actions = await screen.findByRole('toolbar', {
+      name: 'Member actions',
+    });
+    fireEvent.click(within(actions).getByRole('button', { name: 'Role' }));
     expect(await screen.findByRole('menuitem', { name: 'Admin' })).toBeTruthy();
     refetchMembers(members.filter((member) => member.memberId === 'survivor'));
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());

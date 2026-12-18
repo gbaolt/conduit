@@ -6,6 +6,7 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from '@conduit/ui/components/hover-card';
+import { toast } from '@conduit/ui/components/toast';
 import { cn } from '@conduit/ui/lib/utils';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $isHeadingNode, HeadingNode } from '@lexical/rich-text';
@@ -19,7 +20,6 @@ import {
 } from 'lexical';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { toast } from 'sonner';
 
 import { $isToggleNode } from '@/components/editor/nodes/toggle-node';
 import { OPEN_TOGGLE_ANCESTORS_COMMAND } from '@/components/editor/plugins/toggle-plugin';
@@ -311,17 +311,20 @@ export function CanvasToc({
       {slot &&
         createPortal(
           <div className={cn('w-18', layout.root)}>
-            <HoverCard open={wideOpen} onOpenChange={setWideOpen}>
+            <HoverCard
+              open={wideOpen}
+              onOpenChange={setWideOpen}
+              delay={100}
+              closeDelay={100}
+            >
               <HoverCardTrigger
-                delay={100}
-                closeDelay={100}
                 render={
                   <Button
                     type="button"
                     variant="ghost"
                     aria-label="Outline"
                     className={cn(
-                      'h-auto max-h-[50dvh] w-full flex-col gap-3 rounded-md py-3 opacity-100 transition-opacity duration-200 hover:bg-transparent data-popup-open:opacity-0 dark:hover:bg-transparent',
+                      'h-auto max-h-[50dvh] w-full flex-col gap-3 rounded-md py-3 opacity-100 transition-opacity duration-200 hover:bg-transparent data-open:opacity-0 dark:hover:bg-transparent',
                       layout.track
                     )}
                   />
@@ -367,10 +370,13 @@ export function CanvasToc({
 
       {compactSlot &&
         createPortal(
-          <HoverCard open={compactOpen} onOpenChange={setCompactOpen}>
+          <HoverCard
+            open={compactOpen}
+            onOpenChange={setCompactOpen}
+            delay={100}
+            closeDelay={100}
+          >
             <HoverCardTrigger
-              delay={100}
-              closeDelay={100}
               render={
                 <button
                   type="button"

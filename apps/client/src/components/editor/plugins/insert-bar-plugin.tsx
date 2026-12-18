@@ -229,11 +229,13 @@ function InsertBar({
   const [barFocused, setBarFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const menu = (name: string) => (open: boolean) =>
+  const menu = (name: string) => (open: boolean) => {
+    if (open) picked.current = false;
     setOpenMenu((current) => {
       if (open) return name;
       return current === name ? null : current;
     });
+  };
   const shown =
     openMenu !== null ||
     ((editorFocused || barFocused || hovered) && !scrolledAway);
@@ -242,11 +244,7 @@ function InsertBar({
   );
   // A pick leaves focus in the document; Escape hands it back to the trigger.
   const picked = useRef(false);
-  const finalFocus = () => {
-    const back = !picked.current;
-    picked.current = false;
-    return back;
-  };
+  const finalFocus = () => (picked.current ? editor.getRootElement() : null);
 
   useEffect(
     () =>
@@ -330,7 +328,7 @@ function InsertBar({
               <DropdownMenuRadioItem
                 key={type}
                 value={type}
-                closeOnClick
+                closeOnSelect
                 onClick={() => run(byTitle(option))}
               >
                 {label}

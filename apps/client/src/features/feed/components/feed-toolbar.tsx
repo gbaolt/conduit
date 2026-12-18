@@ -81,8 +81,7 @@ function FeedToolbarSelect({
           data-icon="inline-start"
           aria-label={selected.length > 0 ? 'Select none' : 'Select all'}
           disabled={groups.length === 0}
-          checked={all}
-          indeterminate={selected.length > 0 && !all}
+          checked={selected.length > 0 && !all ? 'indeterminate' : all}
           onCheckedChange={() =>
             onSelect(selected.length > 0 ? [] : [...groups])
           }

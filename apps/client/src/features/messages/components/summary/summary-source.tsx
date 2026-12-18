@@ -27,7 +27,6 @@ function SummarySourceLink({
     <Button
       size="xs"
       variant="link"
-      nativeButton={false}
       aria-label={`Source ${number}${title ? ` in ${title}` : ''}`}
       className="pointer-coarse:inline-block pointer-coarse:min-h-11"
       render={

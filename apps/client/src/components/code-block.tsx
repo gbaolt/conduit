@@ -190,9 +190,9 @@ const tokenCache = new Map<string, Token[][]>();
  * Highlights with Shiki, loaded on first use. Resolves to null for a language Shiki does not know,
  * so the block keeps showing plain text.
  */
-async function highlight(code: string, language: string) {
+async function highlight(code: string, language: string, cache: boolean) {
   const key = `${language}\0${code}`;
-  const cached = tokenCache.get(key);
+  const cached = cache && tokenCache.get(key);
   if (cached) return cached;
 
   const { bundledLanguages, codeToTokens } = await import('shiki');
@@ -203,11 +203,67 @@ async function highlight(code: string, language: string) {
     themes: { light: 'github-light', dark: 'github-dark' },
     defaultColor: false,
   });
+  if (!cache) return tokens;
   if (tokenCache.size >= MAX_CACHED) {
     tokenCache.delete(tokenCache.keys().next().value!);
   }
   tokenCache.set(key, tokens);
   return tokens;
+}
+
+/**
+ * The code's lines as tokens, plain text until its language has loaded. While changed code highlights, a line the
+ * last result already held keeps its colours, so text being edited does not flash plain.
+ */
+export function useCodeLines(
+  code: string,
+  language?: string,
+  mode: 'display' | 'draft' = 'display'
+): Token[][] {
+  const [highlighted, setHighlighted] = useState<{
+    key: string;
+    language: string;
+    tokens: Token[][];
+  } | null>(null);
+  const key = `${language}\0${code}`;
+
+  useEffect(() => {
+    if (!language || language === 'text') return;
+    let current = true;
+    highlight(code, language, mode === 'display').then(
+      (tokens) =>
+        current && tokens && setHighlighted({ key, language, tokens }),
+      () => undefined
+    );
+    return () => {
+      current = false;
+    };
+  }, [code, key, language, mode]);
+
+  if (highlighted?.key === key) return highlighted.tokens;
+  const previous =
+    mode === 'draft' && highlighted?.language === language
+      ? highlighted?.tokens
+      : undefined;
+  return code.split('\n').map((line, index): Token[] => {
+    const tokens = previous?.[index];
+    return tokens && tokens.map((token) => token.content).join('') === line
+      ? tokens
+      : [{ content: line }];
+  });
+}
+
+/** One line's token spans, each in its light or dark colour. */
+export function CodeTokens({ line }: { line: Token[] }) {
+  return line.map((token, index) => (
+    <span
+      key={index}
+      className="text-(--shiki-light) dark:text-(--shiki-dark)"
+      style={token.htmlStyle}
+    >
+      {token.content}
+    </span>
+  ));
 }
 
 /** The code, as plain text until its language has loaded. */
@@ -218,40 +274,15 @@ export function CodeBlockContent({
   code: string;
   language?: string;
 }) {
-  const [highlighted, setHighlighted] = useState<{
-    key: string;
-    tokens: Token[][];
-  } | null>(null);
-  const key = `${language}\0${code}`;
-
-  useEffect(() => {
-    if (!language) return;
-    let current = true;
-    highlight(code, language).then(
-      (tokens) => current && tokens && setHighlighted({ key, tokens }),
-      () => undefined
-    );
-    return () => {
-      current = false;
-    };
-  }, [code, key, language]);
-
-  const tokens = highlighted?.key === key ? highlighted.tokens : null;
+  const lines = useCodeLines(code, language);
 
   return (
     <div className="code-block-panel">
       <pre dir="ltr" tabIndex={0} data-slot="code-block-content">
         <code>
-          {(
-            tokens ??
-            code.split('\n').map((line): Token[] => [{ content: line }])
-          ).map((line, index) => (
+          {lines.map((line, index) => (
             <span key={index} data-line="">
-              {line.map((token, tokenIndex) => (
-                <span key={tokenIndex} style={token.htmlStyle}>
-                  {token.content}
-                </span>
-              ))}
+              <CodeTokens line={line} />
             </span>
           ))}
         </code>

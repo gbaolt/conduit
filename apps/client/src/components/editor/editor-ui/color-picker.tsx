@@ -1006,9 +1006,12 @@ function ColorPickerTrigger(props: ColorPickerTriggerProps) {
   );
 }
 
-interface ColorPickerContentProps extends React.ComponentProps<
-  typeof PopoverContent
-> {}
+interface ColorPickerContentProps extends Omit<
+  React.ComponentProps<typeof PopoverContent>,
+  'children'
+> {
+  children?: React.ReactNode;
+}
 
 function ColorPickerContent(props: ColorPickerContentProps) {
   const { className, children, ...popoverContentProps } = props;
@@ -1181,7 +1184,7 @@ function ColorPickerHueSlider(props: ColorPickerHueSliderProps) {
       className={cn(
         "[&_[data-slot='slider-track'][data-horizontal]]:h-3",
         "[&_[data-slot='slider-track']]:bg-[linear-gradient(to_right,#ff0000_0%,#ffff00_16.66%,#00ff00_33.33%,#00ffff_50%,#0000ff_66.66%,#ff00ff_83.33%,#ff0000_100%)]",
-        "[&_[data-slot='slider-range']]:bg-transparent",
+        "[&_[data-slot='slider-indicator']]:bg-transparent",
         "[&_[data-slot='slider-thumb']]:border-primary/50 [&_[data-slot='slider-thumb']]:bg-background",
         className
       )}
@@ -1233,7 +1236,7 @@ function ColorPickerAlphaSlider(props: ColorPickerAlphaSliderProps) {
         // color gradient overlay via ::before on the track
         "[&_[data-slot='slider-track']]:before:absolute [&_[data-slot='slider-track']]:before:inset-0 [&_[data-slot='slider-track']]:before:rounded-full [&_[data-slot='slider-track']]:before:content-['']",
         "[&_[data-slot='slider-track']]:before:[background:linear-gradient(to_right,transparent,var(--alpha-color))]",
-        "[&_[data-slot='slider-range']]:bg-transparent",
+        "[&_[data-slot='slider-indicator']]:bg-transparent",
         "[&_[data-slot='slider-thumb']]:border-primary/50 [&_[data-slot='slider-thumb']]:bg-background",
         className
       )}
@@ -1581,7 +1584,7 @@ function HexInput(props: FormatInputProps) {
         min="0"
         max="100"
         className="w-14"
-        value={alphaValue}
+        value={String(alphaValue)}
         onChange={onAlphaChange}
         disabled={context.disabled}
       />
@@ -1631,7 +1634,7 @@ function RgbInput(props: FormatInputProps) {
         min="0"
         max="255"
         className="w-14"
-        value={rValue}
+        value={String(rValue)}
         onChange={onChannelChange('r', 255)}
         disabled={context.disabled}
       />
@@ -1645,7 +1648,7 @@ function RgbInput(props: FormatInputProps) {
         min="0"
         max="255"
         className="w-14"
-        value={gValue}
+        value={String(gValue)}
         onChange={onChannelChange('g', 255)}
         disabled={context.disabled}
       />
@@ -1659,7 +1662,7 @@ function RgbInput(props: FormatInputProps) {
         min="0"
         max="255"
         className="w-14"
-        value={bValue}
+        value={String(bValue)}
         onChange={onChannelChange('b', 255)}
         disabled={context.disabled}
       />
@@ -1674,7 +1677,7 @@ function RgbInput(props: FormatInputProps) {
           min="0"
           max="100"
           className="w-14"
-          value={alphaValue}
+          value={String(alphaValue)}
           onChange={onChannelChange('a', 100, true)}
           disabled={context.disabled}
         />
@@ -1734,7 +1737,7 @@ function HslInput(props: FormatInputProps) {
         min="0"
         max="360"
         className="w-14"
-        value={hsl.h}
+        value={String(hsl.h)}
         onChange={onHslChannelChange('h', 360)}
         disabled={context.disabled}
       />
@@ -1748,7 +1751,7 @@ function HslInput(props: FormatInputProps) {
         min="0"
         max="100"
         className="w-14"
-        value={hsl.s}
+        value={String(hsl.s)}
         onChange={onHslChannelChange('s', 100)}
         disabled={context.disabled}
       />
@@ -1762,7 +1765,7 @@ function HslInput(props: FormatInputProps) {
         min="0"
         max="100"
         className="w-14"
-        value={hsl.l}
+        value={String(hsl.l)}
         onChange={onHslChannelChange('l', 100)}
         disabled={context.disabled}
       />
@@ -1777,7 +1780,7 @@ function HslInput(props: FormatInputProps) {
           min="0"
           max="100"
           className="w-14"
-          value={alphaValue}
+          value={String(alphaValue)}
           onChange={onAlphaChange}
           disabled={context.disabled}
         />
@@ -1841,7 +1844,7 @@ function HsbInput(props: HsbInputProps) {
         min="0"
         max="360"
         className="w-14"
-        value={hsv?.h ?? 0}
+        value={String(hsv?.h ?? 0)}
         onChange={onHsvChannelChange('h', 360)}
         disabled={context.disabled}
       />
@@ -1855,7 +1858,7 @@ function HsbInput(props: HsbInputProps) {
         min="0"
         max="100"
         className="w-14"
-        value={hsv?.s ?? 0}
+        value={String(hsv?.s ?? 0)}
         onChange={onHsvChannelChange('s', 100)}
         disabled={context.disabled}
       />
@@ -1869,7 +1872,7 @@ function HsbInput(props: HsbInputProps) {
         min="0"
         max="100"
         className="w-14"
-        value={hsv?.v ?? 0}
+        value={String(hsv?.v ?? 0)}
         onChange={onHsvChannelChange('v', 100)}
         disabled={context.disabled}
       />
@@ -1884,7 +1887,7 @@ function HsbInput(props: HsbInputProps) {
           min="0"
           max="100"
           className="w-14"
-          value={alphaValue}
+          value={String(alphaValue)}
           onChange={onAlphaChange}
           disabled={context.disabled}
         />

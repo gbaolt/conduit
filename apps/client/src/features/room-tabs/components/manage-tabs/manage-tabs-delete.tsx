@@ -9,8 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@conduit/ui/components/alert-dialog';
+import { toast } from '@conduit/ui/components/toast';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { useDeleteCanvas } from '@/services/canvases/hooks';

@@ -1,11 +1,11 @@
 'use client';
 
+import { toast } from '@conduit/ui/components/toast';
 import {
   partialMatchKey,
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { toast } from 'sonner';
 
 import { orpc } from '@/lib/orpc';
 import { useOptimisticMembership } from '@/services/rooms/hooks';

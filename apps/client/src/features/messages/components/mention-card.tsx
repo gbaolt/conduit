@@ -6,10 +6,10 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from '@conduit/ui/components/hover-card';
+import { toast } from '@conduit/ui/components/toast';
 import { IconMessage } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
 
 import { PresenceDot } from '@/components/presence-dot';
 import { UserAvatar } from '@/components/user-avatar';
@@ -106,9 +106,8 @@ export function MentionCard({
   children: ReactNode;
 }) {
   return (
-    <HoverCard>
+    <HoverCard delay={300}>
       <HoverCardTrigger
-        delay={300}
         render={
           <span
             className="mention"

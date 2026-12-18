@@ -1,9 +1,5 @@
 'use client';
 
-import { mergeProps } from '@base-ui/react/merge-props';
-import { useRender } from '@base-ui/react/use-render';
-import { useIsoLayoutEffect } from '@base-ui/utils/useIsoLayoutEffect';
-import { useMergedRefs } from '@base-ui/utils/useMergedRefs';
 import {
   Command,
   CommandEmpty,
@@ -19,7 +15,12 @@ import {
 } from '@conduit/ui/components/popover';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconCheck, IconChevronDown, IconSearch } from '@tabler/icons-react';
-import { Command as CommandPrimitive } from 'cmdk';
+import * as CommandPrimitive from '@ui-sdk/react/command';
+import {
+  mergeProps,
+  renderElement,
+  type RenderProp,
+} from '@ui-sdk/react/primitive';
 import * as React from 'react';
 
 type FacetedSelectedValue<Multiple extends boolean> = Multiple extends true
@@ -230,7 +231,7 @@ function Faceted<Multiple extends boolean = false>({
     })
   );
 
-  useIsoLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     store.setController({
       isValueControlled: value !== undefined,
       onValueChange(nextValue) {
@@ -246,7 +247,7 @@ function Faceted<Multiple extends boolean = false>({
 
   const wasValueControlledRef = React.useRef(value !== undefined);
 
-  useIsoLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     const isValueControlled = value !== undefined;
     store.sync(
       isValueControlled || wasValueControlledRef.current
@@ -358,15 +359,12 @@ function FacetedBadge({
   className,
   render,
   ...props
-}: useRender.ComponentProps<'span'>) {
-  return useRender({
-    defaultTagName: 'span',
-    render,
-    state: {
-      slot: 'faceted-badge',
-    },
-    props: mergeProps<'span'>(
+}: React.ComponentProps<'span'> & { render?: RenderProp }) {
+  return renderElement(
+    'span',
+    mergeProps(
       {
+        'data-slot': 'faceted-badge',
         className: cn(
           'flex h-[calc(--spacing(5.25))] w-fit max-w-full min-w-0 items-center justify-center gap-1 rounded-sm bg-input/60 px-1.5 text-xs font-medium whitespace-nowrap text-foreground [&_svg]:pointer-events-none [&_svg]:size-3 [&_svg]:shrink-0',
           className
@@ -374,21 +372,20 @@ function FacetedBadge({
       },
       props
     ),
-  });
+    render
+  );
 }
 
 interface FacetedContentProps
   extends
-    React.ComponentProps<typeof PopoverContent>,
-    Pick<
-      React.ComponentProps<typeof Command>,
-      'shouldFilter' | 'filter' | 'loop'
-    > {}
+    Omit<React.ComponentProps<typeof PopoverContent>, 'children'>,
+    Pick<React.ComponentProps<typeof Command>, 'filter' | 'loop'> {
+  children?: React.ReactNode;
+}
 
 function FacetedContent({
   className,
   children,
-  shouldFilter,
   filter,
   loop,
   ...props
@@ -412,10 +409,8 @@ function FacetedContent({
       {...props}
     >
       <Command
-        shouldFilter={shouldFilter}
         filter={filter}
         loop={loop}
-        label={label}
         className="gap-0.5 bg-transparent p-0.5"
       >
         {children}
@@ -427,54 +422,19 @@ function FacetedContent({
   );
 }
 
-interface FacetedInputProps extends React.ComponentProps<
-  typeof CommandPrimitive.Input
-> {
+interface FacetedInputProps extends React.ComponentProps<typeof CommandInput> {
   variant?: 'default' | 'line';
 }
 
 function FacetedInput({
   variant = 'default',
   className,
-  ref,
   ...props
 }: FacetedInputProps) {
   const store = useFacetedStore('FacetedInput');
   const label = props['aria-label'] ?? props.placeholder;
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const composedRef = useMergedRefs(ref, inputRef);
 
-  React.useEffect(() => {
-    const input = inputRef.current;
-    const root = input?.closest('[cmdk-root]');
-    if (!input || !root) return;
-
-    // cmdk's own aria-activedescendant lags behind and targets the item wrapper.
-    const onSync = () => {
-      const id = root.querySelector(
-        "[cmdk-item][aria-selected='true'] > [role='option']"
-      )?.id;
-      for (const element of [input, root.querySelector('[cmdk-list]')]) {
-        if (!element) continue;
-        if (!id) {
-          element.removeAttribute('aria-activedescendant');
-        } else if (element.getAttribute('aria-activedescendant') !== id) {
-          element.setAttribute('aria-activedescendant', id);
-        }
-      }
-    };
-
-    onSync();
-    const observer = new MutationObserver(onSync);
-    observer.observe(root, {
-      subtree: true,
-      childList: true,
-      attributeFilter: ['aria-selected', 'aria-activedescendant'],
-    });
-    return () => observer.disconnect();
-  }, []);
-
-  useIsoLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     store.sync({ label });
     return () => store.sync({ label: undefined });
   }, [store, label]);
@@ -487,9 +447,9 @@ function FacetedInput({
         className="-mx-0.5 -mt-0.5 mb-0.5 flex h-9 items-center gap-2 border-b px-3.5"
       >
         <IconSearch className="text-muted-foreground size-4 shrink-0" />
-        <CommandPrimitive.Input
-          ref={composedRef}
+        <CommandPrimitive.CommandInput
           data-slot="faceted-input"
+          aria-label={label}
           className={cn(
             'placeholder:text-muted-foreground h-full w-full bg-transparent text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
             className
@@ -501,28 +461,18 @@ function FacetedInput({
   }
 
   return (
-    <CommandInput
-      ref={composedRef}
-      data-slot="faceted-input"
-      className={className}
-      {...props}
-    />
+    <CommandInput data-slot="faceted-input" className={className} {...props} />
   );
 }
 
-function FacetedList({
-  label: labelProp,
-  ...props
-}: React.ComponentProps<typeof CommandList>) {
+function FacetedList(props: React.ComponentProps<typeof CommandList>) {
   const store = useFacetedStore('FacetedList');
-  const label = useFacetedStoreSelector(store, (state) => state.label);
   const multiple = useFacetedStoreSelector(store, (state) => state.multiple);
 
   return (
     <CommandList
       data-slot="faceted-list"
       aria-multiselectable={multiple || undefined}
-      label={labelProp ?? label}
       {...props}
     />
   );
@@ -532,15 +482,29 @@ function FacetedEmpty({ ...props }: React.ComponentProps<typeof CommandEmpty>) {
   return <CommandEmpty data-slot="faceted-empty" {...props} />;
 }
 
-function FacetedLoading({
+function FacetedGroup({ ...props }: React.ComponentProps<typeof CommandGroup>) {
+  return <CommandGroup data-slot="faceted-group" {...props} />;
+}
+
+interface FacetedCommandItemProps extends Omit<
+  React.ComponentProps<typeof CommandPrimitive.CommandItem>,
+  'className'
+> {
+  className?: string;
+  selected?: boolean;
+}
+
+function FacetedCommandItem({
+  selected,
   className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Loading>) {
+}: FacetedCommandItemProps) {
   return (
-    <CommandPrimitive.Loading
-      data-slot="faceted-loading"
+    <CommandPrimitive.CommandItem
+      // ui-sdk marks the highlighted item with aria-selected, so the chosen state is aria-checked.
+      aria-checked={selected}
       className={cn(
-        'text-muted-foreground py-6 text-center text-sm',
+        "group/command-item data-highlighted:bg-muted data-highlighted:text-foreground data-highlighted:*:[svg]:text-foreground relative flex cursor-default items-center gap-1.5 rounded-sm px-1.5 py-1 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
@@ -548,76 +512,7 @@ function FacetedLoading({
   );
 }
 
-function FacetedGroup({ ...props }: React.ComponentProps<typeof CommandGroup>) {
-  return <CommandGroup data-slot="faceted-group" {...props} />;
-}
-
-interface FacetedCommandItemProps extends React.ComponentProps<
-  typeof CommandPrimitive.Item
-> {
-  selected?: boolean;
-}
-
-function FacetedCommandItem({
-  selected,
-  disabled,
-  className,
-  children,
-  onPointerDownCapture,
-  onMouseDown,
-  onSelect,
-  ...props
-}: FacetedCommandItemProps) {
-  const optionId = React.useId();
-
-  return (
-    <CommandPrimitive.Item
-      disabled={disabled}
-      className={cn(
-        "group/command-item data-selected:bg-muted data-selected:text-foreground data-selected:*:[svg]:text-foreground relative flex cursor-default items-center gap-1.5 rounded-sm px-1.5 py-1 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className
-      )}
-      {...mergeProps<'div'>(
-        {
-          onPointerDownCapture(event) {
-            // A focusable item steals the input on pointerdown.
-            event.preventDefault();
-            if (event.pointerType === 'touch') return;
-            event.currentTarget
-              .closest('[cmdk-root]')
-              ?.querySelector<HTMLInputElement>('[cmdk-input]')
-              ?.focus();
-          },
-          onMouseDown(event) {
-            // iOS Safari can emit a synthetic mousedown without a pointerdown.
-            event.preventDefault();
-          },
-        },
-        { onPointerDownCapture, onMouseDown }
-      )}
-      onSelect={onSelect}
-      {...props}
-      {...{ asChild: true }}
-    >
-      {/* cmdk marks the highlighted item with aria-selected, so the option is an inner element. */}
-      <div role="none" aria-disabled={disabled || undefined}>
-        <div
-          role="option"
-          id={optionId}
-          aria-selected={selected}
-          aria-disabled={disabled || undefined}
-          className="justify-[inherit] group-data-selected/command-item:*:[svg]:text-foreground flex min-w-0 flex-1 items-center gap-[inherit]"
-        >
-          {children}
-        </div>
-      </div>
-    </CommandPrimitive.Item>
-  );
-}
-
-interface FacetedItemProps extends React.ComponentProps<
-  typeof CommandPrimitive.Item
-> {
+interface FacetedItemProps extends Omit<FacetedCommandItemProps, 'selected'> {
   value: string;
 }
 
@@ -632,11 +527,9 @@ function FacetedItem({ value, onSelect, ...props }: FacetedItemProps) {
       data-slot="faceted-item"
       data-checked={isSelected || undefined}
       selected={isSelected}
-      onSelect={() => {
-        if (onSelect) {
-          onSelect(value);
-          return;
-        }
+      value={value}
+      onSelect={(event, details) => {
+        if (onSelect) return onSelect(event, details);
         store.selectItem(value);
       }}
       {...props}
@@ -674,7 +567,7 @@ function FacetedClear({
   children = 'Clear',
   onSelect,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Item>) {
+}: Omit<FacetedCommandItemProps, 'selected'>) {
   const store = useFacetedStore('FacetedClear');
   const hasSelection = useFacetedStoreSelector(
     store,
@@ -690,8 +583,8 @@ function FacetedClear({
         <FacetedCommandItem
           data-slot="faceted-clear"
           className={cn('justify-center text-center', className)}
-          onSelect={(value) => {
-            onSelect?.(value);
+          onSelect={(event, details) => {
+            onSelect?.(event, details);
             store.clear();
           }}
           {...props}
@@ -728,7 +621,6 @@ export {
   FacetedItem,
   FacetedItemIndicator,
   FacetedList,
-  FacetedLoading,
   FacetedSeparator,
   FacetedTrigger,
   FacetedValue,

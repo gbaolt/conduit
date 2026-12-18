@@ -16,7 +16,7 @@ import {
   ComboboxEmpty,
   ComboboxItem,
   ComboboxList,
-  ComboboxValue,
+  comboboxVisibleItems,
   useComboboxAnchor,
 } from '@conduit/ui/components/combobox';
 import {
@@ -35,11 +35,11 @@ import {
   SelectValue,
 } from '@conduit/ui/components/select';
 import { Skeleton } from '@conduit/ui/components/skeleton';
+import { toast } from '@conduit/ui/components/toast';
 import { IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { UserAvatar } from '@/components/user-avatar';
@@ -116,42 +116,42 @@ function CanvasShareDialogInvite({
         <Combobox
           multiple
           autoHighlight
-          items={people}
+          items={people.map((person) => ({
+            value: person,
+            label: person.name,
+          }))}
           value={selected}
           onValueChange={setSelected}
-          itemToStringLabel={(person: Person) => person.name}
+          itemToValue={(person) => person.userId}
+          itemToLabel={(person) => person.name}
           isItemEqualToValue={(a: Person, b: Person) => a.userId === b.userId}
         >
           <ComboboxChips ref={anchor} className="min-w-0 flex-1">
-            <ComboboxValue>
-              {(values: Person[]) => (
-                <>
-                  {values.map((person) => (
-                    <ComboboxChip key={person.userId}>
-                      {person.name}
-                    </ComboboxChip>
-                  ))}
-                  <ComboboxChipsInput
-                    id={inputId}
-                    placeholder={selected.length ? '' : 'Search people'}
-                  />
-                </>
-              )}
-            </ComboboxValue>
+            {selected.map((person) => (
+              <ComboboxChip key={person.userId} value={person}>
+                {person.name}
+              </ComboboxChip>
+            ))}
+            <ComboboxChipsInput
+              id={inputId}
+              placeholder={selected.length ? '' : 'Search people'}
+            />
           </ComboboxChips>
           <ComboboxContent anchor={anchor}>
             <ComboboxEmpty>Everyone already has access.</ComboboxEmpty>
             <ComboboxList>
-              {(person: Person) => (
-                <ComboboxItem key={person.userId} value={person}>
-                  <UserAvatar
-                    name={person.name}
-                    image={person.image}
-                    className="size-5 text-[10px]"
-                  />
-                  <span className="truncate">{person.name}</span>
-                </ComboboxItem>
-              )}
+              {(state) =>
+                comboboxVisibleItems(state.items, people).map((person) => (
+                  <ComboboxItem key={person.userId} value={person}>
+                    <UserAvatar
+                      name={person.name}
+                      image={person.image}
+                      className="size-5 text-[10px]"
+                    />
+                    <span className="truncate">{person.name}</span>
+                  </ComboboxItem>
+                ))
+              }
             </ComboboxList>
           </ComboboxContent>
         </Combobox>

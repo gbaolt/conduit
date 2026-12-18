@@ -10,6 +10,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  comboboxVisibleItems,
 } from '@conduit/ui/components/combobox';
 import {
   Dialog,
@@ -29,12 +30,13 @@ import {
 import { Input } from '@conduit/ui/components/input';
 import { Spinner } from '@conduit/ui/components/spinner';
 import { Textarea } from '@conduit/ui/components/textarea';
+import { toast } from '@conduit/ui/components/toast';
 import { cn } from '@conduit/ui/lib/utils';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import React from 'react';
-import { toast } from 'sonner';
 
+import { CodeTokens, useCodeLines } from '@/components/code-block';
 import {
   RecipientsField,
   recipientsFieldTitle,
@@ -78,12 +80,14 @@ function useLanguages(open: boolean) {
 }
 
 /**
- * Line numbers beside the content, scrolled with it. While lines wrap, each number stands as tall as its line,
- * measured from a hidden copy of the text at the textarea's width.
+ * The content as `CodeBlockContent` highlights it, with a transparent textarea over the code that takes the
+ * typing, caret and selection. Both sit in one grid cell inside one scroller, so a wrapped line's number grows
+ * with it and nothing has to sync scroll positions.
  */
 function SnippetContent({
   id,
   value,
+  language,
   wrap,
   invalid,
   describedBy,
@@ -91,87 +95,73 @@ function SnippetContent({
 }: {
   id: string;
   value: string;
+  language: string;
   wrap: boolean;
   invalid: boolean;
   describedBy?: string;
   onChange: (value: string) => void;
 }) {
-  const gutter = React.useRef<HTMLDivElement>(null);
-  const area = React.useRef<HTMLTextAreaElement>(null);
-  const copy = React.useRef<HTMLDivElement>(null);
-  const lines = value.split('\n');
-  const [heights, setHeights] = React.useState<number[]>([]);
-
-  React.useLayoutEffect(() => {
-    const textarea = area.current;
-    const mirror = copy.current;
-    if (!wrap || !textarea || !mirror) return;
-    const measure = () => {
-      const style = getComputedStyle(textarea);
-      mirror.style.width = `${textarea.clientWidth}px`;
-      mirror.style.paddingInline = `${style.paddingLeft} ${style.paddingRight}`;
-      setHeights(
-        Array.from(mirror.children, (row) => (row as HTMLElement).offsetHeight)
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(textarea);
-    return () => observer.disconnect();
-  }, [wrap, value]);
+  const lines = useCodeLines(value, language, 'draft');
+  const gutter = {
+    '--gutter': `calc(${String(lines.length).length}ch + 1.25rem)`,
+  } as React.CSSProperties;
 
   return (
     <div
+      style={gutter}
       className={cn(
-        'border-input focus-within:border-ring focus-within:ring-ring/50 dark:bg-input/30 relative flex h-48 overflow-hidden rounded-lg border focus-within:ring-3 sm:h-64',
+        'border-input focus-within:border-ring focus-within:ring-ring/50 dark:bg-input/30 h-48 scroll-py-2 scroll-ps-[calc(var(--gutter)+0.75rem)] overflow-auto overscroll-contain rounded-lg border font-mono text-sm focus-within:ring-3 sm:h-64',
         invalid && 'border-destructive ring-destructive/20 ring-3'
       )}
     >
       <div
-        ref={gutter}
-        aria-hidden
-        className="text-muted-foreground bg-muted/50 shrink-0 overflow-hidden py-2 ps-3 pe-2 text-right font-mono text-sm leading-5 tabular-nums select-none"
+        className={cn(
+          'grid min-h-full leading-5',
+          wrap ? 'w-full' : 'w-max min-w-full'
+        )}
       >
-        {lines.map((_, index) => (
-          <div
-            key={index}
-            style={wrap ? { height: heights[index] } : undefined}
-          >
-            {index + 1}
-          </div>
-        ))}
-      </div>
-      {wrap && (
         <div
-          ref={copy}
           aria-hidden
-          className="pointer-events-none invisible absolute top-0 left-0 font-mono text-sm leading-5 [overflow-wrap:break-word] whitespace-pre-wrap"
+          className="bg-muted sticky start-0 col-start-1 row-start-1 w-(--gutter)"
+        />
+        <pre
+          aria-hidden
+          dir="ltr"
+          className={cn(
+            'pointer-events-none col-start-1 row-start-1 py-2 pe-3 font-mono',
+            wrap
+              ? '[overflow-wrap:break-word] whitespace-pre-wrap'
+              : 'whitespace-pre'
+          )}
         >
           {lines.map((line, index) => (
-            <div key={index}>{line || ' '}</div>
+            <div key={index} className="flex min-h-5">
+              <span className="text-muted-foreground bg-muted sticky start-0 w-(--gutter) shrink-0 ps-3 pe-2 text-right tabular-nums select-none">
+                {index + 1}
+              </span>
+              <span className="min-w-0 flex-1 ps-3">
+                <CodeTokens line={line} />
+              </span>
+            </div>
           ))}
-        </div>
-      )}
-      <Textarea
-        ref={area}
-        id={id}
-        value={value}
-        wrap={wrap ? 'soft' : 'off'}
-        spellCheck={false}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
-        placeholder="Paste or write code or text"
-        className={cn(
-          '[field-sizing:fixed] h-full min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent font-mono text-sm leading-5 focus-visible:ring-0 aria-invalid:ring-0 md:text-sm dark:bg-transparent',
-          wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'
-        )}
-        onChange={(event) => onChange(event.target.value)}
-        onScroll={(event) => {
-          if (gutter.current) {
-            gutter.current.scrollTop = event.currentTarget.scrollTop;
-          }
-        }}
-      />
+        </pre>
+        <Textarea
+          id={id}
+          value={value}
+          rows={1}
+          dir="ltr"
+          wrap={wrap ? 'soft' : 'off'}
+          spellCheck={false}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          placeholder="Paste or write code or text"
+          className={cn(
+            'caret-foreground col-start-1 row-start-1 [field-sizing:fixed] min-h-0 w-full min-w-0 resize-none overflow-hidden rounded-none border-0 bg-transparent py-2 ps-[calc(var(--gutter)+0.75rem)] pe-3 font-mono text-sm leading-5 text-transparent focus-visible:ring-0 aria-invalid:ring-0 md:text-sm dark:bg-transparent',
+            wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'
+          )}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </div>
     </div>
   );
 }
@@ -209,6 +199,7 @@ export function SnippetDialog({
   const languages = useLanguages(open);
   const [title, setTitle] = React.useState('');
   const [type, setType] = React.useState<SnippetLanguage>(AUTO);
+  const types = [AUTO, PLAIN_TEXT, ...languages];
   const [content, setContent] = React.useState('');
   const [wrap, setWrap] = React.useState(false);
   const ids = {
@@ -256,7 +247,7 @@ export function SnippetDialog({
             {
               action: {
                 label: 'Open',
-                onClick: () =>
+                onAction: () =>
                   router.push(
                     `/${room.kind === 'dm' ? 'dms' : 'channels'}/${room.id}` as Route
                   ),
@@ -347,16 +338,15 @@ export function SnippetDialog({
                 <FieldLabel>Type</FieldLabel>
                 <Combobox
                   autoHighlight
-                  items={[AUTO, PLAIN_TEXT, ...languages]}
+                  items={types.map((item) => ({
+                    value: item,
+                    label: item.name,
+                  }))}
                   value={type}
-                  onValueChange={(next: SnippetLanguage | null) =>
-                    setType(next ?? AUTO)
-                  }
-                  itemToStringLabel={(item: SnippetLanguage) => item.name}
-                  isItemEqualToValue={(
-                    a: SnippetLanguage,
-                    b: SnippetLanguage
-                  ) => a.id === b.id}
+                  onValueChange={(next) => setType(next ?? AUTO)}
+                  itemToValue={(item) => item.id}
+                  itemToLabel={(item) => item.name}
+                  isItemEqualToValue={(a, b) => a.id === b.id}
                 >
                   <ComboboxInput
                     aria-label="Type"
@@ -365,11 +355,13 @@ export function SnippetDialog({
                   <ComboboxContent>
                     <ComboboxEmpty>No language by that name.</ComboboxEmpty>
                     <ComboboxList>
-                      {(item: SnippetLanguage) => (
-                        <ComboboxItem key={item.id} value={item}>
-                          {item.name}
-                        </ComboboxItem>
-                      )}
+                      {(state) =>
+                        comboboxVisibleItems(state.items, types).map((item) => (
+                          <ComboboxItem key={item.id} value={item}>
+                            {item.name}
+                          </ComboboxItem>
+                        ))
+                      }
                     </ComboboxList>
                   </ComboboxContent>
                 </Combobox>
@@ -380,6 +372,7 @@ export function SnippetDialog({
               <SnippetContent
                 id={ids.content}
                 value={content}
+                language={language.id}
                 wrap={wrap}
                 invalid={tooLarge}
                 describedBy={tooLarge ? ids.size : undefined}

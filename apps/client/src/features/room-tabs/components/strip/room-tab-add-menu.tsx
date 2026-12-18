@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import { toast } from '@conduit/ui/components/toast';
 import {
   Tooltip,
   TooltipContent,
@@ -23,7 +24,6 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { toast } from 'sonner';
 
 import { useCreateCanvas } from '@/services/canvases/hooks';
 import { roomCanvasesQuery } from '@/services/canvases/queries';

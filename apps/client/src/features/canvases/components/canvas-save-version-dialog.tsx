@@ -12,9 +12,9 @@ import {
 } from '@conduit/ui/components/dialog';
 import { Field, FieldLabel } from '@conduit/ui/components/field';
 import { Input } from '@conduit/ui/components/input';
+import { toast } from '@conduit/ui/components/toast';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { type FormEvent, useId, useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { useCreateCanvasVersion } from '@/services/canvases/hooks';

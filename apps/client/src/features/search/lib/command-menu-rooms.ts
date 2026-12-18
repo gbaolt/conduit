@@ -1,5 +1,5 @@
 import type { Dm, Room, SidebarEntry } from '@conduit/contract';
-import { defaultFilter } from 'cmdk';
+import { fuzzyScore } from '@ui-sdk/react/text-match';
 import type { Route } from 'next';
 
 import { isUnread } from '@/services/activity/queries';
@@ -94,8 +94,8 @@ export function emptyQueryRooms(rooms: readonly CommandMenuRoom[]) {
   return { recent, unread, rest };
 }
 
-/** cmdk's fuzzy score for a typed query, with starred conversations breaking ties. */
+/** ui-sdk's fuzzy score for a typed query, with starred conversations breaking ties. */
 export function commandMenuScore(room: CommandMenuRoom, search: string) {
-  const score = defaultFilter(room.label, search);
+  const score = fuzzyScore(room.label, search);
   return score > 0 && room.starred ? score + STARRED_BONUS : score;
 }

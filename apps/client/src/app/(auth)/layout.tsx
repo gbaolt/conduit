@@ -1,6 +1,6 @@
 import { Brand } from '@conduit/ui/components/brand';
 import { Button } from '@conduit/ui/components/button';
-import { Toaster } from '@conduit/ui/components/sonner';
+import { Toaster } from '@conduit/ui/components/toast';
 import { IconChevronLeft } from '@tabler/icons-react';
 import Image from 'next/image';
 import { Suspense } from 'react';
@@ -39,7 +39,6 @@ export default function AuthLayout({
 
             <Button
               variant="ghost"
-              nativeButton={false}
               className="text-background! gap-1.5 hover:bg-blue-500/20! has-data-[icon=inline-start]:ps-1.5"
               render={<a href={getMarketingBaseUrl()} />}
             >
@@ -64,7 +63,7 @@ export default function AuthLayout({
         <Suspense>{children}</Suspense>
       </main>
 
-      <Toaster richColors closeButton theme="light" />
+      <Toaster />
     </ThemeProvider>
   );
 }

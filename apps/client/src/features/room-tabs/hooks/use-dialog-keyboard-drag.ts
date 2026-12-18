@@ -16,7 +16,7 @@ const DRAG_KEYS = new Set([
 ]);
 
 /**
- * Lets a keyboard drag work inside a dialog. dnd-kit's keyboard sensor reads keys on the document, but a base-ui
+ * Lets a keyboard drag work inside a dialog. dnd-kit's keyboard sensor reads keys on the document, but a
  * dialog stops arrow keys at its popup and closes on Escape. While a row is picked up by keyboard, the list stops
  * those keys and hands the document a copy that carries only the key's `code`. dnd-kit reads `code`, and the
  * dialog reads `key`, so the copy moves or drops the row and the dialog ignores it.

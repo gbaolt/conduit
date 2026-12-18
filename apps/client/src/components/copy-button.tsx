@@ -44,7 +44,11 @@ export function CopyStateIcon({
   );
 }
 
-export type CopyButtonProps = ComponentProps<typeof Button> & {
+export type CopyButtonProps = Omit<
+  ComponentProps<typeof Button>,
+  'children'
+> & {
+  children?: ReactNode;
   /** The text to copy, or a function that returns it. */
   text: string | (() => string);
   onCopySuccess?: (text: string) => void;
@@ -71,9 +75,9 @@ export function CopyButton({
       <Button
         className={cn('text-muted-foreground will-change-transform', className)}
         size={size}
-        onClick={(event) => {
+        onClick={(event, details) => {
           copy(text);
-          onClick?.(event);
+          onClick?.(event, details);
         }}
         aria-label="Copy"
         {...props}

@@ -1,10 +1,10 @@
 'use client';
 
+import { toast } from '@conduit/ui/components/toast';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { mergeRegister } from '@lexical/utils';
 import { COLLABORATION_TAG, HISTORY_MERGE_TAG } from 'lexical';
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { toast } from 'sonner';
 
 import { useSaveCanvasSnapshot } from '@/services/canvases/hooks';
 

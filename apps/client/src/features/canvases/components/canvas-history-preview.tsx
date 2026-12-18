@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from '@conduit/ui/components/alert-dialog';
 import { Button } from '@conduit/ui/components/button';
+import { toast } from '@conduit/ui/components/toast';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
 import { LexicalExtensionComposer } from '@lexical/react/LexicalExtensionComposer';
@@ -18,7 +19,6 @@ import { IconArrowBackUp, IconX } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { defineExtension, type LexicalEditor } from 'lexical';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { CalloutPlugin } from '@/components/editor/plugins/callout-plugin';

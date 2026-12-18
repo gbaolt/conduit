@@ -85,7 +85,6 @@ export function SettingsNav() {
         variant="ghost"
         size="sm"
         aria-label="Back to workspace"
-        nativeButton={false}
         render={<Link href="/" />}
         className="m-2 w-fit"
       >

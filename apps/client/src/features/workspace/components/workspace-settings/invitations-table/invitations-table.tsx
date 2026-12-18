@@ -10,10 +10,10 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@conduit/ui/components/empty';
+import { toast } from '@conduit/ui/components/toast';
 import { IconFilterOff } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useMemo } from 'react';
-import { toast } from 'sonner';
 
 import { DataTable } from '@/components/data-table/data-table';
 import { DataTableAdvancedToolbar } from '@/components/data-table/data-table-advanced-toolbar';

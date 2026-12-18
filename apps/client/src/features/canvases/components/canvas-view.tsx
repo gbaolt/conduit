@@ -10,6 +10,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@conduit/ui/components/empty';
+import { toast } from '@conduit/ui/components/toast';
 import { ORPCError } from '@orpc/client';
 import { IconAlertTriangle, IconLayoutBoard } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,7 +18,6 @@ import type { LexicalEditor } from 'lexical';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { messagePath } from '@/features/messages/lib/message-link';

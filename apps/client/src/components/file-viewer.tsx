@@ -86,7 +86,6 @@ export function FileViewer({
                 <Button
                   variant="outline"
                   size="sm"
-                  nativeButton={false}
                   render={
                     <a
                       href={url.downloadUrl}

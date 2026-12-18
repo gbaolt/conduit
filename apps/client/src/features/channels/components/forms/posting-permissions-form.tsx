@@ -8,17 +8,17 @@ import type {
 import { Button } from '@conduit/ui/components/button';
 import { FieldGroup } from '@conduit/ui/components/field';
 import { SelectItem } from '@conduit/ui/components/select';
+import { toast } from '@conduit/ui/components/toast';
 import { useForm } from 'react-hook-form';
-import { toast } from 'sonner';
 
 import { StatusButton } from '@/components/async/status-button';
 import { FormSelect } from '@/components/form/form-select';
 import { useSetChannelPermissions } from '@/services/channels/hooks';
 
-const AUDIENCE_LABELS: Record<ChannelAudience, string> = {
-  everyone: 'Everyone',
-  managers: 'Managers and admins',
-};
+const AUDIENCE_ITEMS: { value: ChannelAudience; label: string }[] = [
+  { value: 'everyone', label: 'Everyone' },
+  { value: 'managers', label: 'Managers and admins' },
+];
 
 export const PERMISSIONS: {
   key: keyof ChannelPermissions;
@@ -79,7 +79,7 @@ export function PostingPermissionsForm({
             control={control}
             name={key}
             label={label}
-            items={AUDIENCE_LABELS}
+            items={AUDIENCE_ITEMS}
             orientation="horizontal"
             size="sm"
             className="w-48 shrink-0"

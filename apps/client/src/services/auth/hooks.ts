@@ -1,9 +1,9 @@
 'use client';
 
+import { toast } from '@conduit/ui/components/toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
 
 import { withCallbackURL } from '@/lib/callback-url';
 import { clearDraftCopies } from '@/services/activity/draft-saves';

@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@conduit/ui/components/button';
-import { useDirection } from '@conduit/ui/components/direction';
 import {
   InputGroup,
   InputGroupInput,
@@ -61,7 +60,6 @@ function DataTableSliderFilterContent<TData extends RowData>({
 }: DataTableSliderFilterProps<TData> & {
   columnFilterValue: unknown;
 }) {
-  const dir = useDirection();
   const id = React.useId();
 
   const numberMeta = getColumnNumberOptions(column.columnDef.meta);
@@ -225,7 +223,6 @@ function DataTableSliderFilterContent<TData extends RowData>({
       </PopoverTrigger>
       <PopoverContent
         aria-label={`${title} filter`}
-        dir={dir}
         align="start"
         className="flex w-auto flex-col gap-4"
       >

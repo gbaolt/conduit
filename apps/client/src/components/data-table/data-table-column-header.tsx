@@ -1,6 +1,5 @@
 'use client';
 
-import { useDirection } from '@conduit/ui/components/direction';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -86,8 +85,6 @@ function DataTableColumnHeaderMenu<TData extends RowData, TValue>({
   sortDirection,
   ...props
 }: DataTableColumnHeaderMenuProps<TData, TValue>) {
-  const dir = useDirection();
-
   function onSortDirectionChange(direction: SortDirection) {
     if (sortDirection === direction) {
       column.clearSorting();
@@ -108,7 +105,7 @@ function DataTableColumnHeaderMenu<TData extends RowData, TValue>({
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          'hover:bg-accent focus-visible:ring-ring/50 data-popup-open:bg-accent [&_svg]:text-muted-foreground -ms-1.5 flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 outline-none focus-visible:ring-3 rtl:flex-row-reverse [&_svg]:size-4 [&_svg]:shrink-0',
+          'hover:bg-accent focus-visible:ring-ring/50 data-open:bg-accent [&_svg]:text-muted-foreground -ms-1.5 flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 outline-none focus-visible:ring-3 rtl:flex-row-reverse [&_svg]:size-4 [&_svg]:shrink-0',
           className
         )}
         title={label}
@@ -118,7 +115,6 @@ function DataTableColumnHeaderMenu<TData extends RowData, TValue>({
         {column.getCanSort() && <SortIcon direction={sortDirection} />}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        dir={dir}
         align="start"
         className="data-closed:fill-mode-forwards w-28"
       >

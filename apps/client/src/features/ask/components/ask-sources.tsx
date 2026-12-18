@@ -199,7 +199,7 @@ export function AskSources({
           <Button
             variant="ghost"
             size="xs"
-            className="text-muted-foreground self-start [&>svg]:transition-transform [&>svg]:duration-150 [&[data-panel-open]>svg]:rotate-90"
+            className="text-muted-foreground self-start [&>svg]:transition-transform [&>svg]:duration-150 [&[data-open]>svg]:rotate-90"
           />
         }
       >

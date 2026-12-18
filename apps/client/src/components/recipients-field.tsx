@@ -9,7 +9,7 @@ import {
   ComboboxEmpty,
   ComboboxItem,
   ComboboxList,
-  ComboboxValue,
+  comboboxVisibleItems,
   useComboboxAnchor,
 } from '@conduit/ui/components/combobox';
 import {
@@ -84,73 +84,69 @@ export function RecipientsField({
   const anchor = useComboboxAnchor();
   const [query, setQuery] = useState('');
   const [highlighted, setHighlighted] = useState<Recipient>();
+  const chips = chipsOf(to);
 
   return (
     <Combobox
       multiple
       autoHighlight
       defaultOpen={autoFocus}
-      items={recipients}
-      value={chipsOf(to)}
-      onValueChange={(next: Recipient[]) => {
+      items={recipients.map((row) => ({ value: row, label: labelOf(row) }))}
+      value={chips}
+      onValueChange={(next) => {
         onChange(choose(to, next));
         setQuery('');
       }}
-      inputValue={query}
-      onInputValueChange={setQuery}
-      onItemHighlighted={setHighlighted}
-      // The list stays open for the next pick. Closing on a pick also freezes the old query in Base UI 1.7
-      // when typing reopens the list before it finishes closing.
-      onOpenChange={(open, details) => {
-        if (!open && details.reason === 'item-press') details.cancel();
-      }}
-      itemToStringLabel={labelOf}
-      isItemEqualToValue={(a: Recipient, b: Recipient) => a.key === b.key}
-      filter={matchesQuery}
+      query={query}
+      onQueryChange={setQuery}
+      onHighlight={(row) => setHighlighted(row ?? undefined)}
+      itemToValue={(row) => row.key}
+      itemToLabel={labelOf}
+      isItemEqualToValue={(a, b) => a.key === b.key}
+      filter={(item, text) => matchesQuery(item.value, text)}
     >
       <ComboboxChips ref={anchor} className={className}>
-        <ComboboxValue>
-          {(chips: Recipient[]) => (
-            <>
-              {chips.map((chip) => (
-                <ComboboxChip key={chip.key}>
-                  {recipientsFieldTitle(chip)}
-                </ComboboxChip>
-              ))}
-              <ComboboxChipsInput
-                ref={inputRef}
-                autoFocus={autoFocus}
-                aria-label={label}
-                placeholder={chips.length ? '' : '#a-channel or @somebody'}
-              />
-            </>
-          )}
-        </ComboboxValue>
+        {chips.map((chip) => (
+          <ComboboxChip key={chip.key} value={chip}>
+            {recipientsFieldTitle(chip)}
+          </ComboboxChip>
+        ))}
+        <ComboboxChipsInput
+          ref={inputRef}
+          autoFocus={autoFocus}
+          aria-label={label}
+          placeholder={chips.length ? '' : '#a-channel or @somebody'}
+        />
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
         <ComboboxEmpty>No channels or people match.</ComboboxEmpty>
         <ComboboxList>
-          {(row: Recipient) => (
-            <ComboboxItem
-              key={row.key}
-              value={row}
-              className="gap-2.5 px-2 py-1.5"
-            >
-              <RecipientsFieldGlyph row={row} />
-              <MentionItemLabel>
-                {labelOf(row)}
-                {row.kind === 'person' && row.isViewer && (
-                  <span className="text-muted-foreground font-normal">
-                    {' '}
-                    (you)
-                  </span>
+          {(state) =>
+            comboboxVisibleItems(state.items, recipients).map((row) => (
+              <ComboboxItem
+                key={row.key}
+                value={row}
+                className="gap-2.5 px-2 py-1.5"
+              >
+                <RecipientsFieldGlyph row={row} />
+                <MentionItemLabel>
+                  {labelOf(row)}
+                  {row.kind === 'person' && row.isViewer && (
+                    <span className="text-muted-foreground font-normal">
+                      {' '}
+                      (you)
+                    </span>
+                  )}
+                </MentionItemLabel>
+                {row.kind === 'person' && (
+                  <PresenceDot
+                    userId={row.person.userId}
+                    className="shrink-0"
+                  />
                 )}
-              </MentionItemLabel>
-              {row.kind === 'person' && (
-                <PresenceDot userId={row.person.userId} className="shrink-0" />
-              )}
-            </ComboboxItem>
-          )}
+              </ComboboxItem>
+            ))
+          }
         </ComboboxList>
         {highlighted && (
           <MentionFooter>
