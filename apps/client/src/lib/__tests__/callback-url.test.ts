@@ -8,12 +8,18 @@ describe('isSafeInternalPath', () => {
     expect(isSafeInternalPath('/')).toBe(true);
   });
 
-  it.each(['//evil.com', '/\\evil.com', '/a\\b', 'https://evil.com', '', null])(
-    'rejects %j',
-    (value) => {
-      expect(isSafeInternalPath(value)).toBe(false);
-    }
-  );
+  it.each([
+    '//evil.com',
+    '/\\evil.com',
+    '/a\\b',
+    '/\t/evil.com',
+    '/\n/evil.com',
+    'https://evil.com',
+    '',
+    null,
+  ])('rejects %j', (value) => {
+    expect(isSafeInternalPath(value)).toBe(false);
+  });
 });
 
 describe('withCallbackURL', () => {
