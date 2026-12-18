@@ -44,8 +44,12 @@ function ColorPickerArea({
       )}
       {...props}
     >
-      {children}
-      <ColorPickerAreaThumb className={thumbClassName} />
+      {(state) => (
+        <>
+          {typeof children === 'function' ? children(state) : children}
+          <ColorPickerAreaThumb className={thumbClassName} />
+        </>
+      )}
     </ColorPickerAreaPrimitive>
   );
 }
