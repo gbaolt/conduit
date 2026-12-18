@@ -1,5 +1,6 @@
 'use client';
 
+import { reorderList } from '@conduit/ui/lib/reorder';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   type Active,
@@ -39,6 +40,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS, isKeyboardEvent } from '@dnd-kit/utilities';
+import { createParts } from '@ui-sdk/react/primitive';
 import {
   mergeProps,
   renderElement,
@@ -70,6 +72,11 @@ const orientationKeys = {
   horizontal: 'left and right arrow keys',
   mixed: 'arrow keys',
 };
+
+const { Root: ReorderList, Item: ReorderItem } = createParts(reorderList, {
+  root: 'div',
+  item: 'div',
+});
 
 const ROOT_NAME = 'Sortable';
 const CONTENT_NAME = 'SortableContent';
@@ -109,6 +116,7 @@ interface GetItemValue<T> {
 
 type SortableProps<T> = DndContextProps &
   (T extends object ? GetItemValue<T> : Partial<GetItemValue<T>>) & {
+    label: string;
     value: T[];
     onValueChange?: (items: T[]) => void;
     onMove?: (
@@ -196,6 +204,7 @@ function useSortableAnnouncements<T>({
 }
 
 function Sortable<T>({
+  label,
   value,
   onValueChange,
   collisionDetection,
@@ -326,21 +335,40 @@ function Sortable<T>({
     <SortableRootContext.Provider
       value={contextValue as SortableRootContextValue<unknown>}
     >
-      <DndContext
-        collisionDetection={collisionDetection ?? config.collisionDetection}
-        modifiers={modifiers ?? config.modifiers}
-        sensors={sensors}
-        {...props}
-        id={id}
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
-        accessibility={{
-          announcements,
-          screenReaderInstructions,
-          ...accessibility,
+      <ReorderList
+        className="contents"
+        aria-label={label}
+        value={items.map(String)}
+        items={value.map((item, index) => ({
+          value: String(items[index]),
+          label: getItemLabelProp?.(item) ?? String(items[index]),
+        }))}
+        disabled={
+          !onValueChange || items.length < 2 || !!onMove || activeId !== null
+        }
+        onValueChange={(order) => {
+          const byKey = new Map(
+            value.map((item, index) => [String(items[index]), item])
+          );
+          onValueChange?.(order.map((key) => byKey.get(key)!));
         }}
-      />
+      >
+        <DndContext
+          collisionDetection={collisionDetection ?? config.collisionDetection}
+          modifiers={modifiers ?? config.modifiers}
+          sensors={sensors}
+          {...props}
+          id={id}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onDragCancel={onDragCancel}
+          accessibility={{
+            announcements,
+            screenReaderInstructions,
+            ...accessibility,
+          }}
+        />
+      </ReorderList>
     </SortableRootContext.Provider>
   );
 }
@@ -537,7 +565,11 @@ function SortableItem({
 
   return (
     <SortableItemContext.Provider value={itemContext}>
-      {element}
+      {inSortableOverlay ? (
+        element
+      ) : (
+        <ReorderItem value={String(value)} render={element} />
+      )}
     </SortableItemContext.Provider>
   );
 }

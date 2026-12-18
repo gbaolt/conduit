@@ -197,10 +197,13 @@ export function ManageTabsList({
         <ManageTabsRow key={row.key} row={row} edit={edit} />
       ))}
       <Sortable
+        label="Manage tab order"
         value={movable}
         getItemValue={(row: RoomTabRow) => row.key}
         getItemLabel={roomTabTitle}
-        onValueChange={(next) => edit?.reorder([...pinned, ...next])}
+        onValueChange={
+          edit ? (next) => edit.reorder([...pinned, ...next]) : undefined
+        }
         sensors={sensors}
         {...keyboardDrag}
       >

@@ -70,6 +70,7 @@ export function RoomTabStripSortable({
   return (
     <RoomTabStripContext value>
       <Sortable
+        label="Room tab order"
         value={tabs}
         getItemLabel={getTabLabel}
         // The announcer's hidden nodes go to the body, not into the tablist. They render only after mount.

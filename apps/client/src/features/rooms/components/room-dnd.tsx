@@ -160,6 +160,7 @@ export function RoomDnd({
     <RoomDndContext value={{ accepts, sorting }}>
       {/* Sortable gives its context an id from useId, so the server and the client render agree on it. */}
       <Sortable
+        label="Sidebar section order"
         value={sections}
         getItemValue={(section) => section.id}
         getItemLabel={(section) => section.name}
