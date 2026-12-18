@@ -1,6 +1,9 @@
 'use client';
 
-import { Input } from '@conduit/ui/components/input';
+import {
+  NumberInput,
+  NumberInputControl,
+} from '@conduit/ui/components/number-input';
 import { cn } from '@conduit/ui/lib/utils';
 import type { Column, RowData } from '@tanstack/react-table';
 import * as React from 'react';
@@ -118,38 +121,42 @@ export function DataTableRangeFilter<TData extends RowData>({
       {...props}
       onBlur={onContainerBlur}
     >
-      <Input
-        id={`${inputId}-min`}
-        type="number"
-        aria-label={`${meta?.label} minimum value`}
-        aria-invalid={(showInvalid && drafts[0] !== null) || undefined}
-        data-slot="data-table-range-filter-min"
-        inputMode="numeric"
-        placeholder={bounds?.min?.toString() ?? 'Min'}
-        className="h-8 w-full min-w-20"
-        value={startInput}
-        onChange={(event) => onDraftChange(0, event.target.value)}
-        onKeyDown={onInputKeyDown}
-      />
+      <NumberInput
+        className="w-full min-w-0"
+        value={startInput === '' ? null : Number(startInput)}
+        onValueChange={(value) => onDraftChange(0, value?.toString() ?? '')}
+      >
+        <NumberInputControl
+          id={`${inputId}-min`}
+          aria-label={`${meta?.label} minimum value`}
+          aria-invalid={(showInvalid && drafts[0] !== null) || undefined}
+          data-slot="data-table-range-filter-min"
+          placeholder={bounds?.min?.toString() ?? 'Min'}
+          className="h-8 w-full min-w-20"
+          onKeyDown={onInputKeyDown}
+        />
+      </NumberInput>
       <span
         data-slot="data-table-range-filter-separator"
         className="text-muted-foreground shrink-0 text-sm"
       >
         to
       </span>
-      <Input
-        id={`${inputId}-max`}
-        type="number"
-        aria-label={`${meta?.label} maximum value`}
-        aria-invalid={(showInvalid && drafts[1] !== null) || undefined}
-        data-slot="data-table-range-filter-max"
-        inputMode="numeric"
-        placeholder={bounds?.max?.toString() ?? 'Max'}
-        className="h-8 w-full min-w-20"
-        value={endInput}
-        onChange={(event) => onDraftChange(1, event.target.value)}
-        onKeyDown={onInputKeyDown}
-      />
+      <NumberInput
+        className="w-full min-w-0"
+        value={endInput === '' ? null : Number(endInput)}
+        onValueChange={(value) => onDraftChange(1, value?.toString() ?? '')}
+      >
+        <NumberInputControl
+          id={`${inputId}-max`}
+          aria-label={`${meta?.label} maximum value`}
+          aria-invalid={(showInvalid && drafts[1] !== null) || undefined}
+          data-slot="data-table-range-filter-max"
+          placeholder={bounds?.max?.toString() ?? 'Max'}
+          className="h-8 w-full min-w-20"
+          onKeyDown={onInputKeyDown}
+        />
+      </NumberInput>
     </div>
   );
 }

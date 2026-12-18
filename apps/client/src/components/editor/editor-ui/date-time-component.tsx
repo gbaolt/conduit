@@ -1,13 +1,13 @@
 import { Button } from '@conduit/ui/components/button';
 import { Calendar } from '@conduit/ui/components/calendar';
 import { Checkbox } from '@conduit/ui/components/checkbox';
-import { Input } from '@conduit/ui/components/input';
 import { Label } from '@conduit/ui/components/label';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@conduit/ui/components/popover';
+import { TimeInput } from '@conduit/ui/components/time-input';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { useLexicalNodeSelection } from '@lexical/react/useLexicalNodeSelection';
 import { format, parseISO, setHours, setMinutes } from 'date-fns';
@@ -82,9 +82,9 @@ export default function DateTimeComponent({
     });
   };
 
-  const handleTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleTimeChange = (time: string | null) => {
+    if (!time) return;
     withDateTimeNode((node) => {
-      const time = e.target.value;
       if (!selected) {
         setTimeValue(time);
         return;
@@ -171,10 +171,10 @@ export default function DateTimeComponent({
               htmlFor={`include-time-${nodeKey}`}
               className="flex items-center gap-2"
             >
-              <Input
-                type="time"
+              <TimeInput
+                aria-label="Time"
                 value={timeValue}
-                onChange={handleTimeChange}
+                onValueChange={handleTimeChange}
                 disabled={!includeTime}
                 className="h-7 w-28 px-1.5 text-xs"
               />
