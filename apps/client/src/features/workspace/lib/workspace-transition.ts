@@ -139,19 +139,27 @@ export async function loadWorkspaceLists(queryClient: QueryClient) {
     }
   }
 
-  return { channels, failed: !channels || !dms || !members };
+  return { channels, dms: dms ?? null, failed: !channels || !dms || !members };
 }
 
 /**
- * What the dashboard opens onto when it loads at `pathname`: the room a conversation route shows, or, on
- * `/` from tablet width up, the default channel `DefaultChannelRedirect` opens. Nothing for other routes.
+ * What the dashboard opens onto when it loads at `pathname`: the room a conversation route shows. On `/` it is
+ * the page `restore` names, or, from tablet width up, the default channel `DefaultChannelRedirect` opens.
+ * Nothing for other routes.
  */
 export function enteringOpening(
   pathname: string,
-  channels: { id: string; isDefault: boolean }[] | null
+  channels: { id: string; isDefault: boolean }[] | null,
+  restore: string | null = null
 ): Opening | undefined {
   const roomId = /^\/(?:channels|dms?)\/([^/]+)$/.exec(pathname)?.[1];
   if (roomId) return { route: pathname, roomId, preload: false };
+
+  if (pathname === '/' && restore) {
+    // The route is waited on by pathname, which carries no query.
+    const route = restore.replace(/[?#].*$/, '');
+    return enteringOpening(route, channels) ?? { route, preload: false };
+  }
 
   const home = channels?.find((channel) => channel.isDefault);
   if (pathname !== '/' || !home || !isWide()) return undefined;

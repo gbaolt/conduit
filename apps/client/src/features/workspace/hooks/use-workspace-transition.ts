@@ -8,7 +8,15 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import {
+  endLanding,
+  readLandingVisit,
+  readLastVisit,
+  restorePath,
+  signInEntry,
+} from '@/lib/last-visit';
+import {
   clearWorkspaceCache,
+  fetchActiveWorkspaceId,
   useSwitchWorkspace,
 } from '@/services/workspaces/hooks';
 
@@ -42,16 +50,19 @@ const ENTERING: WorkspaceTransition = {
  * Drives the workspace splash. On a first open or a hard reload it covers the dashboard until the sidebar's
  * lists and the room it opens onto have loaded; a cached reload or an in-app return opens straight onto the
  * page (see `readWorkspaceEntry`). It covers every switch while the old workspace's cache is dropped and the
- * new one's lists and default channel are fetched. A viewer with no active workspace gets the first one, as a switch.
+ * new one's lists and default channel are fetched. A viewer with no active workspace, as right after sign-in,
+ * gets their only workspace or the one they last used in this browser, as a switch, or else chooses on onboarding.
  */
 export function useWorkspaceTransition({
   activeWorkspace,
   isActivePending,
-  firstWorkspace,
+  workspaces,
+  userId,
 }: {
   activeWorkspace: Organization | null;
   isActivePending: boolean;
-  firstWorkspace: Organization | undefined;
+  workspaces: Organization[];
+  userId: string | undefined;
 }) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -104,8 +115,15 @@ export function useWorkspaceTransition({
     // Settings pages sit outside the workspace layout and load their own data.
     if (!pathnameRef.current.startsWith('/settings')) {
       step(72, 'Loading channels & people');
-      const { channels } = await loadWorkspaceLists(queryClient);
-      const opening = enteringOpening(pathnameRef.current, channels);
+      const { channels, dms } = await loadWorkspaceLists(queryClient);
+      const restore =
+        userId &&
+        restorePath(readLandingVisit(userId), workspace.id, { channels, dms });
+      const opening = enteringOpening(
+        pathnameRef.current,
+        channels,
+        restore || null
+      );
       if (opening) {
         step(92, 'Opening workspace');
         await open(opening, id);
@@ -159,11 +177,33 @@ export function useWorkspaceTransition({
     })();
   };
 
+  const openSignInEntry = async () => {
+    const activeId = await fetchActiveWorkspaceId().catch(() => null);
+    const active = workspaces.find(({ id }) => id === activeId);
+    if (active) {
+      if (entry === 'instant') settle();
+      else void enter(active);
+      return;
+    }
+
+    endLanding();
+    const signIn = signInEntry(
+      workspaces,
+      userId ? readLastVisit(userId) : null
+    );
+    if (signIn.kind === 'open') switchWorkspace(signIn.workspace);
+    else if (signIn.kind === 'choose') {
+      // Next keeps this tree hidden while onboarding shows, so entry runs again once a choice brings it back.
+      // The entering splash covers the dashboard until onboarding replaces it.
+      entered.current = false;
+      router.replace('/onboarding');
+    } else finish(null, ticket.current);
+  };
+
   const onActiveSettled = useEffectEvent(() => {
     if (activeWorkspace && entry === 'instant') settle();
     else if (activeWorkspace) void enter(activeWorkspace);
-    else if (firstWorkspace) switchWorkspace(firstWorkspace);
-    else finish(null, ticket.current);
+    else void openSignInEntry();
   });
 
   // Runs once, when Better Auth first knows the active workspace.

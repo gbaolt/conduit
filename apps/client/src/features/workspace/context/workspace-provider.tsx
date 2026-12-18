@@ -1,13 +1,15 @@
 'use client';
 
 import type { Organization } from '@conduit/contract';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { redirect } from 'next/navigation';
 import { createContext, type ReactNode, use, useMemo } from 'react';
 
+import { sessionQuery } from '@/services/auth/queries';
 import { useActiveWorkspace } from '@/services/workspaces/hooks';
 import { workspacesQuery } from '@/services/workspaces/queries';
 
+import { useRecordLastVisit } from '../hooks/use-record-last-visit';
 import { useWorkspaceTransition } from '../hooks/use-workspace-transition';
 
 type WorkspaceContextValue = {
@@ -27,11 +29,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const { data: activeOrganization, isPending } = useActiveWorkspace();
   const activeWorkspace = activeOrganization ?? null;
+  const userId = useQuery(sessionQuery).data?.user.id;
   const { switchWorkspace } = useWorkspaceTransition({
     activeWorkspace,
     isActivePending: isPending,
-    firstWorkspace: workspaces[0],
+    workspaces,
+    userId,
   });
+  useRecordLastVisit(userId, activeWorkspace?.id);
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
