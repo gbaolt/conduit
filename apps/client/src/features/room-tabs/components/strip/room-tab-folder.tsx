@@ -47,7 +47,7 @@ export function RoomTabFolder({
   onOpenCanvas,
   className,
   ...props
-}: ComponentProps<'button'> & {
+}: ComponentProps<typeof Button> & {
   roomId: string;
   folder: RoomFolder;
   onOpenCanvas: (canvasId: string) => void;
@@ -81,8 +81,8 @@ export function RoomTabFolder({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               className={cn(roomTabButtonClass, className)}
               {...props}
             />

@@ -1,11 +1,16 @@
 'use client';
 
-import { Button, buttonVariants } from '@conduit/ui/components/button';
+import { Button } from '@conduit/ui/components/button';
 import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
 } from '@conduit/ui/components/hover-card';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@conduit/ui/components/popover';
 import { toast } from '@conduit/ui/components/toast';
 import { cn } from '@conduit/ui/lib/utils';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
@@ -370,28 +375,20 @@ export function CanvasToc({
 
       {compactSlot &&
         createPortal(
-          <HoverCard
-            open={compactOpen}
-            onOpenChange={setCompactOpen}
-            delay={100}
-            closeDelay={100}
-          >
-            <HoverCardTrigger
+          <Popover open={compactOpen} onOpenChange={setCompactOpen}>
+            <PopoverTrigger
               render={
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
                   aria-label="Outline"
-                  className={cn(
-                    buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-                    'bg-background/80 hover:bg-muted'
-                  )}
-                  onClick={() => setCompactOpen((open) => !open)}
+                  className="bg-background/80 hover:bg-muted"
                 />
               }
             >
               <IconList />
-            </HoverCardTrigger>
-            <HoverCardContent
+            </PopoverTrigger>
+            <PopoverContent
               aria-label="Outline"
               align="end"
               className="w-56 overflow-hidden rounded-md p-0"
@@ -405,8 +402,8 @@ export function CanvasToc({
                 }}
                 onCopyLink={copyLink}
               />
-            </HoverCardContent>
-          </HoverCard>,
+            </PopoverContent>
+          </Popover>,
           compactSlot
         )}
     </>
