@@ -18,25 +18,21 @@ vi.mock('nuqs', async (importOriginal) => ({
 }));
 vi.mock('@/services/channels/queries', () => ({ channelsQuery: {} }));
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: vi
-    .fn()
-    .mockReturnValue({
-      data: [{ id: 'room', name: 'design', memberCount: 2 }],
-    }),
+  useQuery: vi.fn().mockReturnValue({
+    data: [{ id: 'room', name: 'design', memberCount: 2 }],
+  }),
 }));
 vi.mock('@/services/workspaces/hooks', () => ({
-  useWorkspaceMembers: vi
-    .fn()
-    .mockReturnValue({
-      data: [
-        {
-          userId: 'j',
-          name: 'Jane Doe',
-          email: 'jane@example.com',
-          status: 'active',
-        },
-      ],
-    }),
+  useWorkspaceMembers: vi.fn().mockReturnValue({
+    data: [
+      {
+        userId: 'j',
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        status: 'active',
+      },
+    ],
+  }),
 }));
 vi.mock('@/components/user-avatar', () => ({ UserAvatar: () => null }));
 
@@ -78,6 +74,11 @@ it('lets an agent set a search query and choose a channel', async () => {
   await waitFor(() =>
     expect(write).toHaveBeenCalledWith({ q: 'notes in:#design' })
   );
+  const removed = await agent.act({
+    steps: [{ ref: 'Remove in #design', action: 'click' }],
+  });
+  expect(removed.ok, removed.error?.message).toBe(true);
+  await waitFor(() => expect(write).toHaveBeenLastCalledWith({ q: 'notes' }));
 });
 
 it('quotes names with spaces on keyboard selection', async () => {
