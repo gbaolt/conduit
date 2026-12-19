@@ -1,8 +1,8 @@
 # Conduit product requirements
 
-Conduit is team chat with the work built in. Workspaces, channels, threads, and DMs hold the conversation. Canvas, Kanban, and Workflows hold the work that comes out of it. An AI layer connects the two. It catches you up, turns promises and decisions into tasks, and answers questions from what your team already wrote.
+Conduit is team chat with the work built in. Workspaces, channels, threads, and DMs hold the conversation. Canvas and Issues hold the work that comes out of it. An AI layer connects the two. It catches you up, turns promises into issues, logs decisions, and answers questions from what your team already wrote.
 
-Last updated 2026-11-15.
+Last updated 2026-12-19.
 
 ## How to use this document
 
@@ -16,7 +16,7 @@ This file is the project tracker. Every sub-feature has an ID, a status, and the
 
 ## Who Conduit is for
 
-Conduit is for product teams and startups of 5 to 50 people who use it as their main chat. It is built to launch to real teams, so admin controls and metrics are in scope. Billing is not.
+Conduit is for product teams and startups of 5 to 50 people who use it as their main chat. It is built to launch to real teams, so admin controls are in scope. Billing is not.
 
 ## What Slack doesn't do
 
@@ -25,18 +25,19 @@ Slack keeps conversation and work in separate places, and its AI sits beside bot
 - **Catch me up** summarizes everything unread since your last visit, with a link to every source message.
 - **Summaries** cover a thread or a channel over a time range, on demand.
 - **Smart Activity** ranks mentions and replies by urgency and folds the noise together.
-- **Actions and decisions** spots lines like "I'll fix login by Friday" and offers a task on the channel's board with the assignee and due date filled in. Decisions go into a log for the channel.
+- **Actions and decisions** spots lines like "I'll fix login by Friday" and offers an issue in that channel with the assignee and due date filled in. Decisions go into a log for the channel.
 - **Thread to canvas** drafts a spec or meeting notes from a discussion.
 - **Ask Conduit** answers questions from the messages, canvases, and files you can access, and cites each source.
-- **Plain-English workflows** builds a workflow from a description like "when someone posts 'bug' in #support, add a task to the Bugs board".
-- **AI teammates** are agents you add to a conversation. Anyone in that conversation can @mention an agent in a thread, and it replies there.
 
 ## Not now
 
 These are out of scope. Don't start them without a PR that moves them into a milestone.
 
 - Huddles, voice calls, and video calls.
-- An app marketplace. The agent API in M7 is the only integration point.
+- An app marketplace, and integrations with other tools such as Linear or Jira.
+- Workflows, which run steps on a trigger, and building one from a plain-English description. Cut on 2026-12-19.
+- AI teammates, meaning built-in agents, connected agents, an agent API, and an MCP server. Cut on 2026-12-19.
+- An admin analytics page. Cut on 2026-12-19.
 - Shared channels between workspaces.
 - Enterprise features: SAML SSO, retention policies, and eDiscovery.
 - Native mobile apps. The web app works on a phone screen instead.
@@ -64,7 +65,6 @@ These rules apply to every AI feature, including the ones listed under AI later.
 - A workspace admin can turn AI off for the whole workspace.
 - Conduit never uses workspace data to train a model.
 - Conduit pays for the built-in AI features on its own model account.
-- AI teammates run on an API key the workspace provides, or on the team's own servers. Anthropic's terms bar third-party apps from using Claude Free, Pro, or Max logins, so members can't connect a consumer subscription.
 
 ## Success metrics
 
@@ -76,7 +76,7 @@ Targets get set once M2 ships and there is a baseline to measure against.
 | Share of messages that get a reply within 4 hours | Conversations move                    |
 | Days per week an active member opens Conduit      | Conduit is the team's main chat       |
 | Catch-ups opened per active member per week       | Catch me up saves people time         |
-| Share of suggested tasks that members accept      | Actions and decisions finds real work |
+| Share of suggested issues that members accept     | Actions and decisions finds real work |
 
 ## Current stack
 
@@ -95,17 +95,15 @@ AI calls already power summaries, Smart Activity, and Catch me up. Messages are 
 
 Each milestone ships its core features first, then the AI feature that depends on them.
 
-| Milestone                                  | Core features                            | AI feature                  | Status      |
-| ------------------------------------------ | ---------------------------------------- | --------------------------- | ----------- |
-| [Foundations](#foundations)                | Sign-in, workspaces, channels, sections  | None                        | Shipped     |
-| [M0](#m0-workspace-admin)                  | Invitations, member management, settings | None                        | Shipped     |
-| [M1](#m1-messaging)                        | Messages, threads, DMs, realtime         | Summaries                   | Shipped     |
-| [M2](#m2-activity-and-notifications)       | Activity feed, notifications             | Smart Activity, Catch me up | Shipped     |
-| [M3](#m3-files-and-search)                 | Files, search, command menu              | Ask Conduit                 | Shipped     |
-| [M4](#m4-canvas)                           | Canvas                                   | Thread to canvas            | Shipped     |
-| [M5](#m5-kanban)                           | Kanban boards                            | Actions and decisions       | Not started |
-| [M6](#m6-workflows)                        | Workflows                                | Plain-English workflows     | Not started |
-| [M7](#m7-admin-analytics-and-ai-teammates) | Admin analytics                          | AI teammates                | Not started |
+| Milestone                            | Core features                            | AI feature                  | Status      |
+| ------------------------------------ | ---------------------------------------- | --------------------------- | ----------- |
+| [Foundations](#foundations)          | Sign-in, workspaces, channels, sections  | None                        | Shipped     |
+| [M0](#m0-workspace-admin)            | Invitations, member management, settings | None                        | Shipped     |
+| [M1](#m1-messaging)                  | Messages, threads, DMs, realtime         | Summaries                   | Shipped     |
+| [M2](#m2-activity-and-notifications) | Activity feed, notifications             | Smart Activity, Catch me up | Shipped     |
+| [M3](#m3-files-and-search)           | Files, search, command menu              | Ask Conduit                 | Shipped     |
+| [M4](#m4-canvas)                     | Canvas                                   | Thread to canvas            | Shipped     |
+| [M5](#m5-issues)                     | Issues                                   | Actions and decisions       | Not started |
 
 ## Foundations
 
@@ -234,54 +232,40 @@ Canvas templates and Markdown export shipped in [#111](https://github.com/gbaolt
 
 **Exit check.** Two members edit the same canvas at once without losing each other's changes. A thread turned into a canvas keeps a link to every message it drew from.
 
-## M5 Kanban
+## M5 Issues
 
-Tasks that come out of chat need somewhere to live. A board is attached to a channel by default, so Actions and decisions always has a board to put tasks on.
+Work that comes out of chat needs somewhere to live, and it should stay next to the talk that made it. Issues borrows Linear's model and keyboard speed, and fits it to channels and threads. A channel plays the part of a Linear team, so Conduit has no separate team object. The schema and API design go in `docs/plans/issues.md`.
 
-| ID   | Sub-feature                                                                         | Status      | PR  |
-| ---- | ----------------------------------------------------------------------------------- | ----------- | --- |
-| M5.1 | Create a board as a channel tab, or on its own and shared with chosen people        | Not started |     |
-| M5.2 | Rename and reorder columns, and drag tasks between them                             | Not started |     |
-| M5.3 | A task has a title, a description, an assignee, a due date, labels, and a checklist | Not started |     |
-| M5.4 | A task's discussion is a regular thread, so its replies show up in Activity         | Not started |     |
-| M5.5 | A task made from a message links back to that message                               | Not started |     |
-| M5.6 | Filter a board by assignee, label, and due date                                     | Not started |     |
-| M5.7 | Embed a task in a canvas                                                            | Not started |     |
-| M5.8 | AI: suggest a task from a promise in chat, and log each decision for its channel    | Not started |     |
+These rules hold for every sub-feature below:
 
-Later: WIP limits, swimlanes, and custom fields.
+- Issues live only in channels. A DM never holds an issue.
+- An issue follows its channel, the same way a channel's canvas does. Whoever can read the channel reads its issues, whoever can post edits them, and archiving the channel makes them read-only. Assigning an issue to someone never lets them read the channel.
+- An issue's discussion is a thread. Its root is the issue's card, a message that Conduit posts in the channel once, when the issue is created.
+- The card always shows the issue's current title, status, and assignee. A change updates the card in place and posts nothing new to the channel. The issue keeps its own history of changes.
+- Nobody can delete an issue's card on its own. Deleting the issue deletes its card and its thread.
 
-**Exit check.** A member writes "I'll ship the invite flow by Friday" in a channel. Conduit suggests a task on that channel's board with the member as assignee and Friday as the due date. One click adds it.
+| ID    | Sub-feature                                                                                                                             | Status      | PR  |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --- |
+| M5.1  | Turn on Issues for a channel, which adds an **Issues** tab and sets the channel's issue prefix, such as `ENG`                           | Not started |     |
+| M5.2  | Each issue gets an ID from its channel's prefix and a number, such as `ENG-42`. The prefix is unique in the workspace and never changes | Not started |     |
+| M5.3  | An issue has a title, a description, a status, a priority, one assignee, labels, and a due date                                         | Not started |     |
+| M5.4  | Every issue's status is one of Backlog, Todo, In progress, Done, or Canceled                                                            | Not started |     |
+| M5.5  | Create an issue in a channel's **Issues** tab, and see its card and thread in the channel                                               | Not started |     |
+| M5.6  | **Create issue** from a message or a reply links the issue back to that message                                                         | Not started |     |
+| M5.7  | **Create issue** from a DM asks which channel to file it in. Filing in another channel shows exactly what will be posted there first    | Not started |     |
+| M5.8  | Being assigned an issue, and replies in an issue's thread, show up in Activity                                                          | Not started |     |
+| M5.9  | A channel's issues show as a list or as a board with one column per status                                                              | Not started |     |
+| M5.10 | Moving an issue on the board changes its status, and two people moving the same issue at once never lose a change                       | Not started |     |
+| M5.11 | Filter issues by status, assignee, label, priority, and due date                                                                        | Not started |     |
+| M5.12 | An **Issues** page lists **My issues**, **Created by me**, and **Unassigned** from every channel the member can read                    | Not started |     |
+| M5.13 | Keyboard shortcuts move through issues and change status, priority, assignee, and labels                                                | Not started |     |
+| M5.14 | Search finds issues by ID and by words, and shows only issues the member can read                                                       | Not started |     |
+| M5.15 | Embed an issue in a canvas, showing its current status                                                                                  | Not started |     |
+| M5.16 | AI: suggest an issue from a promise in chat, and log each decision for its channel                                                      | Not started |     |
 
-## M6 Workflows
+Later: custom statuses, projects, cycles, estimates, sub-issues, dependencies, and recurring issues.
 
-Teams repeat the same steps by hand. Workflows run them on a trigger.
-
-| ID   | Sub-feature                                                                                                                             | Status      | PR  |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --- |
-| M6.1 | Triggers: a message that matches some text, an emoji reaction, a member joining a channel, a schedule, a task moving, a form submission | Not started |     |
-| M6.2 | Steps: send a message, send a DM, create or move a task, ask the AI to summarize or sort, wait for approval, open a form                | Not started |     |
-| M6.3 | Build a workflow by hand                                                                                                                | Not started |     |
-| M6.4 | Review every step before turning a workflow on                                                                                          | Not started |     |
-| M6.5 | A log of every run                                                                                                                      | Not started |     |
-| M6.6 | AI: build a workflow from a plain-English description                                                                                   | Not started |     |
-
-**Exit check.** A member describes "when someone reacts with :bug: in #support, add a task to the Bugs board". Conduit shows the steps, the member turns it on, and the next :bug: reaction creates a task and shows in the run log.
-
-## M7 Admin analytics and AI teammates
-
-Admins need to see how their workspace uses Conduit. AI teammates need the boards and workflows from M5 and M6 to be useful.
-
-| ID   | Sub-feature                                                                                                     | Status      | PR  |
-| ---- | --------------------------------------------------------------------------------------------------------------- | ----------- | --- |
-| M7.1 | An analytics page: active members, messages per channel, busiest channels, AI usage, and storage use            | Not started |     |
-| M7.2 | Built-in agents: an admin sets a name, instructions, and a model, and they run on the workspace's API key       | Not started |     |
-| M7.3 | Connected agents: the team's own agent connects through a Conduit agent API and MCP server                      | Not started |     |
-| M7.4 | An admin adds an agent to the workspace, and a member adds it to a conversation                                 | Not started |     |
-| M7.5 | @mention an agent in a thread. It reads only the conversations it has been added to, and replies in the thread. | Not started |     |
-| M7.6 | Later replies in a thread reach the agent without another mention                                               | Not started |     |
-
-**Exit check.** A team connects its own agent. A member @mentions it in a thread and it replies there. It can't read a conversation it hasn't been added to.
+**Exit check.** A member writes "I'll ship the invite flow by Friday" in a channel. Conduit suggests an issue in that channel with the member as assignee and Friday as the due date, and one click creates it. A teammate finds the issue on the **Issues** page and marks it Done from the keyboard. The issue's card in the channel shows Done, and the channel has no new message about it.
 
 ## AI later
 
@@ -293,8 +277,7 @@ These ideas wait until the must-have AI features ship:
 - **Writing help.** Rewrite, shorten, change tone, or fix grammar in the message box.
 - **Translation for each reader.** Each member reads messages in their own language.
 - **Focus mode.** Holds back notifications unless the AI judges them urgent.
-- **Auto standup.** Drafts your daily update from the tasks you moved and the messages you sent.
-- **Agents that do work.** Assign a task to an agent, or use an agent as a workflow step.
+- **Auto standup.** Drafts your daily update from the issues you moved and the messages you sent.
 
 ## Open questions
 

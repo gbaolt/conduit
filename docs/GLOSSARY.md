@@ -34,10 +34,6 @@ _Avoid_: Invite link, invitation link
 An email domain an admin lists so that people with a verified address on exactly that domain can join the workspace without an invitation. A subdomain such as `eng.acme.dev` does not match `acme.dev`.
 _Avoid_: Whitelisted domain, company domain
 
-**Agent**:
-An AI teammate added to conversations, where their Members can @mention it and work with it. It is not a Member. It has no workspace role and is not counted as one. An agent is either a **built-in agent** or a **connected agent**.
-_Avoid_: Bot, assistant, AI member
-
 ### Conversations
 
 **Conversation**:
@@ -89,8 +85,8 @@ A message sent under a root message, in its thread. A reply to a reply is not al
 _Avoid_: Comment (for a message), response
 
 **Thread**:
-The replies to one root, where the root is a message or a task. A reply stays in the thread unless its author also sends it to the channel.
-_Avoid_: Reply chain, comments (for a thread on a task)
+The replies to one root, where the root is a message or an issue's card. A reply stays in the thread unless its author also sends it to the channel.
+_Avoid_: Reply chain, comments (for a thread on an issue)
 
 **Draft**:
 The half-written message a Member has left in a conversation or a thread. It is saved to their account, so it is there after a reload and on another device, and sending the message deletes it.
@@ -130,32 +126,29 @@ _Avoid_: Find, lookup, query (in UI copy)
 A document several people edit together, in a channel's tab or shared with chosen people. A channel's canvas follows the channel: whoever can read the channel reads it, whoever can post edits it, and archiving the channel makes it read-only. A canvas outside a channel opens only for the people it is shared with, each as **Can edit** or **Can view**, and it always keeps at least one person who can edit.
 _Avoid_: Doc, note, page
 
+**Issues**:
+The feature that tracks work in channels. A channel's **Issues** tab holds its issues, and the **Issues** page gathers a Member's issues from every channel they can read.
+_Avoid_: Kanban, tracker, tickets
+
+**Issue**:
+One piece of work, filed in exactly one channel. It follows its channel: whoever can read the channel reads it, whoever can post edits it, and archiving the channel makes it read-only. A DM never holds an issue.
+_Avoid_: Task, ticket, card, todo
+
+**Issue ID**:
+An issue's channel prefix and number, such as `ENG-42`. The prefix is set when a channel turns on Issues, is unique in the workspace, and never changes, even when the channel is renamed.
+_Avoid_: Key, ticket number
+
+**Issue card**:
+The message Conduit posts in the channel when an issue is created. It is the root of the issue's thread and always shows the issue's current title, status, and assignee.
+_Avoid_: Issue message, notification
+
+**Status**:
+Where an issue stands: Backlog, Todo, In progress, Done, or Canceled.
+_Avoid_: State, stage, column
+
 **Board**:
-A set of columns and tasks, in a channel's tab or shared with chosen people. Kanban is the feature; a board is the thing.
-_Avoid_: Kanban (as a noun for the thing), project, list
-
-**Column**:
-A named stage on a board.
-_Avoid_: Lane, status
-
-**Task**:
-One piece of work on a board.
-_Avoid_: Card, ticket, issue
-
-### Workflows
-
-**Workflow**:
-A trigger followed by steps that Conduit runs without anyone doing them by hand.
-_Avoid_: Automation, rule, recipe
-
-**Trigger**:
-The event that starts a workflow.
-
-**Step**:
-One action in a workflow.
-
-**Run**:
-One time a workflow ran, from start to finish.
+A view of a channel's issues with one column per status. Moving an issue to another column changes its status.
+_Avoid_: Kanban (as a noun for the view), project
 
 ### Attention
 
@@ -195,8 +188,8 @@ How soon an unread mention or thread reply needs a Member, as the AI judges it: 
 **Summary**:
 A short AI account of a thread, a channel over a time range, or everything a Member hasn't read (a **catch-up**). Only the Member who asked sees it until they share it.
 
-**Suggested task**:
-A task the AI drafts from a promise in a message. It is not on a board until a Member accepts it.
+**Suggested issue**:
+An issue the AI drafts from a promise in a message. It is not an issue until a Member accepts it.
 
 **Ask Conduit**:
 The AI a Member asks questions of. It answers only from the messages and files that Member can read now, and cites each one.
