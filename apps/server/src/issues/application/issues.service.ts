@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 import {
   checkChannel,
@@ -26,25 +26,39 @@ import {
 } from '../domain/issues.repository';
 import { IssueEventsService } from './issue-events.service';
 
+export const ISSUE_PREVIEW_SECRET = Symbol('IssuePreviewSecret');
+
+function compareKeys(a: string, b: string) {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+function labelSet(labels: CreateIssueInput['fields']['labels']) {
+  return labels
+    .map(({ name, color }) => ({
+      name: name.trim().normalize('NFKC').toLowerCase(),
+      color: color.toLowerCase(),
+    }))
+    .sort((a, b) => compareKeys(a.name, b.name));
+}
+
 function canonical(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (value instanceof Date) return JSON.stringify(value.toISOString());
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   return `{${Object.entries(value)
     .filter(([, value]) => value !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => compareKeys(a, b))
     .map(([key, value]) => `${JSON.stringify(key)}:${canonical(value)}`)
     .join(',')}}`;
 }
 
 @Injectable()
 export class IssuesService {
-  private readonly previewSecret =
-    process.env.BETTER_AUTH_SECRET ?? randomBytes(32).toString('hex');
-
   constructor(
     @Inject(IssuesRepository) private readonly issues: IssuesRepository,
-    @Inject(IssueEventsService) private readonly events: IssueEventsService
+    @Inject(IssueEventsService) private readonly events: IssueEventsService,
+    @Inject(ISSUE_PREVIEW_SECRET) private readonly previewSecret: string
   ) {}
 
   private async viewer(tx: IssuesSession, viewer: RoomViewer) {
@@ -269,20 +283,30 @@ export class IssuesService {
         throw issueError('ISSUE_CONFLICT', {
           current: await this.redact(tx, viewer, issue),
         });
-      await this.assignee(tx, viewer, room, input.patch.assigneeId);
+      const { labels, ...patch } = input.patch;
+      if (
+        patch.assigneeId !== undefined &&
+        patch.assigneeId !== issue.assigneeId
+      )
+        await this.assignee(tx, viewer, room, patch.assigneeId);
       const changes: IssueChanges = {};
-      for (const [field, after] of Object.entries(input.patch)) {
+      for (const [field, after] of Object.entries(patch)) {
         if (after === undefined) continue;
         const before = issue[field as keyof Issue];
-        const comparable =
-          field === 'labels'
-            ? issue.labels.map(({ name, color }) => ({ name, color }))
-            : before;
-        if (canonical(comparable) !== canonical(after))
-          changes[field] = { before: comparable, after };
+        if (before !== after) changes[field] = { before, after };
+      }
+      if (labels) {
+        const before = labelSet(issue.labels);
+        const after = labelSet(labels);
+        if (canonical(before) !== canonical(after))
+          changes.labels = { before, after };
       }
       const updated = Object.keys(changes).length
-        ? await tx.update(viewer, input, changes)
+        ? await tx.update(
+            viewer,
+            changes.labels ? input : { ...input, patch },
+            changes
+          )
         : issue;
       return {
         issue: await this.redact(tx, viewer, updated),

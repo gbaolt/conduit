@@ -52,7 +52,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     const events = new IssueEventsService();
     const service = new IssuesService(
       new PrismaIssuesRepository(prisma),
-      events
+      events,
+      'test-preview-secret'
     );
 
     beforeAll(async () => {
@@ -198,7 +199,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             : Reflect.get(target, key);
         },
       });
-      const broken = new IssuesService(new PrismaIssuesRepository(db), events);
+      const broken = new IssuesService(
+        new PrismaIssuesRepository(db),
+        events,
+        'test-preview-secret'
+      );
       await expect(broken.create(alice, input)).rejects.toThrow(
         'root insert failed'
       );
@@ -602,8 +607,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(await activity()).toHaveLength(2);
       await prisma.searchSync.deleteMany({ where: { targetId: { in: ids } } });
 
-      // Queue deletion first, then let a reply read the still-live card. Release
-      // the root only once both transactions are waiting in Postgres.
+      // Queue issue deletion first, then race it with sending and deleting replies.
       const { result } = await prisma.$transaction(
         async (tx) => {
           await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${rootId} FOR UPDATE`;
@@ -622,8 +626,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           };
           const deleting = service.delete(alice, { id, expectedRevision });
           await expect.poll(waiters, { timeout: 4000 }).toBe(1);
-          const result = Promise.allSettled([deleting, reply('Concurrent')]);
-          await expect.poll(waiters, { timeout: 4000 }).toBe(2);
+          const result = Promise.allSettled([
+            deleting,
+            reply('Concurrent'),
+            messages.delete(bob, first.id),
+          ]);
+          await expect.poll(waiters, { timeout: 4000 }).toBe(3);
           return { result };
         },
         { timeout: 10000 }
@@ -631,6 +639,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(await result).toMatchObject([
         { status: 'fulfilled' },
         { status: 'rejected', reason: { code: 'NOT_FOUND' } },
+        { status: 'fulfilled' },
       ]);
       const rows = await prisma.message.findMany({
         where: { roomId },

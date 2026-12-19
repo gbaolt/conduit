@@ -20,6 +20,7 @@ import { Prisma } from '@generated/prisma/client';
 import { Inject, Injectable } from '@nestjs/common';
 
 import { PrismaService } from '@/infrastructure/database/prisma.service';
+import { softDeleteMessages } from '@/messages/infrastructure/soft-delete-messages';
 import { toMembership } from '@/rooms/infrastructure/prisma-rooms.repository';
 import { markForSearch } from '@/search/infrastructure/mark-for-search';
 
@@ -599,56 +600,7 @@ class PrismaIssuesSession implements IssuesSession {
         changes: asJson(changes),
       },
     });
-    const thread = {
-      roomId: issue.roomId,
-      OR: [{ id: issue.rootId }, { parentId: issue.rootId }],
-    };
-    await this.tx.message.updateMany({
-      where: thread,
-      data: {
-        deletedAt: now,
-        body: '',
-        files: [],
-        reactions: {},
-        mentionedUserIds: [],
-        mentionsChannel: false,
-        mentionsHere: false,
-        linkPreview: Prisma.DbNull,
-        pinnedAt: null,
-        pinnedById: null,
-        replyCount: 0,
-        lastReplyAt: null,
-      },
-    });
-    await this.tx.issue.updateMany({
-      where: { sourceMessage: thread },
-      data: { sourceMessageId: null },
-    });
-    const where = { message: thread };
-    await this.tx.activityItem.deleteMany({ where });
-    await this.tx.savedMessage.deleteMany({ where });
-    await this.tx.messageLink.deleteMany({ where });
-    await this.tx.file.updateMany({
-      where: { ...where, deletedAt: null },
-      data: { deletedAt: now },
-    });
-    // Keep the entire thread in Postgres, even when it exceeds a query's parameter limit.
-    await this.tx.$executeRaw`
-      WITH thread AS (
-        SELECT id FROM "Message"
-        WHERE "channelId" = ${issue.roomId}
-          AND (id = ${issue.rootId} OR "parentId" = ${issue.rootId})
-      )
-      INSERT INTO "SearchSync" ("kind", "targetId", "organizationId", "dueAt", "attempts")
-      SELECT target.kind::"SearchSyncKind", target.id, ${scope.organizationId}, now(), 0
-      FROM (
-        SELECT 'MESSAGE' AS kind, id FROM thread
-        UNION ALL
-        SELECT 'FILE', f.id FROM "File" f JOIN thread t ON t.id = f."messageId"
-      ) target
-      ON CONFLICT ("kind", "targetId")
-      DO UPDATE SET "dueAt" = now(), "attempts" = 0, "lastError" = NULL
-    `;
+    await softDeleteMessages(this.tx, issue.roomId, issue.rootId, 'thread');
   }
 }
 

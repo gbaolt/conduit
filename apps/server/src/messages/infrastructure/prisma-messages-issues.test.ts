@@ -54,7 +54,8 @@ function fixture() {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     messageLink: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-    file: { updateManyAndReturn: vi.fn().mockResolvedValue([]) },
+    savedMessage: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    file: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     issue: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
   };
   const db = {
@@ -95,7 +96,7 @@ describe('PrismaMessagesRepository issue threads', () => {
     await f.repository.markDeleted('source');
 
     expect(f.tx.issue.updateMany).toHaveBeenCalledWith({
-      where: { sourceMessageId: 'source' },
+      where: { sourceMessage: { roomId: 'room', id: 'source' } },
       data: { sourceMessageId: null },
     });
   });

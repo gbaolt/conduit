@@ -83,12 +83,41 @@ function fixture() {
   events.subscribe(publish);
   const service = new IssuesService(
     { transaction: (work) => work(tx) },
-    events
+    events,
+    'test-preview-secret'
   );
   return { room, tx, service, publish };
 }
 
 describe('IssuesService write policy', () => {
+  it('leaves the revision unchanged for equivalent labels and a former reader already assigned', async () => {
+    const { service, tx, publish } = fixture();
+    const issue = {
+      ...current,
+      assigneeId: 'former',
+      sourceMessageId: null,
+      labels: [
+        { id: 'a', name: 'Mobile', color: '#abcdef' },
+        { id: 'b', name: 'Web', color: '#123456' },
+      ],
+    };
+    tx.find = async () => ({ issue, requestHash: 'hash', deletedAt: null });
+    const patch = {
+      assigneeId: 'former',
+      labels: [
+        { name: 'web', color: '#123456' },
+        { name: 'Ｍobile', color: '#ABCDEF' },
+      ],
+    };
+    const edit = { id: issue.id, expectedRevision: issue.revision, patch };
+    await expect(service.update(viewer, edit)).resolves.toEqual(issue);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    await expect(
+      service.update(viewer, { ...edit, patch: { assigneeId: 'other' } })
+    ).rejects.toMatchObject({ code: 'INVALID_ASSIGNEE' });
+  });
+
   it('uses the current role and post audience even if the session says admin', async () => {
     const { room, service, tx } = fixture();
     room.policy.permissions.post = 'managers';

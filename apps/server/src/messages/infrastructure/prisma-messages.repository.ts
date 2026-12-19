@@ -19,6 +19,7 @@ import type {
 import { markForSearch } from '@/search/infrastructure/mark-for-search';
 
 import { attachFiles } from './attach-files';
+import { softDeleteMessages } from './soft-delete-messages';
 
 type MessageRow = Prisma.MessageGetPayload<object>;
 
@@ -365,44 +366,16 @@ export class PrismaMessagesRepository implements MessagesRepository {
 
   async markDeleted(messageId: string) {
     await this.db.$transaction(async (tx) => {
-      // A second delete at once matches nothing, so it cannot take a reply off the root twice.
-      const { count } = await tx.message.updateMany({
-        where: { id: messageId, deletedAt: null },
-        data: {
-          body: '',
-          deletedAt: new Date(),
-          mentionedUserIds: [],
-          mentionsChannel: false,
-          mentionsHere: false,
-          linkPreview: Prisma.DbNull,
-          files: [],
-        },
-      });
-      if (count === 0) return;
-
-      await tx.issue.updateMany({
-        where: { sourceMessageId: messageId },
-        data: { sourceMessageId: null },
-      });
-      await tx.activityItem.deleteMany({ where: { messageId } });
-      await tx.messageLink.deleteMany({ where: { messageId } });
-      // The cleanup sweep removes the objects. Until then the bytes still count toward the cap.
-      const removed = await tx.file.updateManyAndReturn({
-        where: { messageId, deletedAt: null },
-        data: { deletedAt: new Date() },
-        select: { id: true },
-      });
       const { parentId, roomId } = await tx.message.findUniqueOrThrow({
         where: { id: messageId },
         select: { parentId: true, roomId: true },
       });
-      await markForSearch(tx, roomId, [
-        { kind: 'message', targetId: messageId },
-        ...removed.map((file) => ({
-          kind: 'file' as const,
-          targetId: file.id,
-        })),
-      ]);
+      if (parentId) {
+        // Issue deletion also locks the card before any reply.
+        await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${parentId} AND "issueId" IS NOT NULL FOR UPDATE`;
+      }
+      const deleted = await softDeleteMessages(tx, roomId, messageId, 'single');
+      if (!deleted) return;
       if (parentId) {
         await tx.message.updateMany({
           where: { id: parentId, replyCount: { gt: 0 } },
