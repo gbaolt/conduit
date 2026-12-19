@@ -35,8 +35,8 @@ These are out of scope. Don't start them without a PR that moves them into a mil
 
 - Huddles, voice calls, and video calls.
 - An app marketplace, and integrations with other tools such as Linear or Jira.
-- Workflows, which run steps on a trigger, and building one from a plain-English description. Cut on 2026-12-19.
-- AI teammates, meaning built-in agents, connected agents, an agent API, and an MCP server. Cut on 2026-12-19.
+- Workflows, including building one from a plain-English description. Cut on 2026-12-19.
+- AI teammates, including built-in agents, connected agents, an agent API, and an MCP server. Cut on 2026-12-19.
 - An admin analytics page. Cut on 2026-12-19.
 - Shared channels between workspaces.
 - Enterprise features: SAML SSO, retention policies, and eDiscovery.
@@ -234,34 +234,34 @@ Canvas templates and Markdown export shipped in [#111](https://github.com/gbaolt
 
 ## M5 Issues
 
-Work that comes out of chat needs somewhere to live, and it should stay next to the talk that made it. Issues borrows Linear's model and keyboard speed, and fits it to channels and threads. A channel plays the part of a Linear team, so Conduit has no separate team object. The schema and API design go in `docs/plans/issues.md`.
+Work that comes out of chat needs somewhere to live, next to the conversation that made it. Issues takes Linear's issue model and keyboard shortcuts and fits them to channels and threads. Each channel holds its own issues, the way a team does in Linear, so Conduit has no separate team object. The schema and API design go in `docs/plans/issues.md`.
 
 These rules hold for every sub-feature below:
 
-- Issues live only in channels. A DM never holds an issue.
+- Only a channel holds issues. A DM never does.
 - An issue follows its channel, the same way a channel's canvas does. Whoever can read the channel reads its issues, whoever can post edits them, and archiving the channel makes them read-only. Assigning an issue to someone never lets them read the channel.
 - An issue's discussion is a thread. Its root is the issue's card, a message that Conduit posts in the channel once, when the issue is created.
 - The card always shows the issue's current title, status, and assignee. A change updates the card in place and posts nothing new to the channel. The issue keeps its own history of changes.
-- Nobody can delete an issue's card on its own. Deleting the issue deletes its card and its thread.
+- A member can't delete an issue's card without deleting the issue. Deleting the issue deletes its card and its thread.
 
-| ID    | Sub-feature                                                                                                                             | Status      | PR  |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --- |
-| M5.1  | Turn on Issues for a channel, which adds an **Issues** tab and sets the channel's issue prefix, such as `ENG`                           | Not started |     |
-| M5.2  | Each issue gets an ID from its channel's prefix and a number, such as `ENG-42`. The prefix is unique in the workspace and never changes | Not started |     |
-| M5.3  | An issue has a title, a description, a status, a priority, one assignee, labels, and a due date                                         | Not started |     |
-| M5.4  | Every issue's status is one of Backlog, Todo, In progress, Done, or Canceled                                                            | Not started |     |
-| M5.5  | Create an issue in a channel's **Issues** tab, and see its card and thread in the channel                                               | Not started |     |
-| M5.6  | **Create issue** from a message or a reply links the issue back to that message                                                         | Not started |     |
-| M5.7  | **Create issue** from a DM asks which channel to file it in. Filing in another channel shows exactly what will be posted there first    | Not started |     |
-| M5.8  | Being assigned an issue, and replies in an issue's thread, show up in Activity                                                          | Not started |     |
-| M5.9  | A channel's issues show as a list or as a board with one column per status                                                              | Not started |     |
-| M5.10 | Moving an issue on the board changes its status, and two people moving the same issue at once never lose a change                       | Not started |     |
-| M5.11 | Filter issues by status, assignee, label, priority, and due date                                                                        | Not started |     |
-| M5.12 | An **Issues** page lists **My issues**, **Created by me**, and **Unassigned** from every channel the member can read                    | Not started |     |
-| M5.13 | Keyboard shortcuts move through issues and change status, priority, assignee, and labels                                                | Not started |     |
-| M5.14 | Search finds issues by ID and by words, and shows only issues the member can read                                                       | Not started |     |
-| M5.15 | Embed an issue in a canvas, showing its current status                                                                                  | Not started |     |
-| M5.16 | AI: suggest an issue from a promise in chat, and log each decision for its channel                                                      | Not started |     |
+| ID    | Sub-feature                                                                                                                                                   | Status      | PR  |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --- |
+| M5.1  | Turn on Issues for a channel, which adds an **Issues** tab and sets the channel's issue prefix, such as `ENG`                                                 | Not started |     |
+| M5.2  | Each issue gets an ID from its channel's prefix and a number, such as `ENG-42`. The prefix is unique in the workspace and never changes                       | Not started |     |
+| M5.3  | An issue has a title, a description, a status, a priority, one assignee, labels, and a due date                                                               | Not started |     |
+| M5.4  | Every issue's status is one of Backlog, Todo, In progress, Done, or Canceled                                                                                  | Not started |     |
+| M5.5  | Create an issue in a channel's **Issues** tab, and see its card and thread in the channel                                                                     | Not started |     |
+| M5.6  | **Create issue** on a message or a reply creates an issue that links back to that message                                                                     | Not started |     |
+| M5.7  | **Create issue** from a DM asks which channel to file it in. Filing in another channel shows exactly what will be posted there first                          | Not started |     |
+| M5.8  | Activity shows each issue someone assigns to you. Replies in an issue's thread reach Activity like other thread replies                                       | Not started |     |
+| M5.9  | A channel's issues show as a list or as a board with one column per status                                                                                    | Not started |     |
+| M5.10 | Moving an issue on the board changes its status. When two people change the same issue at once, the second sees the conflict instead of overwriting the first | Not started |     |
+| M5.11 | Filter issues by status, assignee, label, priority, and due date                                                                                              | Not started |     |
+| M5.12 | An **Issues** page lists **My issues**, **Created by me**, and **Unassigned** from every channel the member can read                                          | Not started |     |
+| M5.13 | Keyboard shortcuts move through issues and change status, priority, assignee, and labels                                                                      | Not started |     |
+| M5.14 | Search finds issues by ID and by words, and shows only issues the member can read                                                                             | Not started |     |
+| M5.15 | Embed an issue in a canvas, showing its current status                                                                                                        | Not started |     |
+| M5.16 | AI: suggest an issue from a promise in chat, and log each decision for its channel                                                                            | Not started |     |
 
 Later: custom statuses, projects, cycles, estimates, sub-issues, dependencies, and recurring issues.
 

@@ -131,7 +131,7 @@ The feature that tracks work in channels. A channel's **Issues** tab holds its i
 _Avoid_: Kanban, tracker, tickets
 
 **Issue**:
-One piece of work, filed in exactly one channel. It follows its channel: whoever can read the channel reads it, whoever can post edits it, and archiving the channel makes it read-only. A DM never holds an issue.
+One piece of work, filed in exactly one channel. It follows its channel. Whoever can read the channel reads it, whoever can post edits it, and archiving the channel makes it read-only. A DM never holds an issue.
 _Avoid_: Task, ticket, card, todo
 
 **Issue ID**:
