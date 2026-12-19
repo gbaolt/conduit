@@ -23,6 +23,7 @@ import { useQueryState } from 'nuqs';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useRoomName } from '@/features/messages/hooks/use-room-name';
+import { useIsClient } from '@/hooks/use-is-client';
 import { sessionQuery } from '@/services/auth/queries';
 import { useJoinChannel } from '@/services/channels/hooks';
 import { roomUploads, useFileUploads } from '@/services/files/upload';
@@ -43,7 +44,6 @@ import {
   MentionViewer,
 } from '../../context/mention-names';
 import { useAuthors } from '../../hooks/use-authors';
-import { useIsClient } from '../../hooks/use-is-client';
 import { useNewMarker } from '../../hooks/use-new-marker';
 import { SummaryDialog } from '../summary/summary-dialog';
 import { ConversationComposer } from './conversation-composer';
