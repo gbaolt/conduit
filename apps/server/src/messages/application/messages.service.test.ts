@@ -626,6 +626,84 @@ describe('MessagesService in a DM', () => {
   });
 });
 
+describe('MessagesService issue threads', () => {
+  const views = {
+    author: channelFor('member'),
+    other: channelFor('manager'),
+    admin: channelFor(null),
+  };
+
+  it('exposes the issue id when fetching its root', async () => {
+    const { service, stored } = setup(views);
+    const { message } = await sendAs(service, author);
+    stored.set(message.id, { ...message, issueId: 'issue-1' });
+
+    await expect(service.get(author, message.id)).resolves.toMatchObject({
+      issueId: 'issue-1',
+    });
+  });
+
+  it('refuses root edits and deletion for the author, manager, and admin', async () => {
+    const { service, stored, edited } = setup(views);
+    const { message } = await sendAs(service, author);
+    stored.set(message.id, { ...message, issueId: 'issue-1' });
+
+    for (const viewer of [author, other, admin]) {
+      await expect(
+        service.edit(viewer, message.id, 'changed')
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(service.delete(viewer, message.id)).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    }
+    expect(edited).toHaveLength(0);
+    expect(stored.get(message.id)).toMatchObject({
+      body: 'hello',
+      deletedAt: null,
+    });
+  });
+
+  it('keeps ordinary editing and deletion for replies to an issue', async () => {
+    const { service, stored } = setup(views);
+    const { message: root } = await sendAs(service, author);
+    stored.set(root.id, { ...root, issueId: 'issue-1' });
+    const { message: reply } = await service.send(author, {
+      roomId: 'c1',
+      clientId: 'reply',
+      body: 'reply',
+      parentId: root.id,
+    });
+
+    await expect(
+      service.edit(author, reply.id, 'changed')
+    ).resolves.toMatchObject({ body: 'changed' });
+    await service.delete(other, reply.id);
+    expect(stored.get(reply.id)?.deletedAt).toBeInstanceOf(Date);
+    expect(stored.get(root.id)?.deletedAt).toBeNull();
+  });
+
+  it('still applies the channel reply permission to issue replies', async () => {
+    const { service, stored, sent } = setup({
+      author: channelFor('manager'),
+      other: channelFor('member', {
+        permissions: { ...channelFor(null).permissions, reply: 'managers' },
+      }),
+    });
+    const { message } = await sendAs(service, author);
+    stored.set(message.id, { ...message, issueId: 'issue-1' });
+
+    await expect(
+      service.send(other, {
+        roomId: 'c1',
+        clientId: 'reply',
+        body: 'reply',
+        parentId: message.id,
+      })
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(sent).toHaveLength(1);
+  });
+});
+
 describe('MessagesService.edit', () => {
   const views = { author: channelFor('member'), other: channelFor('manager') };
 

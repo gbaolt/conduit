@@ -15,6 +15,61 @@ import {
 } from '../room-tabs';
 
 describe('resolveRoomTabs', () => {
+  it('keeps the enabled Issues tab in its saved position and hidden state', () => {
+    const tabs = resolveRoomTabs({
+      roomKind: 'channel',
+      issuePrefix: 'DES',
+      layout: { order: ['messages', 'issues', 'files'], hidden: ['issues'] },
+      canvasIds: [],
+      folderIds: [],
+      topLevelLinkIds: [],
+    });
+
+    expect(tabs).toEqual([
+      { key: 'messages', hidden: false },
+      { key: 'issues', hidden: true },
+      { key: 'files', hidden: false },
+    ]);
+    expect(roomTabLayoutOf(tabs).hidden).toEqual(['issues']);
+    expect(RoomTabKeySchema.parse('issues')).toBe('issues');
+  });
+
+  it.each([
+    { roomKind: 'channel' as const, issuePrefix: null },
+    { roomKind: 'dm' as const, issuePrefix: 'DM' },
+    { roomKind: undefined, issuePrefix: 'DES' },
+  ])('drops Issues when the room has no channel issue prefix (%j)', (room) => {
+    expect(
+      resolveRoomTabs({
+        ...room,
+        layout: { order: ['issues'], hidden: ['issues'] },
+        canvasIds: [],
+        folderIds: [],
+        topLevelLinkIds: [],
+      })
+    ).toEqual([
+      { key: 'messages', hidden: false },
+      { key: 'files', hidden: false },
+    ]);
+  });
+
+  it('adds Issues through the shared item resolver when enabled', () => {
+    expect(
+      resolveRoomTabItems({
+        roomKind: 'channel',
+        issuePrefix: 'DES',
+        layout: { order: [], hidden: [] },
+        roomCanvasIds: [],
+        folders: [],
+        bookmarks: [],
+      })
+    ).toEqual([
+      { key: 'messages', hidden: false },
+      { key: 'files', hidden: false },
+      { key: 'issues', hidden: false },
+    ]);
+  });
+
   it('places Messages first and never hides it', () => {
     const tabs = resolveRoomTabs({
       layout: {

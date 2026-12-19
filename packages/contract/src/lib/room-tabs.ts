@@ -7,6 +7,8 @@ export type ResolvedRoomTab = {
 
 export type ResolveRoomTabsInput = {
   layout: RoomTabLayout;
+  roomKind?: 'channel' | 'dm';
+  issuePrefix?: string | null;
   /** Top-level canvas IDs in the room (excluding canvases filed inside folders). */
   canvasIds: string[];
   folderIds: string[];
@@ -19,6 +21,7 @@ export type ResolveRoomTabsInput = {
  * Invariants:
  * - `'messages'` is always first and never hidden.
  * - `'files'` is always present (hideable, never dropped).
+ * - `'issues'` is present only for a channel with an issue prefix, and can be hidden.
  * - Unknown keys in `layout.order` (including deleted items or canvases filed into folders) are dropped.
  * - New canvases, folders, and top-level links not yet in `layout.order` are appended.
  */
@@ -29,6 +32,9 @@ export function resolveRoomTabs(
 
   const canonical: RoomTabKey[] = [
     'files',
+    ...(input.roomKind === 'channel' && input.issuePrefix
+      ? ['issues' as const]
+      : []),
     ...canvasIds.map((id): RoomTabKey => `canvas:${id}`),
     ...folderIds.map((id): RoomTabKey => `folder:${id}`),
     ...topLevelLinkIds.map((id): RoomTabKey => `link:${id}`),
@@ -57,6 +63,8 @@ export function resolveRoomTabs(
 /** The parts of a room's folders and bookmarks that decide which of them are tabs. */
 export type RoomTabItems = {
   layout: RoomTabLayout;
+  roomKind?: 'channel' | 'dm';
+  issuePrefix?: string | null;
   /** Every canvas in the room, filed or not. */
   roomCanvasIds: readonly string[];
   folders: readonly { id: string }[];
@@ -79,6 +87,8 @@ export function resolveRoomTabItems(items: RoomTabItems): ResolvedRoomTab[] {
   );
   return resolveRoomTabs({
     layout: items.layout,
+    roomKind: items.roomKind,
+    issuePrefix: items.issuePrefix,
     canvasIds: items.roomCanvasIds.filter((id) => !filed.has(id)),
     folderIds: items.folders.map((folder) => folder.id),
     topLevelLinkIds: items.bookmarks
