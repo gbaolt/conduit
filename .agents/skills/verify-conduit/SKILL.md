@@ -40,6 +40,7 @@ python .agents/skills/verify-conduit/scripts/drive.py run account channel invite
 python .agents/skills/verify-conduit/scripts/drive.py run --reuse message      # reuse the last account's session
 python .agents/skills/verify-conduit/scripts/drive.py run --reuse --script my_check.py
 python .agents/skills/verify-conduit/scripts/drive.py run seed catchup summary # the seeded workspace
+python .agents/skills/verify-conduit/scripts/drive.py run --reuse bridge        # the ui-sdk agent bridge
 python .agents/skills/verify-conduit/scripts/drive.py run --headed ...         # watch the browser
 ```
 
@@ -52,6 +53,7 @@ Built-in journeys:
 - `seed` signs in as the seeded workspace's viewer instead of creating an account. Put it first: `run seed summary catchup`.
 - `summary` summarizes the seeded channel's last 7 days with the live model and follows a source back to its message.
 - `catchup` runs Catch me up on `/activity`. When nothing is unread, it first posts as a second seeded member.
+- `bridge` reads the page through the ui-sdk agent tools, fills and sends a message through them, answers the "Let the assistant do this?" dialog both ways, and collapses the Channels group. It sends one message and leaves the group open.
 
 ## Seeded workspace
 
@@ -92,6 +94,24 @@ Pass `fatal=False` to `run.check` when a wrong result should still let the journ
 
 Pick handles from `features/` first. For anything not there, read the live accessibility tree with `print(page.locator("body").aria_snapshot())` and use `get_by_role` with the accessible name. The app labels its controls, so role plus name is stable. Do not use CSS classes, nth-child, or coordinates. `page.locator("main")` matches two elements on settings pages, so use `get_by_role("main").last`.
 
+### Agent bridge
+
+The signed-in app registers ui-sdk's agent tools (`snapshot`, `query`, `act`) through `document.modelContext`, which Playwright's Chromium lacks. Call `run.bridge_on()` before the journey's first `run.visit` to add a stand-in, then call the tools:
+
+```python
+run.bridge_on()
+run.visit("http://localhost:3000/")
+components = run.bridge("snapshot")                       # [{"ref", "component", "label", "actions", ...}]
+found = run.bridge("query", {"within": "Sidebar rooms"})  # a label that names one component
+result = run.bridge("act", {"steps": [{"ref": "c34", "action": "setOpen", "args": [False]}]})
+run.check(result["ok"], "the agent collapsed Channels")
+run.bridge("act", {"steps": [{"ref": send_ref, "action": "press"}]}, wait=False)  # a confirm step
+# ...answer the "Let the assistant do this?" dialog with a click, then:
+result = run.bridge_result()
+```
+
+Use the bridge to prove agent-facing behavior: what `snapshot` exposes, an `act` step, a `data-agent-confirm` dialog. Use it also to read a region's state in one call. Don't use `act` as proof of a user-facing change. It calls component APIs directly and skips the clicks and keys a person uses, so a broken click handler or label still passes. `features/agent-bridge.md` has the shapes and gotchas.
+
 ## Evidence
 
 - Proof uses the real user path: the UI, a real account, and real requests. Do not call oRPC procedures or write Prisma rows to fake the state you are testing. The one sanctioned shortcut is marking the test email verified, because AGENTS.md prescribes it and no inbox is reachable.
@@ -113,7 +133,7 @@ Test data stays in the shared dev database. AGENTS.md asks you to list it, so en
 
 ## Helpers
 
-- `scripts/drive.py` runs `launch`, `doctor`, `run`, and `stop`. `python drive.py -h` lists the flags.
+- `scripts/drive.py` runs `launch`, `doctor`, `run`, and `stop`. `python drive.py -h` lists the flags. A journey's `run` also has `bridge_on()`, `bridge(tool, input, wait=True)`, and `bridge_result()` for the agent bridge.
 - `scripts/mark-verified.mts` sets `emailVerified` for one `@resend.dev` user in the dev database. The `account` journey calls it. To run it yourself: `cd apps/server && pnpm exec tsx ../../.agents/skills/verify-conduit/scripts/mark-verified.mts delivered+<tag>@resend.dev`. It refuses any email outside `@resend.dev`.
 
 ## Feature map
