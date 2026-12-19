@@ -81,38 +81,6 @@ describe('PrismaMessagesRepository issue threads', () => {
     expect(toMessage(row()).issueId).toBeNull();
   });
 
-  it('inserts a reply after locking a live issue root', async () => {
-    const f = fixture();
-    f.queryRaw.mockResolvedValueOnce([{ deletedAt: null }]);
-
-    await expect(f.send()).resolves.toMatchObject({ message: { id: 'reply' } });
-
-    const [sql, rootId] = f.queryRaw.mock.calls[0]!;
-    expect(sql.join('?')).toContain('FOR UPDATE');
-    expect(sql.join('?')).toContain('"issueId" IS NOT NULL');
-    expect(rootId).toBe('root');
-    expect(f.queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
-      f.tx.message.createMany.mock.invocationCallOrder[0]!
-    );
-  });
-
-  it('refuses a reply when deletion commits while it waits for the root lock', async () => {
-    const f = fixture();
-    let releaseLock!: (rows: unknown[]) => void;
-    const lock = new Promise<unknown[]>((resolve) => {
-      releaseLock = resolve;
-    });
-    f.queryRaw.mockReturnValueOnce(lock);
-    const sending = f.send();
-
-    expect(f.tx.message.createMany).not.toHaveBeenCalled();
-    releaseLock([{ deletedAt: new Date() }]);
-
-    await expect(sending).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    expect(f.tx.message.createMany).not.toHaveBeenCalled();
-    expect(f.tx.activityItem.createMany).not.toHaveBeenCalled();
-  });
-
   it('preserves normal reply insertion when the parent is not an issue root', async () => {
     const f = fixture();
     f.queryRaw.mockResolvedValueOnce([]);

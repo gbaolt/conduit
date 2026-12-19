@@ -599,17 +599,12 @@ class PrismaIssuesSession implements IssuesSession {
         changes: asJson(changes),
       },
     });
-    const messages = await this.tx.message.findMany({
-      where: { OR: [{ id: issue.rootId }, { parentId: issue.rootId }] },
-      select: { id: true },
-    });
-    const ids = messages.map((row) => row.id);
-    const files = await this.tx.file.findMany({
-      where: { messageId: { in: ids } },
-      select: { id: true },
-    });
+    const thread = {
+      roomId: issue.roomId,
+      OR: [{ id: issue.rootId }, { parentId: issue.rootId }],
+    };
     await this.tx.message.updateMany({
-      where: { id: { in: ids } },
+      where: thread,
       data: {
         deletedAt: now,
         body: '',
@@ -626,24 +621,34 @@ class PrismaIssuesSession implements IssuesSession {
       },
     });
     await this.tx.issue.updateMany({
-      where: { sourceMessageId: { in: ids } },
+      where: { sourceMessage: thread },
       data: { sourceMessageId: null },
     });
-    await this.tx.activityItem.deleteMany({
-      where: { messageId: { in: ids } },
-    });
-    await this.tx.savedMessage.deleteMany({
-      where: { messageId: { in: ids } },
-    });
-    await this.tx.messageLink.deleteMany({ where: { messageId: { in: ids } } });
+    const where = { message: thread };
+    await this.tx.activityItem.deleteMany({ where });
+    await this.tx.savedMessage.deleteMany({ where });
+    await this.tx.messageLink.deleteMany({ where });
     await this.tx.file.updateMany({
-      where: { messageId: { in: ids } },
+      where: { ...where, deletedAt: null },
       data: { deletedAt: now },
     });
-    await markForSearch(this.tx, issue.roomId, [
-      ...ids.map((targetId) => ({ kind: 'message' as const, targetId })),
-      ...files.map((file) => ({ kind: 'file' as const, targetId: file.id })),
-    ]);
+    // Keep the entire thread in Postgres, even when it exceeds a query's parameter limit.
+    await this.tx.$executeRaw`
+      WITH thread AS (
+        SELECT id FROM "Message"
+        WHERE "channelId" = ${issue.roomId}
+          AND (id = ${issue.rootId} OR "parentId" = ${issue.rootId})
+      )
+      INSERT INTO "SearchSync" ("kind", "targetId", "organizationId", "dueAt", "attempts")
+      SELECT target.kind::"SearchSyncKind", target.id, ${scope.organizationId}, now(), 0
+      FROM (
+        SELECT 'MESSAGE' AS kind, id FROM thread
+        UNION ALL
+        SELECT 'FILE', f.id FROM "File" f JOIN thread t ON t.id = f."messageId"
+      ) target
+      ON CONFLICT ("kind", "targetId")
+      DO UPDATE SET "dueAt" = now(), "attempts" = 0, "lastError" = NULL
+    `;
   }
 }
 

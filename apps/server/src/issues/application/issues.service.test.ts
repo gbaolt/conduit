@@ -600,11 +600,47 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         )?.entries.filter((e) => e.room.id === roomId);
       expect(await hits()).toHaveLength(3);
       expect(await activity()).toHaveLength(2);
-      await service.delete(alice, { id, expectedRevision });
+      await prisma.searchSync.deleteMany({ where: { targetId: { in: ids } } });
+
+      // Queue deletion first, then let a reply read the still-live card. Release
+      // the root only once both transactions are waiting in Postgres.
+      const { result } = await prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${rootId} FOR UPDATE`;
+          const waiters = async () => {
+            const [row] = await tx.$queryRaw<{ count: number }[]>`
+              WITH RECURSIVE blocked(pid) AS (
+                SELECT pg_backend_pid()
+                UNION
+                SELECT a.pid FROM pg_locks a JOIN blocked b
+                  ON b.pid = ANY(pg_blocking_pids(a.pid))
+                WHERE NOT a.granted
+              )
+              SELECT count(*)::int - 1 AS count FROM blocked
+            `;
+            return row?.count;
+          };
+          const deleting = service.delete(alice, { id, expectedRevision });
+          await expect.poll(waiters, { timeout: 4000 }).toBe(1);
+          const result = Promise.allSettled([deleting, reply('Concurrent')]);
+          await expect.poll(waiters, { timeout: 4000 }).toBe(2);
+          return { result };
+        },
+        { timeout: 10000 }
+      );
+      expect(await result).toMatchObject([
+        { status: 'fulfilled' },
+        { status: 'rejected', reason: { code: 'NOT_FOUND' } },
+      ]);
       const rows = await prisma.message.findMany({
-        where: { id: { in: ids } },
+        where: { roomId },
       });
       expect(rows).toHaveLength(3);
+      expect(
+        await prisma.searchSync.count({
+          where: { kind: 'MESSAGE', targetId: { in: ids } },
+        })
+      ).toBe(3);
       for (const row of rows)
         expect(row).toMatchObject({
           body: '',
