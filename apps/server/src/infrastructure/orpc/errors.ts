@@ -1,3 +1,4 @@
+import { issueErrors } from '@conduit/contract';
 import { ORPCError } from '@orpc/server';
 import { isAPIError } from 'better-auth/api';
 
@@ -5,7 +6,11 @@ import { DomainError } from '@/shared/domain/domain-error';
 
 function toORPCError(error: unknown) {
   if (error instanceof DomainError) {
-    return new ORPCError(error.code, { message: error.message });
+    const data =
+      error.code === 'ISSUE_CONFLICT' || error.code === 'ISSUE_PREFIX_TAKEN'
+        ? issueErrors[error.code].data.safeParse(error.data).data
+        : undefined;
+    return new ORPCError(error.code, { message: error.message, data });
   }
 
   if (isAPIError(error)) {

@@ -127,7 +127,7 @@ export class PrismaRoomTabsRepository implements RoomTabsRepository {
     const [room, folders, bookmarks, canvases] = await Promise.all([
       this.db.room.findUniqueOrThrow({
         where: { id: roomId },
-        select: { tabLayout: true },
+        select: { tabLayout: true, kind: true, issuePrefix: true },
       }),
       this.db.roomFolder.findMany({
         where: { roomId },
@@ -147,6 +147,8 @@ export class PrismaRoomTabsRepository implements RoomTabsRepository {
     ]);
     return {
       layout: toLayout(room.tabLayout),
+      roomKind: room.kind === 'CHANNEL' ? 'channel' : 'dm',
+      issuePrefix: room.kind === 'CHANNEL' ? room.issuePrefix : null,
       folders,
       bookmarks: bookmarks.map(toBookmark),
       roomCanvasIds: canvases.map((canvas) => canvas.id),

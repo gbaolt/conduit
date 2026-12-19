@@ -18,6 +18,7 @@ import { DatabaseModule } from '@/infrastructure/database/database.module';
 import { createORPCContext } from '@/infrastructure/orpc/context';
 import { translateErrors } from '@/infrastructure/orpc/errors';
 import { arcjetAuthMiddleware } from '@/infrastructure/security/auth-routes.middleware';
+import { IssuesModule } from '@/issues/issues.module';
 import { MessagesModule } from '@/messages/messages.module';
 import { NotificationsModule } from '@/notifications/notifications.module';
 import { OrganizationsModule } from '@/organizations/organizations.module';
@@ -41,6 +42,7 @@ import { WorkspacesModule } from '@/workspaces/workspaces.module';
     ChannelsModule,
     DmsModule,
     MessagesModule,
+    IssuesModule,
     FilesModule,
     ActivityModule,
     FeedModule,

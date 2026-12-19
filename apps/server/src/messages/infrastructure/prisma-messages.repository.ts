@@ -10,6 +10,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { NewActivityItem } from '@/feed/domain/feed.repository';
 import { createActivityItems } from '@/feed/infrastructure/activity-items';
 import { PrismaService } from '@/infrastructure/database/prisma.service';
+import { messageError } from '@/messages/domain/message-errors';
 import { messageLinksIn } from '@/messages/domain/message-links';
 import type {
   MessageMentions,
@@ -28,6 +29,7 @@ export function toMessage(row: MessageRow): Message {
     authorId: row.authorId,
     clientId: row.clientId,
     parentId: row.parentId,
+    issueId: row.issueId,
     alsoSentToChannel: row.alsoSentToChannel,
     body: row.body,
     mentionedUserIds: row.mentionedUserIds,
@@ -266,6 +268,15 @@ export class PrismaMessagesRepository implements MessagesRepository {
     };
 
     return this.db.$transaction(async (tx) => {
+      if (input.parentId) {
+        // Issue deletion takes the same root lock before deleting its replies.
+        const [root] = await tx.$queryRaw<{ deletedAt: Date | null }[]>`
+          SELECT "deletedAt" FROM "Message"
+          WHERE "id" = ${input.parentId} AND "issueId" IS NOT NULL
+          FOR UPDATE
+        `;
+        if (root?.deletedAt) throw messageError('NOT_FOUND');
+      }
       // skipDuplicates keeps a retried send from aborting the transaction on the unique key.
       const { count } = await tx.message.createMany({
         data: {
@@ -369,6 +380,10 @@ export class PrismaMessagesRepository implements MessagesRepository {
       });
       if (count === 0) return;
 
+      await tx.issue.updateMany({
+        where: { sourceMessageId: messageId },
+        data: { sourceMessageId: null },
+      });
       await tx.activityItem.deleteMany({ where: { messageId } });
       await tx.messageLink.deleteMany({ where: { messageId } });
       // The cleanup sweep removes the objects. Until then the bytes still count toward the cap.

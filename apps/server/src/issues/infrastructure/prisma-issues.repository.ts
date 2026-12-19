@@ -1,0 +1,661 @@
+import { createHash } from 'node:crypto';
+
+import {
+  type CreateIssueInput,
+  type EnableIssuesInput,
+  type GetIssueInput,
+  type Issue,
+  type IssueEvent,
+  type IssueHistoryInput,
+  type ListIssuesInput,
+  MAX_ROOM_TABS,
+  type PolicyChannel,
+  resolveRoomTabItems,
+  roomTabLayoutOf,
+  RoomTabLayoutSchema,
+  type UpdateIssueInput,
+  type WorkspaceRole,
+} from '@conduit/contract';
+import { Prisma } from '@generated/prisma/client';
+import { Inject, Injectable } from '@nestjs/common';
+
+import { PrismaService } from '@/infrastructure/database/prisma.service';
+import { toMembership } from '@/rooms/infrastructure/prisma-rooms.repository';
+import { markForSearch } from '@/search/infrastructure/mark-for-search';
+
+import { issueError } from '../domain/issue-errors';
+import type {
+  IssueChanges,
+  IssueRoom,
+  IssueScope,
+  IssuesRepository,
+  IssuesSession,
+} from '../domain/issues.repository';
+
+const include = {
+  room: { select: { issuePrefix: true } },
+  root: { select: { id: true } },
+  labels: { include: { label: true }, orderBy: { labelId: 'asc' } },
+} satisfies Prisma.IssueInclude;
+type IssueRow = Prisma.IssueGetPayload<{ include: typeof include }>;
+
+function toIssue(row: IssueRow): Issue {
+  if (!row.root || !row.room.issuePrefix) throw issueError('NOT_FOUND');
+  return {
+    id: row.id,
+    roomId: row.roomId,
+    number: row.number,
+    key: `${row.room.issuePrefix}-${row.number}`,
+    creatorId: row.creatorId,
+    rootId: row.root.id,
+    sourceMessageId: row.sourceMessageId,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    priority: row.priority,
+    assigneeId: row.assigneeId,
+    dueDate: row.dueDate?.toISOString().slice(0, 10) ?? null,
+    labels: row.labels.map(({ label }) => ({
+      id: label.id,
+      name: label.name,
+      color: label.color,
+    })),
+    revision: row.revision,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function readable(scope: IssueScope): Prisma.RoomWhereInput {
+  return {
+    organizationId: scope.organizationId,
+    OR: [
+      { kind: 'CHANNEL', visibility: 'PUBLIC' },
+      { members: { some: { userId: scope.userId } } },
+    ],
+  };
+}
+
+function cursorOf(issue: Issue) {
+  return Buffer.from(
+    JSON.stringify([issue.createdAt.toISOString(), issue.id])
+  ).toString('base64url');
+}
+
+function cursorWhere(cursor?: string): Prisma.IssueWhereInput {
+  if (!cursor) return {};
+  try {
+    const parsed: unknown = JSON.parse(
+      Buffer.from(cursor, 'base64url').toString()
+    );
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length !== 2 ||
+      typeof parsed[0] !== 'string' ||
+      typeof parsed[1] !== 'string'
+    )
+      throw new Error('cursor');
+    const createdAt = new Date(parsed[0]);
+    if (!Number.isFinite(createdAt.getTime())) throw new Error('cursor');
+    return {
+      OR: [
+        { createdAt: { lt: createdAt } },
+        { createdAt, id: { lt: parsed[1] } },
+      ],
+    };
+  } catch {
+    throw issueError('NOT_FOUND');
+  }
+}
+
+const asJson = (changes: IssueChanges): Prisma.InputJsonObject =>
+  JSON.parse(JSON.stringify(changes)) as Prisma.InputJsonObject;
+const date = (value: string | null) =>
+  value === null ? null : new Date(`${value}T00:00:00.000Z`);
+
+class PrismaIssuesSession implements IssuesSession {
+  constructor(private readonly tx: Prisma.TransactionClient) {}
+
+  async role(scope: IssueScope): Promise<WorkspaceRole | null> {
+    const member = await this.tx.member.findFirst({
+      where: {
+        organizationId: scope.organizationId,
+        userId: scope.userId,
+        deactivation: null,
+      },
+      select: { role: true },
+    });
+    if (!member) return null;
+    const roles = member.role.split(',').map((role) => role.trim());
+    if (roles.includes('owner')) return 'owner';
+    return roles.includes('admin') ? 'admin' : 'member';
+  }
+
+  async room(
+    scope: IssueScope,
+    roomId: string,
+    lock = false
+  ): Promise<IssueRoom | null> {
+    if (lock)
+      await this.tx
+        .$queryRaw`SELECT "id" FROM "Channel" WHERE "id" = ${roomId} AND "organizationId" = ${scope.organizationId} FOR UPDATE`;
+    const row = await this.tx.room.findFirst({
+      where: { id: roomId, organizationId: scope.organizationId },
+      include: { members: { where: { userId: scope.userId } } },
+    });
+    if (!row) return null;
+    const member = row.members[0];
+    const audience = (value: 'EVERYONE' | 'MANAGERS') =>
+      value === 'EVERYONE' ? 'everyone' : 'managers';
+    const policy: PolicyChannel = {
+      kind: row.kind === 'CHANNEL' ? 'channel' : 'dm',
+      visibility:
+        row.kind === 'CHANNEL' && row.visibility === 'PUBLIC'
+          ? 'public'
+          : 'private',
+      isDefault: row.defaultForOrganizationId !== null,
+      archivedAt: row.archivedAt,
+      permissions: {
+        post: audience(row.postAudience),
+        reply: audience(row.replyAudience),
+        tabs: audience(row.tabAudience),
+        mentionEveryone: audience(row.mentionEveryoneAudience),
+      },
+      membership: member ? toMembership(member) : null,
+    };
+    return {
+      id: row.id,
+      prefix: row.issuePrefix,
+      policy,
+      layout: RoomTabLayoutSchema.parse(row.tabLayout),
+    };
+  }
+
+  async find(scope: IssueScope, input: GetIssueInput, lock = false) {
+    const where: Prisma.IssueWhereInput = {
+      organizationId: scope.organizationId,
+    };
+    if ('id' in input) where.id = input.id;
+    else {
+      const [prefix, number] = input.key.split('-');
+      where.number = Number(number);
+      where.room = { issuePrefix: prefix };
+    }
+    let row = await this.tx.issue.findFirst({ where, include });
+    if (!row) return null;
+    if (lock) {
+      if (row.root)
+        await this.tx
+          .$queryRaw`SELECT "id" FROM "Message" WHERE "id" = ${row.root.id} FOR UPDATE`;
+      await this.tx
+        .$queryRaw`SELECT "id" FROM "Issue" WHERE "id" = ${row.id} FOR UPDATE`;
+      row = await this.tx.issue.findFirst({ where, include });
+      if (!row) return null;
+    }
+    return {
+      issue: toIssue(row),
+      requestHash: row.requestHash,
+      deletedAt: row.deletedAt,
+    };
+  }
+
+  async findRequest(scope: IssueScope, requestKey: string) {
+    const key = JSON.stringify([
+      scope.organizationId,
+      scope.userId,
+      requestKey,
+    ]);
+    await this.tx
+      .$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    const row = await this.tx.issue.findUnique({
+      where: {
+        organizationId_creatorId_requestKey: {
+          organizationId: scope.organizationId,
+          creatorId: scope.userId,
+          requestKey,
+        },
+      },
+      include,
+    });
+    return row
+      ? {
+          issue: toIssue(row),
+          requestHash: row.requestHash,
+          deletedAt: row.deletedAt,
+        }
+      : null;
+  }
+
+  async source(scope: IssueScope, id: string, lock = false) {
+    if (lock)
+      await this.tx
+        .$queryRaw`SELECT "id" FROM "Message" WHERE "id" = ${id} FOR SHARE`;
+    const row = await this.tx.message.findFirst({
+      where: {
+        id,
+        deletedAt: null,
+        room: readable(scope),
+        OR: [{ parentId: null }, { parent: { deletedAt: null } }],
+      },
+      select: { id: true, roomId: true, updatedAt: true, body: true },
+    });
+    return row
+      ? {
+          id: row.id,
+          roomId: row.roomId,
+          revision: createHash('sha256')
+            .update(`${row.updatedAt.toISOString()}\n${row.body}`)
+            .digest('hex'),
+        }
+      : null;
+  }
+
+  async redactSources(scope: IssueScope, issues: Issue[]) {
+    const ids = [
+      ...new Set(
+        issues.flatMap((issue) =>
+          issue.sourceMessageId ? [issue.sourceMessageId] : []
+        )
+      ),
+    ];
+    if (!ids.length) return issues;
+    const rows = await this.tx.message.findMany({
+      where: {
+        id: { in: ids },
+        deletedAt: null,
+        room: readable(scope),
+        OR: [{ parentId: null }, { parent: { deletedAt: null } }],
+      },
+      select: { id: true },
+    });
+    const visible = new Set(rows.map((row) => row.id));
+    return issues.map((issue) =>
+      issue.sourceMessageId && !visible.has(issue.sourceMessageId)
+        ? { ...issue, sourceMessageId: null }
+        : issue
+    );
+  }
+
+  async assignable(scope: IssueScope, room: IssueRoom, userId: string) {
+    const member = await this.tx.member.findFirst({
+      where: {
+        organizationId: scope.organizationId,
+        userId,
+        deactivation: null,
+      },
+      select: { id: true },
+    });
+    if (!member) return false;
+    return (
+      room.policy.visibility === 'public' ||
+      !!(await this.tx.roomMember.findUnique({
+        where: { roomId_userId: { roomId: room.id, userId } },
+        select: { userId: true },
+      }))
+    );
+  }
+
+  async enable(scope: IssueScope, input: EnableIssuesInput, room: IssueRoom) {
+    if (room.prefix && room.prefix !== input.prefix)
+      throw issueError('ISSUE_PREFIX_TAKEN', { field: 'prefix' });
+    const collision = await this.tx.room.findFirst({
+      where: {
+        organizationId: scope.organizationId,
+        issuePrefix: input.prefix,
+        id: { not: room.id },
+      },
+      select: { id: true },
+    });
+    if (collision) throw issueError('ISSUE_PREFIX_TAKEN', { field: 'prefix' });
+    const [canvases, folders, bookmarks] = await Promise.all([
+      this.tx.canvas.findMany({
+        where: { roomId: room.id, deletedAt: null },
+        select: { id: true },
+      }),
+      this.tx.roomFolder.findMany({
+        where: { roomId: room.id },
+        select: { id: true },
+      }),
+      this.tx.roomBookmark.findMany({
+        where: { roomId: room.id },
+        select: { id: true, folderId: true, canvasId: true },
+      }),
+    ]);
+    const tabs = resolveRoomTabItems({
+      layout: {
+        ...room.layout,
+        hidden: room.layout.hidden.filter((key) => key !== 'issues'),
+      },
+      roomKind: 'channel',
+      issuePrefix: input.prefix,
+      roomCanvasIds: canvases.map((row) => row.id),
+      folders,
+      bookmarks,
+    });
+    if (tabs.length > MAX_ROOM_TABS) throw issueError('TAB_LIMIT_REACHED');
+    try {
+      await this.tx.room.update({
+        where: { id: room.id },
+        data: { issuePrefix: input.prefix, tabLayout: roomTabLayoutOf(tabs) },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw issueError('ISSUE_PREFIX_TAKEN', { field: 'prefix' });
+      throw error;
+    }
+    return { roomId: room.id, prefix: input.prefix };
+  }
+
+  async list(scope: IssueScope, input: ListIssuesInput) {
+    const filters = input.filters;
+    const where: Prisma.IssueWhereInput = {
+      organizationId: scope.organizationId,
+      deletedAt: null,
+      room: { ...readable(scope), kind: 'CHANNEL' },
+      roomId: input.scope === 'room' ? input.roomId : undefined,
+      creatorId: input.scope === 'created' ? scope.userId : undefined,
+      AND: [
+        cursorWhere(input.cursor),
+        ...(input.scope === 'assigned' ? [{ assigneeId: scope.userId }] : []),
+        ...(input.scope === 'unassigned' ? [{ assigneeId: null }] : []),
+        ...(filters?.assigneeId !== undefined
+          ? [{ assigneeId: filters.assigneeId }]
+          : []),
+      ],
+      status: filters?.status,
+      priority: filters?.priority,
+      labels: filters?.labelId
+        ? { some: { labelId: filters.labelId } }
+        : undefined,
+      dueDate:
+        filters?.dueFrom || filters?.dueTo
+          ? {
+              gte: filters?.dueFrom
+                ? (date(filters.dueFrom) ?? undefined)
+                : undefined,
+              lte: filters?.dueTo
+                ? (date(filters.dueTo) ?? undefined)
+                : undefined,
+            }
+          : undefined,
+    };
+    const rows = await this.tx.issue.findMany({
+      where,
+      include,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: input.limit + 1,
+    });
+    const issues = rows.slice(0, input.limit).map(toIssue);
+    return {
+      issues,
+      nextCursor:
+        rows.length > input.limit ? cursorOf(issues[issues.length - 1]!) : null,
+    };
+  }
+
+  async history(input: IssueHistoryInput) {
+    const rows = await this.tx.issueEvent.findMany({
+      where: {
+        issueId: input.id,
+        revision: input.cursor ? { lt: input.cursor } : undefined,
+      },
+      orderBy: { revision: 'desc' },
+      take: input.limit + 1,
+    });
+    const events = rows.slice(0, input.limit).map((row) => ({
+      ...row,
+      changes: row.changes as IssueEvent['changes'],
+    }));
+    return {
+      events,
+      nextCursor:
+        rows.length > input.limit ? events[events.length - 1]!.revision : null,
+    };
+  }
+
+  private async labels(
+    roomId: string,
+    issueId: string,
+    labels: CreateIssueInput['fields']['labels']
+  ) {
+    const seen = new Set<string>();
+    const data = labels.map((label) => {
+      const normalizedName = label.name.trim().normalize('NFKC').toLowerCase();
+      if (!normalizedName || seen.has(normalizedName))
+        throw issueError('INVALID_LABEL');
+      seen.add(normalizedName);
+      return {
+        roomId,
+        normalizedName,
+        name: label.name.trim(),
+        color: label.color.toLowerCase(),
+      };
+    });
+    if (!data.length) return;
+    await this.tx.issueLabel.createMany({ data, skipDuplicates: true });
+    const rows = await this.tx.issueLabel.findMany({
+      where: { roomId, normalizedName: { in: [...seen] } },
+    });
+    const colors = new Map(
+      data.map((label) => [label.normalizedName, label.color])
+    );
+    if (
+      rows.some(
+        (row) => row.color.toLowerCase() !== colors.get(row.normalizedName)
+      )
+    )
+      throw issueError('INVALID_LABEL');
+    await this.tx.issueLabelLink.createMany({
+      data: rows.map((row) => ({ roomId, issueId, labelId: row.id })),
+    });
+  }
+
+  private async card(issue: Issue) {
+    const assignee = issue.assigneeId
+      ? await this.tx.user.findUnique({
+          where: { id: issue.assigneeId },
+          select: { name: true },
+        })
+      : null;
+    return `${issue.key} ${issue.title}\nStatus: ${issue.status}\nAssignee: ${assignee?.name ?? 'Unassigned'}`;
+  }
+
+  async create(
+    scope: IssueScope,
+    input: CreateIssueInput,
+    requestHash: string,
+    changes: IssueChanges
+  ) {
+    const room = await this.tx.room.update({
+      where: { id: input.roomId },
+      data: { issueCounter: { increment: 1 } },
+      select: { issueCounter: true, issuePrefix: true },
+    });
+    const { labels, ...fields } = input.fields;
+    const row = await this.tx.issue.create({
+      data: {
+        ...fields,
+        dueDate: date(fields.dueDate),
+        number: room.issueCounter,
+        organizationId: scope.organizationId,
+        roomId: input.roomId,
+        creatorId: scope.userId,
+        requestKey: input.requestKey,
+        requestHash,
+        sourceMessageId: input.sourceMessageId,
+        events: {
+          create: {
+            revision: 1,
+            actorId: scope.userId,
+            changes: asJson(changes),
+          },
+        },
+      },
+    });
+    await this.labels(row.roomId, row.id, labels);
+    const root = await this.tx.message.create({
+      data: {
+        roomId: row.roomId,
+        authorId: scope.userId,
+        clientId: `issue:${row.id}`,
+        issueId: row.id,
+        body: '',
+        mentionedUserIds: [],
+      },
+    });
+    const issue = toIssue(
+      await this.tx.issue.findUniqueOrThrow({ where: { id: row.id }, include })
+    );
+    await this.tx.message.update({
+      where: { id: root.id },
+      data: { body: await this.card(issue) },
+    });
+    await this.tx.room.update({
+      where: { id: row.roomId },
+      data: { lastMessageAt: root.createdAt },
+    });
+    await markForSearch(this.tx, row.roomId, [
+      { kind: 'message', targetId: root.id },
+    ]);
+    return issue;
+  }
+
+  async update(
+    scope: IssueScope,
+    input: UpdateIssueInput,
+    changes: IssueChanges
+  ) {
+    const { labels, dueDate, ...patch } = input.patch;
+    const { count } = await this.tx.issue.updateMany({
+      where: {
+        id: input.id,
+        organizationId: scope.organizationId,
+        revision: input.expectedRevision,
+        deletedAt: null,
+      },
+      data: {
+        ...patch,
+        ...(dueDate !== undefined ? { dueDate: date(dueDate) } : {}),
+        revision: { increment: 1 },
+      },
+    });
+    if (!count) throw issueError('NOT_FOUND');
+    const row = await this.tx.issue.findUniqueOrThrow({
+      where: { id: input.id },
+      select: { roomId: true, revision: true },
+    });
+    if (labels) {
+      await this.tx.issueLabelLink.deleteMany({ where: { issueId: input.id } });
+      await this.labels(row.roomId, input.id, labels);
+    }
+    await this.tx.issueEvent.create({
+      data: {
+        issueId: input.id,
+        revision: row.revision,
+        actorId: scope.userId,
+        changes: asJson(changes),
+      },
+    });
+    const issue = toIssue(
+      await this.tx.issue.findUniqueOrThrow({
+        where: { id: input.id },
+        include,
+      })
+    );
+    await this.tx.message.update({
+      where: { id: issue.rootId },
+      data: { body: await this.card(issue) },
+    });
+    await markForSearch(this.tx, issue.roomId, [
+      { kind: 'message', targetId: issue.rootId },
+    ]);
+    return issue;
+  }
+
+  async delete(scope: IssueScope, issue: Issue, changes: IssueChanges) {
+    const now = new Date();
+    const { count } = await this.tx.issue.updateMany({
+      where: {
+        id: issue.id,
+        organizationId: scope.organizationId,
+        revision: issue.revision,
+        deletedAt: null,
+      },
+      data: {
+        deletedAt: now,
+        sourceMessageId: null,
+        revision: { increment: 1 },
+      },
+    });
+    if (!count) throw issueError('NOT_FOUND');
+    await this.tx.issueEvent.create({
+      data: {
+        issueId: issue.id,
+        revision: issue.revision + 1,
+        actorId: scope.userId,
+        changes: asJson(changes),
+      },
+    });
+    const messages = await this.tx.message.findMany({
+      where: { OR: [{ id: issue.rootId }, { parentId: issue.rootId }] },
+      select: { id: true },
+    });
+    const ids = messages.map((row) => row.id);
+    const files = await this.tx.file.findMany({
+      where: { messageId: { in: ids } },
+      select: { id: true },
+    });
+    await this.tx.message.updateMany({
+      where: { id: { in: ids } },
+      data: {
+        deletedAt: now,
+        body: '',
+        files: [],
+        reactions: {},
+        mentionedUserIds: [],
+        mentionsChannel: false,
+        mentionsHere: false,
+        linkPreview: Prisma.DbNull,
+        pinnedAt: null,
+        pinnedById: null,
+        replyCount: 0,
+        lastReplyAt: null,
+      },
+    });
+    await this.tx.issue.updateMany({
+      where: { sourceMessageId: { in: ids } },
+      data: { sourceMessageId: null },
+    });
+    await this.tx.activityItem.deleteMany({
+      where: { messageId: { in: ids } },
+    });
+    await this.tx.savedMessage.deleteMany({
+      where: { messageId: { in: ids } },
+    });
+    await this.tx.messageLink.deleteMany({ where: { messageId: { in: ids } } });
+    await this.tx.file.updateMany({
+      where: { messageId: { in: ids } },
+      data: { deletedAt: now },
+    });
+    await markForSearch(this.tx, issue.roomId, [
+      ...ids.map((targetId) => ({ kind: 'message' as const, targetId })),
+      ...files.map((file) => ({ kind: 'file' as const, targetId: file.id })),
+    ]);
+  }
+}
+
+@Injectable()
+export class PrismaIssuesRepository implements IssuesRepository {
+  constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+
+  async transaction<T>(
+    work: (session: IssuesSession) => Promise<T>
+  ): Promise<T> {
+    return this.db.$transaction((tx) => work(new PrismaIssuesSession(tx)), {
+      timeout: 15000,
+    });
+  }
+}

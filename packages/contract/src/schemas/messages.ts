@@ -25,6 +25,8 @@ export const MessageSchema = z.object({
   authorId: z.string(),
   clientId: z.string(),
   parentId: z.string().nullable(),
+  /** Present on the root message managed by an issue. */
+  issueId: z.string().nullable().optional(),
   alsoSentToChannel: z.boolean(),
   body: z.string(),
   mentionedUserIds: z.array(z.string()),

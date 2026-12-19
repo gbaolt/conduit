@@ -30,6 +30,8 @@ const ROOM_ID = 'r1';
 const OTHER_ROOM_ID = 'r2';
 
 class FakeRoomTabsRepository extends RoomTabsRepository {
+  roomKind: RoomTabsSnapshot['roomKind'] = 'channel';
+  issuePrefix: string | null = null;
   readonly layouts = new Map<string, RoomTabLayout>();
   readonly canvases: { id: string; roomId: string | null; title: string }[] =
     [];
@@ -40,6 +42,8 @@ class FakeRoomTabsRepository extends RoomTabsRepository {
 
   getState(roomId: string): Promise<RoomTabsSnapshot> {
     return Promise.resolve({
+      roomKind: this.roomKind,
+      issuePrefix: this.issuePrefix,
       layout: this.layouts.get(roomId) ?? { order: [], hidden: [] },
       folders: this.folders.filter((folder) => folder.roomId === roomId),
       bookmarks: this.bookmarks.filter((b) => b.roomId === roomId),
@@ -221,6 +225,7 @@ type Scenario = {
 /** The service over an in-memory repository, seeded with two folders, a top-level link, and a link in the first folder. */
 async function fixture({ room, workspaceRole = 'member' }: Scenario = {}) {
   const repo = new FakeRoomTabsRepository();
+  repo.roomKind = room?.kind ?? 'channel';
   const rooms = new RoomsService(
     {
       find: () => Promise.resolve(channelRoom(room)),
@@ -920,6 +925,66 @@ describe('RoomTabsService moveBookmark', () => {
     expect(
       state.bookmarks.find((b) => b.id === f.folderLink.id)?.folderId
     ).toBe(f.folder.id);
+  });
+});
+
+describe('RoomTabsService Issues tab', () => {
+  it('exposes the prefix and preserves issues when the tab is hidden', async () => {
+    const f = await fixture();
+    f.repo.issuePrefix = 'DES';
+    const initial = await f.service.get(f.viewer, ROOM_ID);
+    expect(initial.layout.order).toContain('issues');
+    await f.service.setLayout(f.viewer, {
+      roomId: ROOM_ID,
+      order: initial.layout.order,
+      hidden: ['issues'],
+    });
+
+    const hidden = await f.service.get(f.viewer, ROOM_ID);
+    expect(hidden.issuePrefix).toBe('DES');
+    expect(hidden.layout.order).toContain('issues');
+    expect(hidden.layout.hidden).toEqual(['issues']);
+  });
+
+  it('counts a hidden Issues tab toward folder and link tab limits', async () => {
+    const f = await fixture();
+    f.repo.issuePrefix = 'DES';
+    f.repo.layouts.set(ROOM_ID, { order: [], hidden: ['issues'] });
+    // The fixture has two folders and one link, plus Messages, Files, and Issues.
+    await seedFolders(f.repo, MAX_ROOM_TABS - 6);
+
+    for (const operation of tabOperations.filter(
+      ({ name }) =>
+        name === 'createFolder' || name === 'addBookmark (top-level link)'
+    )) {
+      await expect(operation.run(f)).rejects.toMatchObject({
+        code: 'TAB_LIMIT_REACHED',
+      });
+    }
+    await expect(
+      f.service.moveBookmark(f.viewer, {
+        bookmarkId: f.folderLink.id,
+        folderId: null,
+        position: 0,
+      })
+    ).rejects.toMatchObject({ code: 'TAB_LIMIT_REACHED' });
+    const state = await f.service.get(f.viewer, ROOM_ID);
+    expect(state.layout.order).toHaveLength(MAX_ROOM_TABS);
+    expect(state.layout.hidden).toEqual(['issues']);
+  });
+
+  it('refuses an oversized normalized layout that includes Issues', async () => {
+    const f = await fixture();
+    f.repo.issuePrefix = 'DES';
+    await seedFolders(f.repo, MAX_ROOM_TABS - 5);
+
+    await expect(
+      f.service.setLayout(f.viewer, {
+        roomId: ROOM_ID,
+        order: ['messages'],
+        hidden: ['issues'],
+      })
+    ).rejects.toMatchObject({ code: 'TAB_LIMIT_REACHED' });
   });
 });
 

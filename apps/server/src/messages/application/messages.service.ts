@@ -220,6 +220,9 @@ export class MessagesService {
 
   async edit(viewer: MessageViewer, messageId: string, body: string) {
     const { message, channel } = await this.findLive(viewer, messageId);
+    if (message.issueId) {
+      throw messageError('FORBIDDEN', 'Edit the issue instead of its message.');
+    }
     if (message.authorId !== viewer.userId) {
       throw messageError('FORBIDDEN', 'Only the author can edit a message.');
     }
@@ -257,6 +260,12 @@ export class MessagesService {
       throw messageError('NOT_FOUND');
     }
     const channel = await this.find(viewer, message.roomId);
+    if (message.issueId) {
+      throw messageError(
+        'FORBIDDEN',
+        'Delete the issue instead of its message.'
+      );
+    }
     if (message.deletedAt) {
       return;
     }
