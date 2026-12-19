@@ -200,3 +200,13 @@ _Avoid_: Conversation, thread (those are places Members post)
 
 **Decision**:
 A message the AI marks as a decision. Decisions appear in their channel's decision log.
+
+### Agents
+
+**Agent**:
+An AI assistant outside Conduit, such as Claude, that a member connects to one workspace through Conduit's MCP server. An agent acts as that member and can never do more than the member can.
+_Avoid_: Bot, AI teammate, integration, connected app
+
+**Agent grant**:
+The record of one member allowing one agent into one workspace. It lists the scopes the member granted and the channels and standalone canvases they picked. Revoking the grant cuts off the agent at its next call.
+_Avoid_: Token, connection, authorization (as a noun)
