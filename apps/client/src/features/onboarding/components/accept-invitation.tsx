@@ -4,13 +4,14 @@ import { Button } from '@conduit/ui/components/button';
 import { Skeleton } from '@conduit/ui/components/skeleton';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { StatusButton } from '@/components/async/status-button';
 import { SignOutButton } from '@/features/auth/components/sign-out-button';
 import { useAcceptInvitation } from '@/services/workspaces/hooks';
 import { invitationPreviewQuery } from '@/services/workspaces/queries';
+
+import { enterWorkspace } from '../lib/enter-workspace';
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -28,7 +29,6 @@ export function AcceptInvitation({
   invitationId: string;
   email: string;
 }) {
-  const router = useRouter();
   const preview = useQuery(invitationPreviewQuery(invitationId));
   const accept = useAcceptInvitation();
   const returnTo = `/accept-invitation?id=${encodeURIComponent(invitationId)}`;
@@ -71,7 +71,7 @@ export function AcceptInvitation({
       <StatusButton
         status={accept.isPending || accept.isSuccess ? 'loading' : 'idle'}
         onClick={() =>
-          accept.mutate({ invitationId }, { onSuccess: () => router.push('/') })
+          accept.mutate({ invitationId }, { onSuccess: enterWorkspace })
         }
       >
         Accept
