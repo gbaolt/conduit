@@ -21,6 +21,8 @@ import {
   workspacesQuery,
 } from '@/services/workspaces/queries';
 
+import { enterWorkspace } from '../lib/enter-workspace';
+
 const rowClass =
   'flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none';
 const buttonRowClass = cn(
@@ -60,7 +62,6 @@ function ErrorLine({ children }: { children: ReactNode }) {
 
 export function WorkspacePicker({ onCreate }: { onCreate: () => void }) {
   const router = useRouter();
-  const goHome = () => router.push('/');
   const workspaces = useQuery(workspacesQuery);
   const invitations = useQuery(invitationsQuery);
   const joinable = useQuery(joinableWorkspacesQuery);
@@ -99,7 +100,7 @@ export function WorkspacePicker({ onCreate }: { onCreate: () => void }) {
                   onClick={() =>
                     accept.mutate(
                       { invitationId: invitation.id },
-                      { onSuccess: goHome }
+                      { onSuccess: enterWorkspace }
                     )
                   }
                 >
@@ -137,7 +138,7 @@ export function WorkspacePicker({ onCreate }: { onCreate: () => void }) {
                   onClick={() =>
                     join.mutate(
                       { organizationId: workspace.id },
-                      { onSuccess: goHome }
+                      { onSuccess: enterWorkspace }
                     )
                   }
                 >
@@ -162,7 +163,9 @@ export function WorkspacePicker({ onCreate }: { onCreate: () => void }) {
                   type="button"
                   disabled={leaving}
                   onClick={() =>
-                    open.mutate(workspace.id, { onSuccess: goHome })
+                    open.mutate(workspace.id, {
+                      onSuccess: () => router.push('/'),
+                    })
                   }
                   className={buttonRowClass}
                 >
