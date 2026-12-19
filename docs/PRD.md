@@ -2,7 +2,7 @@
 
 Conduit is team chat with the work built in. Workspaces, channels, threads, and DMs hold the conversation. Canvas and Issues hold the work that comes out of it. An AI layer connects the two. It catches you up, turns promises into issues, logs decisions, and answers questions from what your team already wrote.
 
-Last updated 2026-12-19.
+Last updated 2026-12-20.
 
 ## How to use this document
 
@@ -36,7 +36,7 @@ These are out of scope. Don't start them without a PR that moves them into a mil
 - Huddles, voice calls, and video calls.
 - An app marketplace, and integrations with other tools such as Linear or Jira.
 - Workflows, including building one from a plain-English description. Cut on 2026-12-19.
-- AI teammates, including built-in agents, connected agents, an agent API, and an MCP server. Cut on 2026-12-19.
+- Built-in AI teammates, and a bot API. Agents connected through MCP moved to [M6](#m6-agents) on 2026-12-20.
 - An admin analytics page. Cut on 2026-12-19.
 - Shared channels between workspaces.
 - Enterprise features: SAML SSO, retention policies, and eDiscovery.
@@ -65,6 +65,14 @@ These rules apply to every AI feature, including the ones listed under AI later.
 - A workspace admin can turn AI off for the whole workspace.
 - Conduit never uses workspace data to train a model.
 - Conduit pays for the built-in AI features on its own model account.
+
+These rules apply to agents:
+
+- An agent reads and writes only what the member who connected it can read and write, and only inside the grant.
+- An agent never reads a conversation. Issues and canvases can still hold text that someone copied from a conversation. The consent screen and the **Allow agents** setting say so.
+- An agent's write is public as soon as it happens, because the member granted the write scope. Every agent write shows the member and the agent, such as "Alex via Claude".
+- Conduit does not control what an agent's vendor keeps or trains on.
+- Agent calls never run Conduit's built-in AI features, so Conduit pays nothing for them.
 
 ## Success metrics
 
@@ -104,6 +112,7 @@ Each milestone ships its core features first, then the AI feature that depends o
 | [M3](#m3-files-and-search)           | Files, search, command menu              | Ask Conduit                 | Shipped     |
 | [M4](#m4-canvas)                     | Canvas                                   | Thread to canvas            | Shipped     |
 | [M5](#m5-issues)                     | Issues                                   | Actions and decisions       | Not started |
+| [M6](#m6-agents)                     | Agents through MCP                       | None                        | Not started |
 
 ## Foundations
 
@@ -234,7 +243,9 @@ Canvas templates and Markdown export shipped in [#111](https://github.com/gbaolt
 
 ## M5 Issues
 
-Work that comes out of chat needs somewhere to live, next to the conversation that made it. Issues takes Linear's issue model and keyboard shortcuts and fits them to channels and threads. Each channel holds its own issues, the way a team does in Linear, so Conduit has no separate team object. The schema and API design go in `docs/plans/issues.md`.
+Work that comes out of chat needs somewhere to live, next to the conversation that made it. Issues takes Linear's issue model and keyboard shortcuts and fits them to channels and threads. Each channel holds its own issues, the way a team does in Linear, so Conduit has no separate team object. The schema and API design go in `docs/plans/issues.md`. The app and M6's agent tools call the same issue service, so the service holds every issue rule.
+
+Use the [M5 Issues designs in Doop](https://doop.design/c/qNC3MJ1AfX) for layout and visual hierarchy. The [interactive prototype](https://doop.design/c/qNC3MJ1AfX/proto) starts on the channel's **Issues** tab. Follow the [design workflow](DESIGN.md#workflow) for frame approval. Reuse Conduit's workspace sidebar, content inset, and shadcn components from `@conduit/ui/components/*`.
 
 These rules hold for every sub-feature below:
 
@@ -266,6 +277,38 @@ These rules hold for every sub-feature below:
 Later: custom statuses, projects, cycles, estimates, sub-issues, dependencies, and recurring issues.
 
 **Exit check.** A member writes "I'll ship the invite flow by Friday" in a channel. Conduit suggests an issue in that channel with the member as assignee and Friday as the due date, and one click creates it. A teammate finds the issue on the **Issues** page and marks it Done from the keyboard. The issue's card in the channel shows Done, and the channel has no new message about it.
+
+## M6 Agents
+
+Members already work with AI assistants outside Conduit. M6 lets a member connect one to a workspace through an MCP server, so it can file and update issues and write canvases. It never reads conversations. M6 uses Better Auth's `@better-auth/mcp` plugin. The design goes in `docs/plans/agents.md`.
+
+These rules hold for every sub-feature below:
+
+- An agent acts as the member who connected it. It has no membership, role, or channel access of its own.
+- An agent grant covers one workspace. Connecting a second workspace takes a second consent.
+- Every agent call passes five checks: the workspace allows agents, the grant has the scope, the target is inside the grant's picks, the member can do the action right now, and the target is in the grant's workspace.
+- The server checks the grant, the membership, and the workspace setting on every call. A revoke, a removal, or a deactivation stops the agent at its next call.
+- An agent never deletes an issue or a canvas, changes canvas sharing, restores a canvas version, or replaces a canvas's whole content.
+
+| ID    | Sub-feature                                                                                                                                    | Status      | PR  |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --- |
+| M6.1  | An admin turns **Allow agents** on or off for the workspace. It starts off                                                                     | Not started |     |
+| M6.2  | An admin chooses which of the scopes `issues:read`, `issues:write`, `canvases:read`, and `canvases:write` agents may ask for                   | Not started |     |
+| M6.3  | A member connects an agent: sign in, pick the workspace, pick channels and standalone canvases, and approve scopes on one consent screen       | Not started |     |
+| M6.4  | A private channel's managers turn on **Allow agents** for that channel before a member can pick it. It starts off                              | Not started |     |
+| M6.5  | A member sees their agent grants on an **Agents** page and revokes any of them                                                                 | Not started |     |
+| M6.6  | An admin sees every agent grant in the workspace and revokes any of them                                                                       | Not started |     |
+| M6.7  | Issue tools: list and filter issues, find an issue by ID, read an issue's fields and history, create an issue, update its fields               | Not started |     |
+| M6.8  | An agent comments in an issue's thread. It never reads the thread                                                                              | Not started |     |
+| M6.9  | Canvas tools: list canvases, read a canvas as Markdown with each message embed replaced by `[Message omitted]`, create a canvas, append to one | Not started |     |
+| M6.10 | Conduit saves a canvas version before each agent write, so one click undoes it                                                                 | Not started |     |
+| M6.11 | Every agent write shows "via" and the agent's name, on the issue, its card, its comments, and the canvas                                       | Not started |     |
+| M6.12 | An audit log records each agent call's member, agent, tool, targets, and result, never content. Admins can read it                             | Not started |     |
+| M6.13 | Rate limits for each grant. Creates and appends take an idempotency key, and issue updates reject a stale revision                             | Not started |     |
+
+Later: full-text search for agents, which needs its own index of the cleaned-up content. Also later: editing canvas text in place, and a per-agent block list for admins.
+
+**Exit check.** An admin turns on **Allow agents**. A member connects Claude, picks one channel, and grants `issues:write`. Claude creates an issue there and comments on it, and both show "via Claude". Claude can't read the channel's messages, and it can't see an issue in a channel the member didn't pick. The member revokes the grant on the **Agents** page, and Claude's next call fails.
 
 ## AI later
 
