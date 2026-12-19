@@ -6,7 +6,7 @@ A new user creates an email-and-password account, verifies their email with a 6-
 
 - `signup` creates an account and moves to `/verify-email?email=...&type=email-verification`.
 - `verify` accepts the emailed code. The driver substitutes a dev-database write for it, because no inbox is reachable.
-- `signin` sends a verified user with no workspace to `/onboarding`, showing "Signed in as <email>".
+- `signin` sends a verified user with no workspace to `/onboarding`, showing "Signed in as <email>". A user with one workspace goes straight into it. A user with several opens the one last used in this browser, or `/onboarding` when this browser has none stored.
 - `signin-unverified` opens the "Verify your email first" dialog for an unverified account.
 - `create-workspace` creates a workspace and should open its default channel.
 - `pick-workspace` opens an existing workspace from "Choose a workspace" (first sign-in with no workspaces or invitations shows "Set up your workspace" instead).
@@ -33,8 +33,8 @@ Preconditions:
 
 ## Gotchas
 
-- Known failing as of commit `e0475c59` (first seen at `33f62cf`): after sign-in, `Create workspace` lands on "Choose a workspace" instead of opening the new workspace. A full page load of `/` then opens it, so the client router probably reuses the `/` → `/onboarding` redirect it cached at sign-in (a guess, not confirmed). The journey records this as FAIL, recovers through the picker, and goes on. Delete this note once the app is fixed and the check passes.
-- Seen as of commit `e0475c59`: signing into an account that already has a workspace (`seed`, `catchup`) logs `400 GET /auth/organization/get-active-member-role` before the active workspace is set. The earlier 403s on `/channels`, `/dms`, `/channel-sections`, `/workspace-settings`, and `/notification-settings` no longer appear. The report's "Browser console errors" section lists it; it does not fail a journey.
-- The terms control is a custom `role=checkbox` span next to a hidden `<input>`, so `get_by_label` matches two elements. Use `get_by_role("checkbox", ...)`.
+- Known failing as of commit `5fe800a` (first seen at `33f62cf`, still failing after the sign-in routing changes in `0e04194` and `2db68c0`): after sign-in, `Create workspace` lands on "Choose a workspace" instead of opening the new workspace. A full page load of `/` then opens it, so the client router probably reuses the `/` → `/onboarding` redirect it cached at sign-in (a guess, not confirmed). The journey records this as FAIL, recovers through the picker, and goes on. Delete this note once the app is fixed and the check passes.
+- Seen as of commit `5fe800a`: signing into an account that already has a workspace (`seed`, `catchup`) logs `400 GET /auth/organization/get-active-member-role` before the active workspace is set. The `catchup` journey's second sign-in also logs 403s on `/channels`, `/ai-settings`, and `/notification-settings`. Every sign-in, including `account`, logs three `404 GET http://localhost:3000/`. The report's "Browser console errors" section lists them; they do not fail a journey.
+- The terms control is a ui-sdk checkbox: a `button` with `role=checkbox` next to a hidden `<input>`, so `get_by_label` matches two elements. Use `get_by_role("checkbox", ...)`.
 - Sign-up sends a real verification email through Resend, so keep to `@resend.dev` addresses.
 - The workspace slug is derived from the name, so a reused name fails with `SLUG_TAKEN`. The journey adds a timestamp.

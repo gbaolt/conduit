@@ -4,10 +4,10 @@ An owner or admin sees the workspace's members in Settings and invites people by
 
 ## Sub-features
 
-- `members-table` is a data table (`Workspace members`) with search (`Search members...`), filters (`Role`, `Status`, `Joined`), sorting, per-row `Actions for <name>` menus, and row selection driving the `Member actions` bulk bar (`Role`, `Deactivate`, `Reactivate`). The viewer's own row reads `(you)`.
+- `members-table` is a data table (`Workspace members`) with search (`Search members...`), filters (`Role`, `Status`, `Joined`) from the `Filter` button (`Open filter command menu`) with `Reset all filters`, sorting, per-row `Actions for <name>` menus (`Assign as <role>`, `Deactivate` or `Reactivate`, `Remove from workspace`), and row selection driving the `Member actions` bulk bar (`Role`, `Deactivate`, `Reactivate`). The viewer's own row reads `(you)`.
 - `invite` sends invitations to up to 20 comma-, semicolon-, whitespace-, or Enter-separated emails, as `Member` or `Admin` from `Invite as`.
 - `pending` is a data table (`Pending invitations`) with search (`Search emails...`), filters (`Role`, `Invited by`, `Expires`), sorting, per-row `Revoke invitation for <email>` buttons, and row selection driving the `Invitation actions` bulk bar (`Revoke selected` → `Revoke N invitation(s)?` → `Revoke invitations`). When 0 invitations are pending, an empty panel renders instead of the table.
-- `join-link` copies a join link with `Copy join link`.
+- `join-link` copies `/join/<token>` with `Copy join link` and shows the toast `Join link copied.` Only roles allowed to manage the join link see the button. Resetting the link is on Settings > Access.
 
 ## How to get to it (user POV)
 
@@ -22,7 +22,7 @@ Preconditions:
 
 - **Members.** Run `drive.py run --reuse invite`. It opens `/settings`, which lands on `/settings/members`, and asserts the `Workspace members` table is visible (the table renders the account's row with `owner` and `(you)`).
 - **Invite.** It chooses `Invite people`, which opens the dialog `Invite people to <workspace>`. It fills the textbox `Email addresses` with `delivered+invitee<ts>@resend.dev` and chooses `Send invitations`. The dialog's `status` reads `Sent 1 invitation to <email>.`
-- **Pending.** On `/settings/invitations`, it asserts the `Pending invitations` table has a row containing the invitee's email (each row also has a `Revoke invitation for <email>` button).
+- **Pending.** It chooses `Done` to close the dialog. On `/settings/invitations`, it asserts the `Pending invitations` table has a row containing the invitee's email (each row also has a `Revoke invitation for <email>` button).
 - **Proof.** The screenshots are `members page`, `invite dialog filled`, `invitation sent`, and `pending invitation listed`.
 
 ## Gotchas

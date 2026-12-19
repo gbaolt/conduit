@@ -28,6 +28,20 @@ API = "http://localhost:3333"
 PASSWORD = "Verify-pass-1A!"
 NAV_TIMEOUT = 180_000  # the first compile of a route in `next dev` takes over a minute
 
+# The app registers the ui-sdk agent tools through `document.modelContext`, which Chromium lacks.
+# This stand-in collects them on `window.__agentTools` so a journey can call snapshot, query and act.
+BRIDGE_SHIM = """(() => {
+  const tools = {};
+  window.__agentTools = tools;
+  const context = document.modelContext ?? {};
+  context.registerTool = (tool) => { tools[tool.name] = tool; return Promise.resolve(); };
+  if (!document.modelContext) Object.defineProperty(document, 'modelContext', { value: context });
+})();"""
+
+
+# The sign-in form renders on the client, so the server HTML holds only the auth layout.
+SIGN_IN_MARK = "Back to Website"
+
 
 def http_ok(url, expect=None):
     try:
@@ -107,7 +121,7 @@ def wait_ready(timeout=300):
     while time.time() < deadline and not (api and app):
         api = api or http_ok(f"{API}/auth/ok", '"ok":true')
         # Requesting /sign-in makes `next dev` compile it, so ready means a page renders, not only a port.
-        app = app or (api and http_ok(f"{APP}/sign-in", "Sign in"))
+        app = app or (api and http_ok(f"{APP}/sign-in", SIGN_IN_MARK))
         time.sleep(3)
     print(f"api ready: {api}, client ready: {app}")
     if not (api and app):
@@ -129,7 +143,7 @@ def cmd_doctor(_args):
             owner = f"pid {pid}, not started by this skill: drive it, never stop it"
         checks.append((f"port {port} ({name})", pid is not None, owner))
     checks.append(("api /auth/ok", http_ok(f"{API}/auth/ok", '"ok":true'), f"{API}/auth/ok"))
-    checks.append(("client renders /sign-in", http_ok(f"{APP}/sign-in", "Sign in"), f"{APP}/sign-in"))
+    checks.append(("client renders /sign-in", http_ok(f"{APP}/sign-in", SIGN_IN_MARK), f"{APP}/sign-in"))
     status = subprocess.run(
         [pnpm(), "exec", "prisma", "migrate", "status"],
         cwd=ROOT / "apps/server", capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -226,6 +240,26 @@ class Run:
         path = self.folder / f"{len(self.steps) + 1:02d}-{self.journey}-{name}.aria.txt"
         path.write_text((locator or self.page.locator("body")).aria_snapshot(), encoding="utf-8")
         return path
+
+    def bridge_on(self):
+        """Installs the stand-in `document.modelContext`. Call it before the first `visit` of the journey."""
+        self.page.add_init_script(BRIDGE_SHIM)
+
+    def bridge(self, tool, payload=None, wait=True):
+        """Calls the agent tool `snapshot`, `query`, or `act` in the page and returns its result.
+
+        With `wait=False` the call starts and returns at once, so the journey can answer the
+        "Let the assistant do this?" dialog. Read its result with `bridge_result()`.
+        """
+        self.page.wait_for_function("(name) => window.__agentTools?.[name]", arg=tool, timeout=NAV_TIMEOUT)
+        if wait:
+            return self.page.evaluate("([name, input]) => window.__agentTools[name].execute(input ?? {})", [tool, payload])
+        self.page.evaluate("([name, input]) => { window.__agentPending = window.__agentTools[name].execute(input ?? {}); }",
+                           [tool, payload])
+        return None
+
+    def bridge_result(self):
+        return self.page.evaluate("() => window.__agentPending")
 
 
 def mark_verified(email):
@@ -470,9 +504,75 @@ def journey_summary(run):
     run.check(True, "following a source closes the dialog onto the conversation")
 
 
+def journey_bridge(run):
+    """Drive the ui-sdk agent bridge: read the page, type through it, and answer its confirm dialog."""
+    from playwright.sync_api import expect
+
+    page = run.page
+    run.bridge_on()
+    run.visit(APP)
+    page.get_by_role("textbox", name=re.compile(r"^Message #")).wait_for(timeout=NAV_TIMEOUT)
+
+    def find(snapshot, component, label):
+        return next((c for c in snapshot if c["component"] == component and label(c.get("label") or "")), None)
+
+    snapshot = run.bridge("snapshot")
+    composer = find(snapshot, "markdown-editor", lambda label: label.startswith("Message #"))
+    send = find(snapshot, "button", lambda label: label == "Send message")
+    channels = find(snapshot, "collapsible", lambda label: label == "Channels")
+    run.check(composer is not None, "snapshot lists the composer as a markdown-editor named 'Message #...'")
+    run.check(send is not None and (send.get("confirm") or "").startswith("Sends the message to"),
+              "snapshot marks 'Send message' with a confirm text")
+    run.check(channels is not None and channels.get("open") is True, "snapshot lists the open Channels sidebar group")
+
+    text = f"verify bridge {int(time.time())}"
+    result = run.bridge("act", {"steps": [{"ref": composer["ref"], "action": "setValue", "args": [text]}]})
+    run.check(result.get("ok") is True, f"act setValue on the composer succeeds: {json.dumps(result)[:200]}")
+    box = page.get_by_role("textbox", name=re.compile(r"^Message #"))
+    expect(box).to_contain_text(text, timeout=10_000)
+    run.shot("composer filled by the agent")
+
+    dialog = page.get_by_role("alertdialog", name="Let the assistant do this?")
+    log = page.get_by_role("log")
+    run.bridge("act", {"steps": [{"ref": send["ref"], "action": "press"}]}, wait=False)
+    expect(dialog).to_be_visible(timeout=15_000)
+    run.shot("send asks the person first")
+    dialog.get_by_role("button", name=re.compile(r"^Don.t allow$")).click()  # a curly apostrophe
+    refused = run.bridge_result()
+    expect(dialog).to_be_hidden(timeout=10_000)
+    run.check(refused.get("ok") is False, f"'Don't allow' refuses the step: {json.dumps(refused)[:200]}")
+    run.check(log.get_by_role("article").filter(has_text=text).count() == 0, "a refused send posts nothing")
+
+    run.bridge("act", {"steps": [{"ref": send["ref"], "action": "press"}]}, wait=False)
+    expect(dialog).to_be_visible(timeout=15_000)
+    dialog.get_by_role("button", name="Allow", exact=True).click()
+    allowed = run.bridge_result()
+    run.check(allowed.get("ok") is True, f"'Allow' lets the send run: {json.dumps(allowed)[:200]}")
+    sent = log.get_by_role("article").filter(has_text=text)
+    expect(sent).not_to_have_accessible_name(re.compile("sending"), timeout=30_000)
+    run.visit()
+    expect(page.get_by_role("log").get_by_role("article").filter(has_text=text)).to_be_visible(timeout=NAV_TIMEOUT)
+    run.shot("agent message after reload")
+    run.check(True, f"'{text}' sent through the bridge is in the log after a reload")
+
+    group = page.get_by_role("navigation", name="Channels and direct messages").get_by_role("button", name="Channels", exact=True)
+    snapshot = run.bridge("snapshot")
+    channels = find(snapshot, "collapsible", lambda label: label == "Channels")
+    result = run.bridge("act", {"steps": [{"ref": channels["ref"], "action": "setOpen", "args": [False]}]})
+    run.check(result.get("ok") is True, f"act collapses the Channels group: {json.dumps(result)[:200]}")
+    expect(group).to_have_attribute("aria-expanded", "false", timeout=10_000)
+    run.visit()
+    expect(group).to_have_attribute("aria-expanded", "false", timeout=NAV_TIMEOUT)
+    run.shot("channels group still collapsed after reload")
+    run.check(True, "the Channels group the agent collapsed stays collapsed after a reload")
+    channels = find(run.bridge("snapshot"), "collapsible", lambda label: label == "Channels")
+    run.bridge("act", {"steps": [{"ref": channels["ref"], "action": "setOpen", "args": [True]}]})
+    expect(group).to_have_attribute("aria-expanded", "true", timeout=10_000)
+
+
 JOURNEYS = {"account": journey_account, "message": journey_message, "channel": journey_channel,
             "invite": journey_invite, "seed": journey_seed, "summary": journey_summary,
-            "catchup": journey_catchup}
+            "catchup": journey_catchup, "bridge": journey_bridge}
 
 
 def load_script(path):
