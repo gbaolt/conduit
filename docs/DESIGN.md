@@ -2,9 +2,17 @@
 
 UI taste for Conduit, written from corrections the owner made. Every rule here is a rule, not a suggestion. When you build or change UI in `apps/client` or `packages/ui`, follow all of them.
 
+## Workflow
+
+- **Design large UI in Doop before you write code, then build it with shadcn/ui and ui-sdk.** Large UI is a new page, a large component (a composer, a side panel, a settings form), or a new section of an existing page. Design it on a Doop canvas through the Doop MCP, from the canvas's tokens and components. A small change, such as a spacing fix, one new button in a toolbar, or a copy edit, skips Doop and goes straight to code.
+  Show the owner the frame (`get_frame_screenshot`) and build it only after the owner approves it in Doop. Never set the approval status yourself.
+  Build the approved frame from `@conduit/ui/components/*`. Those are shadcn/ui components that `packages/ui` builds on `@ui-sdk/react` primitives (`"style": "ui-sdk-nova"` in `packages/ui/components.json`). The frame sets the layout and hierarchy. Never paste the frame's HTML into `apps/client`.
+  Why: a layout is cheaper to change on a canvas than in a component tree, and Doop's HTML skips the kit's parts, focus handling and theme.
+  <!-- 2026-12-19: "use doop mcp to design new UI first (only large UI like new pages, large components, UI sections,...), then use shadcn/ui + ui-sdk to build the components." -->
+
 ## Components
 
-- **Just use shadcn. Every control, form, table, menu, dialog, empty state and loading state is built from `@conduit/ui/components/*`.** Never hand-roll one with raw HTML elements and Tailwind. Before writing markup, open `packages/ui/src/components/` and find the part. When it is missing, add the shadcn component to `packages/ui` first, then use it. This includes `Field` for forms, `Empty` for empty states, and `Skeleton` for loading states.
+- **Just use shadcn. Every control, form, table, menu, dialog, empty state and loading state is built from `@conduit/ui/components/*`.** Never hand-roll one with raw HTML elements and Tailwind. Before writing markup, open `packages/ui/src/components/` and find the part. When it is missing, add the shadcn component to `packages/ui` first, then use it. This includes `Field` for forms, `Empty` for empty states, and `Skeleton` for loading states. When shadcn has no such component, build it in `packages/ui` from `@ui-sdk/react` primitives, following the `ui-sdk` skill.
   Why: hand-built controls drift from the kit's spacing, focus and theme, and the owner had to point out `field.tsx`, `empty.tsx` and `skeleton.tsx` one by one. `apps/client/eslint.config.mjs` blocks the raw elements in feature code.
   <!-- 2026-11-13: "Why not use field.tsx components"; "just fucking use shadcn" -->
 
