@@ -135,11 +135,14 @@ export function Conversation({
   roomId,
   parentId,
   start,
+  autoFocus = Boolean(parentId),
 }: {
   roomId: string;
   parentId?: string;
   /** The opening block, shown once the log reaches its first message. */
   start: ReactNode;
+  /** Focus the composer on mount. A thread does by default. */
+  autoFocus?: boolean;
 }) {
   const isClient = useIsClient();
   const { data: channel } = useSuspenseQuery(roomQuery(roomId));
@@ -372,7 +375,7 @@ export function Conversation({
                       ? `Sends the reply to the thread in ${title}`
                       : `Sends the message to ${title}`
                   }
-                  autoFocus={Boolean(parentId)}
+                  autoFocus={autoFocus}
                   onSubmit={(body) => {
                     send(body, alsoSend, uploads.ready);
                     uploads.clear();

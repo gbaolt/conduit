@@ -3,14 +3,16 @@ import {
   resolveRoomTabItems,
   type RoomBookmark,
   type RoomFolder,
+  type RoomKind,
   type RoomTabKey,
   type RoomTabsState,
 } from '@conduit/contract';
 
-/** One tab of a room with what it shows: Messages, Files & links, a canvas, a folder, or a top-level link. */
+/** One tab of a room with what it shows: Messages, Files & links, Issues, a canvas, a folder, or a top-level link. */
 export type RoomTabRow = { key: RoomTabKey; hidden: boolean } & (
   | { kind: 'messages' }
   | { kind: 'files' }
+  | { kind: 'issues'; prefix: string }
   | { kind: 'canvas'; canvas: Canvas }
   | { kind: 'folder'; folder: RoomFolder }
   | { kind: 'link'; bookmark: RoomBookmark }
@@ -18,11 +20,13 @@ export type RoomTabRow = { key: RoomTabKey; hidden: boolean } & (
 
 /**
  * The room's tabs, as `resolveRoomTabItems` decides them, each joined to the item it shows. `canvases` is the
- * room's live canvas list, so a deleted canvas is never a tab.
+ * room's live canvas list, so a deleted canvas is never a tab. Issues is a tab only once `roomKind` says the room
+ * is a channel.
  */
 export function roomTabRows(
   state: RoomTabsState,
-  canvases: Canvas[]
+  canvases: Canvas[],
+  roomKind?: RoomKind
 ): RoomTabRow[] {
   const canvasById = new Map(canvases.map((canvas) => [canvas.id, canvas]));
   const folderById = new Map(
@@ -33,12 +37,17 @@ export function roomTabRows(
   );
   const tabs = resolveRoomTabItems({
     ...state,
+    roomKind,
     roomCanvasIds: [...canvasById.keys()],
   });
 
   return tabs.flatMap(({ key, hidden }): RoomTabRow[] => {
     if (key === 'messages') return [{ key, hidden, kind: 'messages' }];
     if (key === 'files') return [{ key, hidden, kind: 'files' }];
+    if (key === 'issues')
+      return state.issuePrefix
+        ? [{ key, hidden, kind: 'issues', prefix: state.issuePrefix }]
+        : [];
     const [prefix, id = ''] = splitKey(key);
     if (prefix === 'canvas') {
       const canvas = canvasById.get(id);
@@ -74,6 +83,8 @@ export function roomTabTitle(row: RoomTabRow) {
       return 'Messages';
     case 'files':
       return 'Files & links';
+    case 'issues':
+      return 'Issues';
     case 'canvas':
       return row.canvas.title.trim() || 'Untitled';
     case 'folder':

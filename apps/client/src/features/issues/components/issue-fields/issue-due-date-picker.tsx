@@ -1,0 +1,69 @@
+'use client';
+
+import { Button } from '@conduit/ui/components/button';
+import { Calendar } from '@conduit/ui/components/calendar';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@conduit/ui/components/popover';
+import { IconCalendar, IconChevronDown } from '@tabler/icons-react';
+import { useState } from 'react';
+
+import { formatDueDate } from '../../lib/issue-fields';
+import { issueFieldTrigger } from './issue-field-trigger';
+
+export function IssueDueDatePicker({
+  value,
+  onValueChange,
+  disabled,
+  'aria-label': label = 'Due date',
+}: {
+  value: string | null;
+  onValueChange: (date: string | null) => void;
+  disabled?: boolean;
+  'aria-label'?: string;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={issueFieldTrigger}
+        disabled={disabled}
+        aria-label={label}
+      >
+        <IconCalendar data-icon="inline-start" />
+        <span className="flex-1 truncate text-left">
+          {value ? formatDueDate(value, true) : 'None'}
+        </span>
+        <IconChevronDown
+          data-icon="inline-end"
+          className="text-muted-foreground"
+        />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto">
+        <Calendar
+          mode="single"
+          value={value}
+          onValueChange={(next) => {
+            if (typeof next !== 'string') return;
+            onValueChange(next);
+            setOpen(false);
+          }}
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!value}
+          onClick={() => {
+            onValueChange(null);
+            setOpen(false);
+          }}
+        >
+          Clear
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}

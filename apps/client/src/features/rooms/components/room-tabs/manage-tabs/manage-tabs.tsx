@@ -64,7 +64,9 @@ export function ManageTabs({ roomId }: { roomId: string }) {
   const setLayout = useSetRoomTabLayout();
   const [deleting, setDeleting] = useState<RoomTabRow | null>(null);
   const rows =
-    tabs.data && canvases.data ? roomTabRows(tabs.data, canvases.data) : null;
+    tabs.data && canvases.data
+      ? roomTabRows(tabs.data, canvases.data, room?.kind)
+      : null;
   const failed = tabs.isError || canvases.isError;
   const canEdit = !!room && canChannel('editTabs', workspaceRole, room);
   const place = room?.kind === 'dm' ? 'conversation' : 'channel';
