@@ -89,12 +89,15 @@ WHERE cm."userId" = $1 AND c."organizationId" = $2`,
         parameters: [viewer.userId, viewer.organizationId],
       };
     case 'feed':
-      // The join leaves out items in rooms the viewer left. The row count is the rail's badge.
+      // Leaves out items in rooms the viewer left, except assignments in public channels,
+      // as the feed list does. The row count is the rail's badge.
       return {
         sql: `SELECT a."id", a."kind", a."channelId" AS "roomId", a."readAt", a."createdAt", a."updatedAt"
 FROM "ActivityItem" a
-JOIN "ChannelMember" cm ON cm."channelId" = a."channelId" AND cm."userId" = a."userId"
-WHERE a."userId" = $1 AND a."organizationId" = $2 AND a."readAt" IS NULL`,
+JOIN "Channel" c ON c."id" = a."channelId"
+LEFT JOIN "ChannelMember" cm ON cm."channelId" = a."channelId" AND cm."userId" = a."userId"
+WHERE a."userId" = $1 AND a."organizationId" = $2 AND a."readAt" IS NULL
+  AND (cm."userId" IS NOT NULL OR (a."kind" = 'ISSUE_ASSIGNED' AND c."kind" = 'CHANNEL' AND c."visibility" = 'PUBLIC'))`,
         parameters: [viewer.userId, viewer.organizationId],
       };
     case 'presence':

@@ -26,10 +26,19 @@ import {
   PRISMA_URGENCY,
 } from './activity-items';
 
-/** An item in a room the caller left stays in the table but is hidden, as in the `feed` stream. */
+/**
+ * An item in a room the caller left stays in the table but is hidden, as in the `feed` stream.
+ * An assignment in a public channel shows without joining, since anyone in the workspace can be assigned there.
+ */
 const stillIn = (userId: string) =>
   ({
-    room: { members: { some: { userId } } },
+    OR: [
+      { room: { members: { some: { userId } } } },
+      {
+        kind: 'ISSUE_ASSIGNED',
+        room: { kind: 'CHANNEL', visibility: 'PUBLIC' },
+      },
+    ],
   }) satisfies Prisma.ActivityItemWhereInput;
 
 /** An item matches if any source does. No sources matches every item. */
@@ -324,15 +333,21 @@ export class PrismaFeedRepository implements FeedRepository {
     assigneeId: string;
   }) {
     return this.db.$transaction(async (tx) => {
-      // FOR SHARE waits for a deletion in flight and then sees it, so the item never outlives the card.
-      const [issue] = await tx.$queryRaw<AssignedIssue[]>`
-        SELECT i."organizationId", i."channelId" AS "roomId", m."id" AS "rootId", e."actorId"
+      // Locks the card, then the issue, the order issue update and delete take,
+      // so the two cannot deadlock. A deletion in flight is waited for and seen.
+      const [card] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "Message"
+        WHERE "issueId" = ${change.issueId} AND "deletedAt" IS NULL
+        FOR KEY SHARE`;
+      if (!card) return false;
+      const [issue] = await tx.$queryRaw<Omit<AssignedIssue, 'rootId'>[]>`
+        SELECT i."organizationId", i."channelId" AS "roomId", e."actorId"
         FROM "Issue" i
-        JOIN "Message" m ON m."issueId" = i."id" AND m."deletedAt" IS NULL
         JOIN "IssueEvent" e ON e."issueId" = i."id" AND e."revision" = ${change.revision}
         WHERE i."id" = ${change.issueId} AND i."deletedAt" IS NULL
         FOR SHARE OF i`;
-      const item = issue && issueAssignmentItemFor(issue, change);
+      const item =
+        issue && issueAssignmentItemFor({ ...issue, rootId: card.id }, change);
       if (!item) return false;
       const { count } = await createActivityItems(tx, [item]);
       return count > 0;

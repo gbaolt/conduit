@@ -94,8 +94,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       await prisma.$disconnect();
     });
 
-    /** A private channel with issues on, where all three people are members. */
-    async function channel() {
+    /** A channel with issues on, private by default, where all three people are members. */
+    async function channel(visibility: 'PUBLIC' | 'PRIVATE' = 'PRIVATE') {
       const prefix = `AS${++prefixes}${organizationId
         .slice(0, 4)
         .toUpperCase()
@@ -105,7 +105,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           organizationId,
           name: prefix.toLowerCase(),
           kind: 'CHANNEL',
-          visibility: 'PRIVATE',
+          visibility,
           members: {
             create: [
               { userId: alice.userId, role: 'MANAGER' },
@@ -287,6 +287,54 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
 
       expect(await assignments(bob, roomId)).toEqual([]);
       expect(await badge(bob, roomId)).toBe(0);
+    });
+
+    it('shows an assignment in a public channel the assignee never joined, and hides it once private', async () => {
+      const roomId = await channel('PUBLIC');
+      await prisma.roomMember.delete({
+        where: { roomId_userId: { roomId, userId: bob.userId } },
+      });
+      await create(roomId, { assigneeId: bob.userId });
+
+      expect(await assignments(bob, roomId)).toHaveLength(1);
+      expect(await badge(bob, roomId)).toBe(1);
+
+      await prisma.room.update({
+        where: { id: roomId },
+        data: { visibility: 'PRIVATE' },
+      });
+      expect(await assignments(bob, roomId)).toEqual([]);
+      expect(await badge(bob, roomId)).toBe(0);
+    });
+
+    it('waits behind an issue edit that holds the card, without a deadlock', async () => {
+      const roomId = await channel();
+      const issue = await create(roomId, { assigneeId: bob.userId });
+      await prisma.activityItem.deleteMany({
+        where: { messageId: issue.rootId },
+      });
+
+      let recording!: Promise<void>;
+      await prisma.$transaction(
+        async (tx) => {
+          // The lock order an issue update or delete takes: card, then issue.
+          await tx.$queryRaw`SELECT "id" FROM "Message" WHERE "id" = ${issue.rootId} FOR UPDATE`;
+          recording = activity.record({
+            kind: 'created',
+            roomId,
+            issueId: issue.id,
+            rootId: issue.rootId,
+            revision: issue.revision,
+            assignment: { before: null, after: bob.userId },
+          });
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          await tx.$queryRaw`SELECT "id" FROM "Issue" WHERE "id" = ${issue.id} FOR UPDATE`;
+        },
+        { timeout: 20_000 }
+      );
+      await recording;
+
+      expect(await assignments(bob, roomId)).toHaveLength(1);
     });
 
     it('removes the item with the issue, even when the deletion races the event', async () => {
