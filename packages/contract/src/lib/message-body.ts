@@ -44,13 +44,20 @@ export function parseMentions(body: string): ParsedMentions {
   return { userIds: [...userIds], channel, here };
 }
 
+/** Replaces `<@id>` mention tokens with `@name`, falling back to the id when unknown. */
+export function formatMentions(
+  body: string,
+  mentionNames: Record<string, string>
+) {
+  return body.replace(MENTION, (_, id: string) => `@${mentionNames[id] ?? id}`);
+}
+
 /** Markdown reduced to the text a person reads: mentions as `@name`, links as their label, no markers. */
 export function plainText(
   markdown: string,
   mentionNames: Record<string, string>
 ) {
-  return markdown
-    .replace(/<@([\w-]+)>/g, (_, id: string) => `@${mentionNames[id] ?? id}`)
+  return formatMentions(markdown, mentionNames)
     .replace(/```[^\n]*\n?/g, '')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')

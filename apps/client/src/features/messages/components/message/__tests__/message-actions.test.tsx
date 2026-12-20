@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
+import { MentionNames } from '../../../context/mention-names';
 import { MessageActions } from '../message-actions';
 
 const rooms = vi.hoisted(
@@ -59,21 +60,26 @@ const message = (patch: Record<string, unknown> = {}) => ({
   ...patch,
 });
 
-function renderActions(props: Record<string, unknown> = {}) {
+function renderActions(
+  props: Record<string, unknown> = {},
+  names: ReadonlyMap<string, string> = new Map()
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
-      <MessageActions
-        message={message(props)}
-        viewerId="me"
-        canPost
-        canEdit={false}
-        canDelete={false}
-        canReplyInThread={false}
-        onEdit={vi.fn()}
-      />
+      <MentionNames value={names}>
+        <MessageActions
+          message={message(props)}
+          viewerId="me"
+          canPost
+          canEdit={false}
+          canDelete={false}
+          canReplyInThread={false}
+          onEdit={vi.fn()}
+        />
+      </MentionNames>
     </QueryClientProvider>
   );
 }
@@ -114,6 +120,38 @@ it('opens the composer with the message as its source', async () => {
     roomKind: 'dm',
     roomName: '',
     initialTitle: 'Login fails on Safari Steps: open the app',
-    initialDescription: 'Login fails on Safari Steps: open the app',
+    initialDescription: 'Login fails on Safari\nSteps: open the app',
   });
+});
+
+it('keeps markdown lines and lists in description while resolving mentions', async () => {
+  renderActions(
+    { body: 'Ping <@u1>\n\n- step one\n- step two' },
+    new Map([['u1', 'Ada']])
+  );
+  await openMenu();
+  screen.getByRole('menuitem', { name: 'Create issue' }).click();
+
+  const dialog = await screen.findByRole('dialog', { name: 'New issue' });
+  const source = JSON.parse(dialog.textContent ?? '') as {
+    initialTitle: string;
+    initialDescription: string;
+  };
+  expect(source.initialDescription).toBe('Ping @Ada\n\n- step one\n- step two');
+  expect(source.initialTitle).toBe('Ping @Ada step one step two');
+});
+
+it('truncates title at 256 UTF-16 units without leaving a lone surrogate', async () => {
+  const body = `${'a'.repeat(255)}😀rest`;
+  renderActions({ body });
+  await openMenu();
+  screen.getByRole('menuitem', { name: 'Create issue' }).click();
+
+  const dialog = await screen.findByRole('dialog', { name: 'New issue' });
+  const source = JSON.parse(dialog.textContent ?? '') as {
+    initialTitle: string;
+  };
+  expect(source.initialTitle).toBe('a'.repeat(255));
+  expect(source.initialTitle.length).toBeLessThanOrEqual(256);
+  expect(/[\uD800-\uDFFF]/.test(source.initialTitle)).toBe(false);
 });

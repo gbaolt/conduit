@@ -20,40 +20,11 @@ import { Textarea } from '@conduit/ui/components/textarea';
 
 import { IssueComposerFields } from './issue-composer-fields';
 import { IssueComposerPreview } from './issue-composer-preview';
+import { IssueDestinationSelect } from './issue-destination-select';
 import {
-  IssueDestinationSelect,
-  useIssueDestinations,
-} from './issue-destination-select';
-import { useIssueComposer } from './use-issue-composer';
-
-/** The message an issue is filed from, with the text that prefills the draft. */
-export type IssueComposerSource = {
-  messageId: string;
-  roomId: string;
-  roomKind: 'channel' | 'dm';
-  roomName: string;
-  initialTitle?: string;
-  initialDescription?: string;
-};
-
-/** Filing into another room previews first, so the button names the channel it previews in. */
-function IssueComposerPreviewButton({
-  destination,
-  disabled,
-}: {
-  destination: string;
-  disabled: boolean;
-}) {
-  const channel = useIssueDestinations().find(
-    (each) => each.id === destination
-  );
-
-  return (
-    <Button type="submit" disabled={disabled}>
-      {channel ? `Preview in #${channel.name}` : 'Continue to preview'}
-    </Button>
-  );
-}
+  type IssueComposerSource,
+  useIssueComposer,
+} from './use-issue-composer';
 
 /** Mounted only while the dialog is open, so each open starts from the source with a new request key. */
 function IssueComposerForm({
@@ -84,7 +55,6 @@ function IssueComposerForm({
         source={source}
         pending={composer.pending}
         error={composer.error}
-        onEdit={composer.back}
         onBack={composer.back}
         onConfirm={composer.confirm}
       />
@@ -120,8 +90,15 @@ function IssueComposerForm({
             autoFocus
             autoComplete="off"
             placeholder="Issue title"
+            readOnly={composer.pending}
             value={fields.title}
-            onValueChange={(title) => change({ title })}
+            onValueChange={(title, details) => {
+              if (composer.pending) {
+                details.cancel();
+                return;
+              }
+              change({ title });
+            }}
           />
           {composer.titleMissing && <FieldError match>Add a title.</FieldError>}
         </Field>
@@ -129,8 +106,15 @@ function IssueComposerForm({
           <FieldLabel>Description</FieldLabel>
           <Textarea
             placeholder="Add a description"
+            readOnly={composer.pending}
             value={fields.description}
-            onValueChange={(description) => change({ description })}
+            onValueChange={(description, details) => {
+              if (composer.pending) {
+                details.cancel();
+                return;
+              }
+              change({ description });
+            }}
           />
         </Field>
       </FieldGroup>
@@ -152,10 +136,11 @@ function IssueComposerForm({
           Cancel
         </Button>
         {composer.crossRoom ? (
-          <IssueComposerPreviewButton
-            destination={composer.destination}
-            disabled={composer.pending}
-          />
+          <Button type="submit" disabled={composer.pending}>
+            {composer.destinationChannel
+              ? `Preview in #${composer.destinationChannel.name}`
+              : 'Continue to preview'}
+          </Button>
         ) : (
           <Button type="submit" disabled={composer.pending}>
             Create issue

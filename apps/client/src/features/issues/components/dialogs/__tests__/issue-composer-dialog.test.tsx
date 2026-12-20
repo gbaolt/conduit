@@ -2,7 +2,7 @@
 import type { IssueFields } from '@conduit/contract';
 import { ORPCError } from '@orpc/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -10,10 +10,8 @@ import {
   renderWithQuery,
   visibleEntries,
 } from '../../issue-fields/__tests__/render';
-import {
-  IssueComposerDialog,
-  type IssueComposerSource,
-} from '../issue-composer-dialog';
+import { IssueComposerDialog } from '../issue-composer-dialog';
+import type { IssueComposerSource } from '../use-issue-composer';
 
 const mutate = vi.fn();
 const previewMutate = vi.fn();
@@ -22,10 +20,58 @@ const members = [
   { userId: 'u1', name: 'Ada Lovelace', image: null },
   { userId: 'u2', name: 'Grace Hopper', image: null },
 ];
+const mockState = vi.hoisted(() => {
+  const channel = (
+    patch: { id: string; name: string } & Record<string, unknown>
+  ) => ({
+    kind: 'channel',
+    visibility: 'public',
+    permissions: { post: 'everyone', reply: 'everyone' },
+    isDefault: false,
+    archivedAt: null,
+    membership: { role: 'member' },
+    issuePrefix: null as string | null,
+    ...patch,
+  });
+  const defaultChannels = () => [
+    channel({ id: 'eng', name: 'engineering', issuePrefix: 'ENG' }),
+    channel({ id: 'ops', name: 'operations', issuePrefix: 'OPS' }),
+    channel({ id: 'random', name: 'random' }),
+    channel({
+      id: 'old',
+      name: 'old-project',
+      issuePrefix: 'OLD',
+      archivedAt: new Date(),
+    }),
+    channel({
+      id: 'secret',
+      name: 'secret',
+      issuePrefix: 'SEC',
+      membership: null,
+    }),
+  ];
+  return {
+    createPending: false,
+    previewPending: false,
+    channels: defaultChannels(),
+    channelsError: false,
+    channelsFetch: null as (() => Promise<unknown[]>) | null,
+    reset() {
+      this.createPending = false;
+      this.previewPending = false;
+      this.channels = defaultChannels();
+      this.channelsError = false;
+      this.channelsFetch = null;
+    },
+  };
+});
 
 vi.mock('@/services/issues/hooks', () => ({
-  useCreateIssue: () => ({ mutate, isPending: false }),
-  usePreviewIssue: () => ({ mutate: previewMutate, isPending: false }),
+  useCreateIssue: () => ({ mutate, isPending: mockState.createPending }),
+  usePreviewIssue: () => ({
+    mutate: previewMutate,
+    isPending: mockState.previewPending,
+  }),
 }));
 vi.mock('@conduit/ui/components/toast', () => ({
   toast: { error: toastError, success: vi.fn() },
@@ -33,40 +79,16 @@ vi.mock('@conduit/ui/components/toast', () => ({
 vi.mock('@/services/workspaces/hooks', () => ({
   useWorkspaceRole: () => 'member',
 }));
-vi.mock('@/services/channels/queries', () => {
-  const channel = (patch: Record<string, unknown>) => ({
-    kind: 'channel',
-    visibility: 'public',
-    permissions: { post: 'everyone', reply: 'everyone' },
-    isDefault: false,
-    archivedAt: null,
-    membership: { role: 'member' },
-    issuePrefix: null,
-    ...patch,
-  });
-  return {
-    channelsQuery: {
-      queryKey: ['channels'],
-      queryFn: async () => [
-        channel({ id: 'eng', name: 'engineering', issuePrefix: 'ENG' }),
-        channel({ id: 'ops', name: 'operations', issuePrefix: 'OPS' }),
-        channel({ id: 'random', name: 'random' }),
-        channel({
-          id: 'old',
-          name: 'old-project',
-          issuePrefix: 'OLD',
-          archivedAt: new Date(),
-        }),
-        channel({
-          id: 'secret',
-          name: 'secret',
-          issuePrefix: 'SEC',
-          membership: null,
-        }),
-      ],
+vi.mock('@/services/channels/queries', () => ({
+  channelsQuery: {
+    queryKey: ['channels'],
+    queryFn: async () => {
+      if (mockState.channelsFetch) return mockState.channelsFetch();
+      if (mockState.channelsError) throw new Error('network error');
+      return mockState.channels;
     },
-  };
-});
+  },
+}));
 vi.mock('@/services/rooms/queries', () => ({
   roomQuery: () => ({
     queryKey: ['room'],
@@ -107,6 +129,7 @@ function open() {
 }
 
 beforeEach(() => {
+  mockState.reset();
   mutate.mockReset();
   previewMutate.mockReset();
   toastError.mockReset();
@@ -168,6 +191,20 @@ test('a second submit after an error reuses the request key', async () => {
 
   expect(mutate).toHaveBeenCalledTimes(2);
   expect(mutate.mock.calls[1]![0].requestKey).toBe(
+    mutate.mock.calls[0]![0].requestKey
+  );
+});
+
+test('a changed draft sends a new request key', async () => {
+  await open();
+  await setValue('Title', 'Fix login');
+  await press('Create issue');
+
+  await setValue('Title', 'Fix login on Safari');
+  await press('Create issue');
+
+  expect(mutate).toHaveBeenCalledTimes(2);
+  expect(mutate.mock.calls[1]![0].requestKey).not.toBe(
     mutate.mock.calls[0]![0].requestKey
   );
 });
@@ -260,6 +297,11 @@ async function openFrom(source: IssueComposerSource) {
     </QueryClientProvider>
   );
   const view = render(ui(true));
+  if (!mockState.channelsFetch) {
+    await waitFor(() =>
+      expect(client.getQueryState(['channels'])?.fetchStatus).toBe('idle')
+    );
+  }
   await settle();
   return {
     client,
@@ -524,4 +566,124 @@ test('access revoked before confirming shows the error and keeps the preview', a
   );
   expect(toastError).toHaveBeenCalledWith('You cannot do that in this room.');
   expect(screen.getByRole('group', { name: 'Channel preview' })).toBeTruthy();
+});
+
+test('a draft cannot change while a preview is pending, and the preview matches the draft', async () => {
+  let resolvePreview: (() => void) | undefined;
+  previewMutate.mockImplementation(
+    (input: { roomId: string; fields: IssueFields }, options: Callbacks) => {
+      resolvePreview = () =>
+        options.onSuccess?.({
+          roomId: input.roomId,
+          fields: input.fields,
+          confirmation: 'token-pending',
+        });
+    }
+  );
+  const dialog = await openFrom(dmSource);
+  await setValue('Channel', 'operations');
+  await press('Preview in #operations');
+
+  mockState.previewPending = true;
+  dialog.setOpen(true);
+  await settle();
+
+  const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+  const descriptionInput = screen.getByLabelText(
+    'Description'
+  ) as HTMLTextAreaElement;
+  expect(titleInput.readOnly).toBe(true);
+  expect(titleInput.disabled).toBe(false);
+  expect(descriptionInput.readOnly).toBe(true);
+  expect(descriptionInput.disabled).toBe(false);
+
+  await setValue('Title', 'Edited while pending');
+  await setValue('Description', 'Removed secret');
+  expect(titleInput.value).toBe('Login fails on Safari');
+  expect(descriptionInput.value).toBe('Login fails on Safari since the update');
+
+  mockState.previewPending = false;
+  act(() => resolvePreview?.());
+  dialog.setOpen(true);
+  await settle();
+
+  const card = screen.getByRole('group', { name: 'Channel preview' });
+  expect(card.textContent).toContain('Login fails on Safari');
+  expect(card.textContent).toContain('Login fails on Safari since the update');
+  expect(card.textContent).not.toContain('Edited while pending');
+});
+
+test('the preview keeps its channel name after the channel list drops that channel', async () => {
+  previewReturns();
+  const { client } = await previewInOps();
+
+  mockState.channels = mockState.channels.filter((each) => each.id !== 'ops');
+  await act(() => client.refetchQueries({ queryKey: ['channels'] }));
+  await settle();
+
+  expect(
+    screen.getByRole('button', { name: 'Create in #operations' })
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Everyone in #operations can see this card. The original DM stays private.'
+    )
+  ).toBeTruthy();
+  expect(
+    screen.getByRole('group', { name: 'Channel preview' }).textContent
+  ).toContain('OPS');
+});
+
+test('a failed channels query shows an error and Try again recovers', async () => {
+  mockState.channelsError = true;
+  await openFrom(dmSource);
+
+  expect(screen.getByText('Could not load channels.')).toBeTruthy();
+  mockState.channelsError = false;
+  await press('Try again');
+  await settle();
+
+  const picked = await setValue('Channel', 'operations');
+  expect(picked.ok, picked.error?.message).toBe(true);
+});
+
+test('the missing-channel error clears once a destination is derived', async () => {
+  let resolveChannels!: (value: unknown[]) => void;
+  const loaded = mockState.channels;
+  mockState.channelsFetch = () =>
+    new Promise((resolve) => {
+      resolveChannels = resolve;
+    });
+  await openFrom(channelSource);
+
+  expect(
+    screen.getByRole('combobox', { name: 'Channel' }).hasAttribute('disabled')
+  ).toBe(true);
+  await press('Continue to preview');
+  expect(
+    await screen.findByText('Choose a channel.', {
+      selector: '[data-slot="field-error"]',
+    })
+  ).toBeTruthy();
+
+  act(() => resolveChannels(loaded));
+  await settle();
+
+  expect(
+    screen.queryByText('Choose a channel.', {
+      selector: '[data-slot="field-error"]',
+    })
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: 'Create issue' })).toBeTruthy();
+});
+
+test('preview moves focus to the Channel preview group, not the Create button', async () => {
+  previewReturns();
+  await previewInOps();
+
+  const card = screen.getByRole('group', { name: 'Channel preview' });
+  expect(document.activeElement).toBe(card);
+  expect(document.activeElement).not.toBe(
+    screen.getByRole('button', { name: 'Create in #operations' })
+  );
 });

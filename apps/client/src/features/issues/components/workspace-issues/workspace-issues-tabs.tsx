@@ -1,7 +1,13 @@
 'use client';
 
-import { Tabs, TabsList, TabsTrigger } from '@conduit/ui/components/tabs';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@conduit/ui/components/tabs';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
+import type { ReactNode } from 'react';
 
 import type { WorkspaceIssuesScope } from '@/services/issues/queries';
 
@@ -20,20 +26,20 @@ export function useWorkspaceIssuesView() {
   return useQueryState('view', viewParser);
 }
 
-/** A tab per view, under the page header with only the line beneath them. */
-export function WorkspaceIssuesTabs() {
+/** A tab per view, with the active view's list inside its tab panel. */
+export function WorkspaceIssuesTabs({ children }: { children: ReactNode }) {
   const [view, setView] = useWorkspaceIssuesView();
 
   return (
-    <div className="shrink-0 border-b">
-      <Tabs
-        value={view}
-        onValueChange={(next) => {
-          const match = workspaceIssuesViews.find((each) => each.id === next);
-          if (match) void setView(match.id);
-        }}
-        className="w-full px-4"
-      >
+    <Tabs
+      value={view}
+      onValueChange={(next) => {
+        const match = workspaceIssuesViews.find((each) => each.id === next);
+        if (match) void setView(match.id);
+      }}
+      className="flex min-h-0 flex-1 flex-col gap-0"
+    >
+      <div className="shrink-0 border-b px-4">
         <TabsList variant="line" aria-label="Issue views">
           {workspaceIssuesViews.map((each) => (
             <TabsTrigger
@@ -45,7 +51,13 @@ export function WorkspaceIssuesTabs() {
             </TabsTrigger>
           ))}
         </TabsList>
-      </Tabs>
-    </div>
+      </div>
+      <TabsContent
+        value={view}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-8"
+      >
+        {children}
+      </TabsContent>
+    </Tabs>
   );
 }

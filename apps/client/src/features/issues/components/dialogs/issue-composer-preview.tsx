@@ -4,6 +4,7 @@ import { Button } from '@conduit/ui/components/button';
 import { Card } from '@conduit/ui/components/card';
 import { DialogFooter } from '@conduit/ui/components/dialog';
 import { IconHash, IconLock } from '@tabler/icons-react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 import {
   formatDueDate,
@@ -14,9 +15,7 @@ import { IssueLabelDot } from '../issue-fields/issue-label-dot';
 import { IssuePriorityIcon } from '../issue-priority-icon';
 import { IssueStatusIcon } from '../issue-status-icon';
 import { useIssueMember } from '../issues-tab/use-issue-member';
-import type { IssueComposerSource } from './issue-composer-dialog';
-import { useIssueDestinations } from './issue-destination-select';
-import type { IssuePreview } from './use-issue-composer';
+import type { IssueComposerSource, IssuePreview } from './use-issue-composer';
 
 const privacyNotice = (source: IssueComposerSource, channelName: string) =>
   source.roomKind === 'dm'
@@ -26,23 +25,25 @@ const privacyNotice = (source: IssueComposerSource, channelName: string) =>
 /** The card exactly as the server previewed it, before it posts in the channel. */
 function IssueComposerPreviewCard({
   preview,
-  prefix,
+  cardRef,
 }: {
   preview: IssuePreview;
-  prefix: string;
+  cardRef: RefObject<HTMLDivElement | null>;
 }) {
   const { fields } = preview;
   const assignee = useIssueMember(preview.roomId, fields.assigneeId);
 
   return (
     <Card
+      ref={cardRef}
+      tabIndex={-1}
       size="sm"
       role="group"
       aria-label="Channel preview"
-      className="gap-2 py-3"
+      className="focus-visible:ring-ring/50 gap-2 py-3 outline-none focus-visible:ring-2"
     >
       <span className="text-muted-foreground px-3 text-xs font-medium tabular-nums">
-        {prefix}
+        {preview.issuePrefix}
       </span>
       <p className="px-3 text-base font-medium wrap-break-word">
         {fields.title}
@@ -88,7 +89,6 @@ export function IssueComposerPreview({
   source,
   pending,
   error,
-  onEdit,
   onBack,
   onConfirm,
 }: {
@@ -96,14 +96,14 @@ export function IssueComposerPreview({
   source: IssueComposerSource;
   pending: boolean;
   error: string | null;
-  onEdit: () => void;
   onBack: () => void;
   onConfirm: () => void;
 }) {
-  const channel = useIssueDestinations().find(
-    (each) => each.id === preview.roomId
-  );
-  const channelName = channel?.name ?? '';
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    cardRef.current?.focus();
+  }, []);
 
   return (
     <form
@@ -115,30 +115,27 @@ export function IssueComposerPreview({
     >
       <p className="flex items-center gap-1.5 text-sm font-medium">
         <IconHash className="size-4" aria-hidden />
-        {channelName}
+        {preview.channelName}
       </p>
       <p className="text-muted-foreground flex gap-1.5 text-sm">
         <IconLock className="mt-0.5 size-4 shrink-0" aria-hidden />
-        {privacyNotice(source, channelName)}
+        {privacyNotice(source, preview.channelName)}
       </p>
-      <IssueComposerPreviewCard
-        preview={preview}
-        prefix={channel?.issuePrefix ?? ''}
-      />
+      <IssueComposerPreviewCard preview={preview} cardRef={cardRef} />
       {error && (
         <p role="alert" className="text-destructive text-sm">
           {error}
         </p>
       )}
       <DialogFooter>
-        <Button type="button" variant="link" onClick={onEdit}>
+        <Button type="button" variant="link" onClick={onBack}>
           Edit issue
         </Button>
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
         <Button type="submit" disabled={pending}>
-          Create in #{channelName}
+          Create in #{preview.channelName}
         </Button>
       </DialogFooter>
     </form>

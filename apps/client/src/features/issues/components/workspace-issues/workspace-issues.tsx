@@ -11,15 +11,14 @@ import { flattenIssues, workspaceIssuesQuery } from '@/services/issues/queries';
 
 import { issueHref } from '../../lib/issue-href';
 import { IssueComposerDialog } from '../dialogs/issue-composer-dialog';
+import {
+  IssueListError,
+  IssueListLoadMore,
+  IssueListSkeleton,
+} from '../issue-list-states';
 import { IssueList } from '../issues-tab/issue-list';
-import {
-  WorkspaceIssuesSkeleton,
-  WorkspaceIssuesTabsSkeleton,
-} from './workspace-issues-skeleton';
-import {
-  WorkspaceIssuesEmpty,
-  WorkspaceIssuesError,
-} from './workspace-issues-states';
+import { WorkspaceIssuesTabsSkeleton } from './workspace-issues-skeleton';
+import { WorkspaceIssuesEmpty } from './workspace-issues-states';
 import {
   useWorkspaceIssuesView,
   WorkspaceIssuesTabs,
@@ -32,10 +31,10 @@ function WorkspaceIssuesContent() {
   const query = useInfiniteQuery(workspaceIssuesQuery(view));
   const issues = flattenIssues(query.data);
 
-  if (query.isError && !query.isFetchNextPageError) {
-    return <WorkspaceIssuesError onRetry={() => void query.refetch()} />;
+  if (query.isError && !query.data) {
+    return <IssueListError onRetry={() => void query.refetch()} />;
   }
-  if (!query.data) return <WorkspaceIssuesSkeleton />;
+  if (!query.data) return <IssueListSkeleton />;
   if (issues.length === 0 && !query.hasNextPage) {
     return <WorkspaceIssuesEmpty view={view} />;
   }
@@ -49,18 +48,7 @@ function WorkspaceIssuesContent() {
           if (issue) router.push(issueHref(issue));
         }}
       />
-      {query.hasNextPage && (
-        <div className="flex justify-center p-4">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          >
-            Load more
-          </Button>
-        </div>
-      )}
+      <IssueListLoadMore query={query} />
     </>
   );
 }
@@ -81,14 +69,13 @@ export function WorkspaceIssues() {
         fallback={
           <>
             <WorkspaceIssuesTabsSkeleton />
-            <WorkspaceIssuesSkeleton />
+            <IssueListSkeleton />
           </>
         }
       >
-        <WorkspaceIssuesTabs />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-8">
+        <WorkspaceIssuesTabs>
           <WorkspaceIssuesContent />
-        </div>
+        </WorkspaceIssuesTabs>
       </Suspense>
       <IssueComposerDialog open={composing} onOpenChange={setComposing} />
     </div>

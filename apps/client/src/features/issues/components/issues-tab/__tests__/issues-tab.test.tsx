@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
@@ -106,6 +106,18 @@ test('a failed list shows an error with retry, never the empty state', async () 
   expect(screen.getByText('Could not load issues')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   expect(screen.queryByText('No issues yet')).toBeNull();
+});
+
+test('loaded rows stay visible when a background refetch fails', async () => {
+  const { client } = await renderTab();
+  expect(screen.getByText('Fix login')).toBeTruthy();
+
+  state.listError = true;
+  await act(() => client.refetchQueries({ queryKey: ['issues'] }));
+  await settle();
+
+  expect(screen.getByText('Fix login')).toBeTruthy();
+  expect(screen.queryByText('Could not load issues')).toBeNull();
 });
 
 test('opening a row sets ?issue to its key', async () => {

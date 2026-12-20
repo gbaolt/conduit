@@ -26,8 +26,6 @@ import { useQuickReactions } from '../../hooks/use-quick-reactions';
 import { MessageActionsMenu } from './message-actions-menu';
 import { ReactionPickerButton } from './reaction-picker';
 
-export { MessageActionsMoreTrigger } from './message-actions-menu';
-
 /** One icon button in the toolbar, with its label as the tooltip. */
 export function MessageActionButton({
   label,

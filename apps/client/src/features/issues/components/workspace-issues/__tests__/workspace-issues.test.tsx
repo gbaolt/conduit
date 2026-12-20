@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Issue } from '@conduit/contract';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { NuqsTestingAdapter, type UrlUpdateEvent } from 'nuqs/adapters/testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -78,7 +78,7 @@ function renderPage(search = '') {
       </NuqsTestingAdapter>
     </QueryClientProvider>
   );
-  return { onUrlUpdate };
+  return { client, onUrlUpdate };
 }
 
 it('opens on My issues and switches to Created by me and Unassigned', async () => {
@@ -118,6 +118,28 @@ it('shows the error state, not the empty state, when loading fails', async () =>
 
   expect(await screen.findByText('Could not load issues')).toBeTruthy();
   expect(screen.queryByText('No issues assigned to you')).toBeNull();
+});
+
+it('keeps loaded rows visible when a refetch fails', async () => {
+  const { client } = renderPage();
+  expect(await screen.findByText('Fix login')).toBeTruthy();
+
+  state.failing = true;
+  await act(() => client.refetchQueries({ queryKey: ['issues'] }));
+
+  expect(screen.getByText('Fix login')).toBeTruthy();
+  expect(screen.queryByText('Could not load issues')).toBeNull();
+});
+
+it('links the active tab and its tab panel with aria-controls and aria-labelledby', async () => {
+  renderPage();
+  expect(await screen.findByText('Fix login')).toBeTruthy();
+
+  const tab = screen.getByRole('tab', { name: 'My issues' });
+  const panel = screen.getByRole('tabpanel');
+  expect(tab.getAttribute('aria-controls')).toBe(panel.id);
+  expect(panel.getAttribute('aria-labelledby')).toBe(tab.id);
+  expect(within(panel).getByText('Fix login')).toBeTruthy();
 });
 
 it('shows the empty state for a view with no issues', async () => {

@@ -1,6 +1,11 @@
 'use client';
 
-import { type Message, plainText, type Room } from '@conduit/contract';
+import {
+  formatMentions,
+  type Message,
+  plainText,
+  type Room,
+} from '@conduit/contract';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -47,6 +52,13 @@ const copy = (text: string, success: string, failure: string) =>
     () => toast.success(success),
     () => toast.error(failure)
   );
+
+/** Truncates to at most `max` UTF-16 code units without splitting a trailing surrogate pair. */
+function truncateUtf16(text: string, max: number) {
+  if (text.length <= max) return text;
+  const code = text.charCodeAt(max - 1);
+  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+}
 
 /** The more menu's trigger, with its tooltip. */
 export function MessageActionsMoreTrigger() {
@@ -98,7 +110,21 @@ export function MessageActionsMenu({
   const deleteMessage = useDeleteMessage(message.roomId);
   const togglePin = useTogglePin(message.roomId);
   const pinned = Boolean(message.pinnedAt);
-  const text = plainText(message.body, Object.fromEntries(names));
+  const mentionNames = filing ? Object.fromEntries(names) : null;
+  const composerSource =
+    filing && !message.issueId && room && mentionNames
+      ? {
+          messageId: message.id,
+          roomId: message.roomId,
+          roomKind: room.kind,
+          roomName: room.name,
+          initialTitle: truncateUtf16(
+            plainText(message.body, mentionNames),
+            256
+          ),
+          initialDescription: formatMentions(message.body, mentionNames),
+        }
+      : undefined;
 
   return (
     <>
@@ -107,7 +133,11 @@ export function MessageActionsMenu({
         <DropdownMenuContent align="end" className="w-40">
           <DropdownMenuItem
             onClick={() =>
-              copy(text, 'Message copied', 'Could not copy the message')
+              copy(
+                plainText(message.body, Object.fromEntries(names)),
+                'Message copied',
+                'Could not copy the message'
+              )
             }
           >
             <IconCopy data-slot="icon" />
@@ -165,14 +195,7 @@ export function MessageActionsMenu({
         <IssueComposerDialog
           open={filing}
           onOpenChange={setFiling}
-          source={{
-            messageId: message.id,
-            roomId: message.roomId,
-            roomKind: room.kind,
-            roomName: room.name,
-            initialTitle: text.slice(0, 256),
-            initialDescription: text,
-          }}
+          source={composerSource}
         />
       )}
 

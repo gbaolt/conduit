@@ -20,8 +20,8 @@ import Link from 'next/link';
 import {
   MessageActionButton,
   MessageActionsBar,
-  MessageActionsMoreTrigger,
 } from '@/features/messages/components/message/message-actions';
+import { MessageActionsMoreTrigger } from '@/features/messages/components/message/message-actions-menu';
 import { useSplit } from '@/hooks/use-split';
 import { useSavedMessage } from '@/services/messages/hooks';
 

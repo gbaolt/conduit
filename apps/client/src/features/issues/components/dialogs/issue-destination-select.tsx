@@ -2,6 +2,12 @@
 
 import { canChannel } from '@conduit/contract';
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+} from '@conduit/ui/components/alert';
+import { Button } from '@conduit/ui/components/button';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -38,12 +44,31 @@ export function IssueDestinationSelect({
   invalid?: boolean;
   disabled?: boolean;
 }) {
+  const query = useQuery(channelsQuery);
   const destinations = useIssueDestinations();
+
+  if (query.isError && !query.data) {
+    return (
+      <Alert variant="destructive" className="items-center">
+        <AlertDescription>Could not load channels.</AlertDescription>
+        <AlertAction>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void query.refetch()}
+          >
+            Try again
+          </Button>
+        </AlertAction>
+      </Alert>
+    );
+  }
 
   return (
     <Select
       value={value || null}
-      disabled={disabled}
+      disabled={disabled || (!query.data && query.isLoading)}
       onValueChange={(next) => {
         if (typeof next === 'string' && next) onValueChange(next);
       }}
