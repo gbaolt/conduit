@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Button } from '@conduit/ui/components/button';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { useState } from 'react';
@@ -250,4 +251,58 @@ test('Escape and keyboard selection return focus to the trigger when nothing els
   await flush();
   expect(labelsTrigger.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(labelsTrigger);
+
+  // Labels: keyboard selection + Escape returns focus to trigger
+  fireEvent.click(labelsTrigger);
+  await settle();
+  const labelsInput2 = screen.getByRole('combobox', { name: 'Search labels' });
+  labelsInput2.focus();
+  fireEvent.keyDown(labelsInput2, { key: 'ArrowDown' });
+  fireEvent.keyDown(labelsInput2, { key: 'Enter' });
+  await settle();
+  expect(labelsTrigger.textContent).toContain('Bug');
+  fireEvent.keyDown(labelsInput2, { key: 'Escape' });
+  await flush();
+  expect(labelsTrigger.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(labelsTrigger);
+});
+
+test('dismissing a combobox by clicking or focusing another control keeps focus on that control', async () => {
+  renderWithQuery(
+    <div>
+      <AssigneeAndLabels />
+      <Button type="button">Outside button</Button>
+    </div>
+  );
+  await settle();
+
+  const assigneeTrigger = screen.getByRole('button', { name: 'Assignee' });
+  const outsideButton = screen.getByRole('button', { name: 'Outside button' });
+
+  // Outside press
+  fireEvent.click(assigneeTrigger);
+  await settle();
+  expect(assigneeTrigger.getAttribute('aria-expanded')).toBe('true');
+
+  fireEvent.pointerDown(outsideButton);
+  outsideButton.focus();
+  fireEvent.click(outsideButton);
+  await flush();
+  expect(assigneeTrigger.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(outsideButton);
+
+  // Focus out
+  fireEvent.click(assigneeTrigger);
+  await settle();
+  expect(assigneeTrigger.getAttribute('aria-expanded')).toBe('true');
+  const assigneeInput = screen.getByRole('combobox', {
+    name: 'Search assignee',
+  });
+  assigneeInput.focus();
+
+  fireEvent.focusOut(assigneeInput, { relatedTarget: outsideButton });
+  outsideButton.focus();
+  await flush();
+  expect(assigneeTrigger.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(outsideButton);
 });

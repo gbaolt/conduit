@@ -48,13 +48,7 @@ export function IssueLabelsSelect({
 }) {
   const { data } = useInfiniteQuery(roomIssuesQuery(roomId));
   const [query, setQuery] = useState('');
-  const {
-    trigger,
-    setTrigger,
-    setContent,
-    onOpenChange,
-    onOpenChangeComplete,
-  } = useComboboxTriggerFocus();
+  const { trigger, setTrigger, onOpenChange } = useComboboxTriggerFocus();
 
   const options = new Map<string, Label>();
   for (const issue of flattenIssues(data)) {
@@ -78,7 +72,6 @@ export function IssueLabelsSelect({
       query={query}
       onQueryChange={setQuery}
       onOpenChange={onOpenChange}
-      onOpenChangeComplete={onOpenChangeComplete}
       onValueChange={(keys) => {
         const picked: Label[] = [];
         for (const key of Array.isArray(keys) ? keys : []) {
@@ -117,7 +110,7 @@ export function IssueLabelsSelect({
           </span>
         )}
       </ComboboxTrigger>
-      <ComboboxContent ref={setContent} anchor={trigger}>
+      <ComboboxContent anchor={trigger}>
         <ComboboxInput
           autoFocus
           showTrigger={false}

@@ -38,13 +38,7 @@ export function IssueAssigneeSelect({
 }) {
   const members = useIssueMembers(roomId) ?? [];
   const [query, setQuery] = useState('');
-  const {
-    trigger,
-    setTrigger,
-    setContent,
-    onOpenChange,
-    onOpenChangeComplete,
-  } = useComboboxTriggerFocus();
+  const { trigger, setTrigger, onOpenChange } = useComboboxTriggerFocus();
   const nameOf = (id: string) =>
     id === UNASSIGNED
       ? 'Unassigned'
@@ -62,7 +56,6 @@ export function IssueAssigneeSelect({
         onOpenChange(open, details);
         if (open) setQuery('');
       }}
-      onOpenChangeComplete={onOpenChangeComplete}
       onValueChange={(next) =>
         onValueChange(typeof next === 'string' && next ? next : null)
       }
@@ -87,7 +80,7 @@ export function IssueAssigneeSelect({
           </ComboboxValue>
         </span>
       </ComboboxTrigger>
-      <ComboboxContent ref={setContent} anchor={trigger}>
+      <ComboboxContent anchor={trigger}>
         <ComboboxInput
           autoFocus
           showTrigger={false}

@@ -237,7 +237,7 @@ describe.skipIf(!connectionString)('SearchSyncService', () => {
       synced: 0,
     });
     const left = await prisma.$queryRaw<{ attempts: number; due: boolean }[]>`
-      SELECT "attempts", "dueAt" <= now() AS due
+      SELECT "attempts", "dueAt" <= now()::timestamp(3) AS due
       FROM "SearchSync" WHERE "organizationId" = ${organizationId}`;
     expect(left).toEqual([
       { attempts: 0, due: true },
