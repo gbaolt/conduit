@@ -222,4 +222,112 @@ describe('useUpdateIssue', () => {
     expect(shown()).toEqual(newer);
     expect(update).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps optimistic patches and rolls back cleanly in a list-only cache without detail entries', async () => {
+    const listIssue: Issue = { ...base, id: 'issue-list-only', key: 'ENG-9' };
+    const answers: ((issue: Issue) => void)[] = [];
+    update.mockImplementation(
+      () => new Promise<Issue>((resolve) => answers.push(resolve))
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: 2, retryDelay: 0 } },
+    });
+    const listQuery = roomIssuesQuery('room');
+    queryClient.setQueryData(listQuery.queryKey, {
+      pages: [{ issues: [listIssue], nextCursor: null }],
+      pageParams: [undefined],
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useUpdateIssue(), { wrapper });
+    const listItem = () =>
+      queryClient.getQueryData<{ pages: { issues: Issue[] }[] }>(
+        listQuery.queryKey
+      )?.pages[0]?.issues[0];
+
+    act(() => {
+      result.current.mutate({
+        id: listIssue.id,
+        expectedRevision: 1,
+        patch: { status: 'IN_PROGRESS' },
+      });
+      result.current.mutate({
+        id: listIssue.id,
+        expectedRevision: 1,
+        patch: { priority: 'HIGH' },
+      });
+    });
+
+    expect(listItem()).toMatchObject({
+      status: 'IN_PROGRESS',
+      priority: 'HIGH',
+    });
+    expect(
+      queryClient.getQueryData(issueQuery(listIssue.key).queryKey)
+    ).toBeUndefined();
+
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () =>
+      answers[0]!({ ...listIssue, status: 'IN_PROGRESS', revision: 2 })
+    );
+    expect(listItem()).toMatchObject({
+      status: 'IN_PROGRESS',
+      priority: 'HIGH',
+      revision: 2,
+    });
+
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(update.mock.calls[1]![0]).toMatchObject({ expectedRevision: 2 });
+    await act(async () =>
+      answers[1]!({
+        ...listIssue,
+        status: 'IN_PROGRESS',
+        priority: 'HIGH',
+        revision: 3,
+      })
+    );
+    expect(listItem()).toMatchObject({
+      status: 'IN_PROGRESS',
+      priority: 'HIGH',
+      revision: 3,
+    });
+
+    // A subsequent failure in a fresh list-only cache rolls back the list page.
+    const rollbackIssue: Issue = {
+      ...base,
+      id: 'issue-list-rollback',
+      key: 'ENG-10',
+    };
+    const rollbackClient = new QueryClient();
+    rollbackClient.setQueryData(listQuery.queryKey, {
+      pages: [{ issues: [rollbackIssue], nextCursor: null }],
+      pageParams: [undefined],
+    });
+    const rollbackWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={rollbackClient}>
+        {children}
+      </QueryClientProvider>
+    );
+    const rollbackHook = renderHook(() => useUpdateIssue(), {
+      wrapper: rollbackWrapper,
+    });
+    update.mockRejectedValueOnce(new Error('Network'));
+
+    await act(async () => {
+      rollbackHook.result.current.mutate({
+        id: rollbackIssue.id,
+        expectedRevision: 1,
+        patch: { status: 'DONE' },
+      });
+    });
+
+    await vi.waitFor(() =>
+      expect(
+        rollbackClient.getQueryData<{ pages: { issues: Issue[] }[] }>(
+          listQuery.queryKey
+        )?.pages[0]?.issues[0]?.status
+      ).toBe('TODO')
+    );
+  });
 });

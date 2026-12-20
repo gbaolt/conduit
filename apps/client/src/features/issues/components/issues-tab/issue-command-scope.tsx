@@ -107,17 +107,29 @@ export function IssueCommandScope({
   const move = useIssueMove();
   const commandIssue =
     command && issues.find((each) => each.key === command.key);
+  if (command && !commandIssue) setCommand(null);
 
   // A change can move the issue to another group or column, which renders a new element: focus it again.
   useLayoutEffect(() => {
     const key = restore.current;
     const root = ref.current;
     if (!key || !root) return;
+    if (!issues.some((each) => each.key === key)) {
+      restore.current = null;
+      return;
+    }
     const focused = document.activeElement;
-    if (focused && focused !== document.body && !root.contains(focused)) return;
     const el = root.querySelector<HTMLElement>(issueSelector(key));
     if (!el) return;
-    if (focused !== el) el.focus();
+    if (focused === el) {
+      restore.current = null;
+      return;
+    }
+    if (focused && focused !== document.body) {
+      if (root.contains(focused)) restore.current = null;
+      return;
+    }
+    el.focus();
     restore.current = null;
   });
 
@@ -132,7 +144,13 @@ export function IssueCommandScope({
     const root = ref.current;
     const target = event.target as HTMLElement;
     const key = target.dataset.issueKey;
-    if (event.defaultPrevented || !key || !root?.contains(target)) return;
+    if (
+      event.defaultPrevented ||
+      !key ||
+      target.hasAttribute('data-moving') ||
+      !root?.contains(target)
+    )
+      return;
     const action = issueCommandOf(event.nativeEvent, layout);
     if (!action) return;
     if (action.type === 'open') {

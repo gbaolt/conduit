@@ -8,6 +8,7 @@ import { roomTabsQuery } from '@/services/room-tabs/queries';
 
 import { issueParams } from '../../lib/issue-params';
 import { IssueComposerDialog } from '../dialogs/issue-composer-dialog';
+import { issueSelector } from './issue-command-scope';
 import { IssuesTabContent } from './issues-tab-content';
 import { IssuesTabDetail } from './issues-tab-detail';
 import {
@@ -46,9 +47,11 @@ export function IssuesTab({ roomId }: { roomId: string }) {
     requestAnimationFrame(() => {
       const target = opener.current?.isConnected
         ? opener.current
-        : issuesArea.current?.querySelector<HTMLElement>(
-            `[aria-label^="Open ${CSS.escape(key ?? '')} "]`
-          );
+        : (key &&
+            issuesArea.current?.querySelector<HTMLElement>(
+              issueSelector(key)
+            )) ||
+          null;
       target?.focus();
       opener.current = null;
     });

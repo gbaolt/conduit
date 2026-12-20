@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
-import type { IssueStatus } from '@conduit/contract';
+import type { Issue, IssueStatus } from '@conduit/contract';
 import {
+  QueryClient,
+  QueryClientProvider,
+  useInfiniteQuery,
+} from '@tanstack/react-query';
+import {
+  act,
   cleanup,
   fireEvent,
+  render,
   screen,
   waitFor,
   within,
@@ -10,6 +17,9 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { drag, lift } from '@/lib/__tests__/pointer';
+import type * as IssueHooks from '@/services/issues/hooks';
+import type * as IssueQueries from '@/services/issues/queries';
+import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
 import { IssueBoard } from '../issue-board';
 import {
@@ -28,12 +38,41 @@ import {
   threeIssues,
 } from './issue-commands-harness';
 
-vi.mock('@/services/issues/hooks', async () =>
-  (await import('./issue-commands-harness')).mocks.hooks()
-);
-vi.mock('@/services/issues/queries', async () =>
-  (await import('./issue-commands-harness')).mocks.queries()
-);
+const realUpdate = vi.hoisted(() => vi.fn());
+const useRealHooks = vi.hoisted(() => ({ value: false }));
+
+vi.mock('@/lib/orpc', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  client: { issues: { update: realUpdate } },
+}));
+vi.mock('@conduit/ui/components/toast', () => ({
+  toast: { error: vi.fn() },
+}));
+vi.mock('@/services/issues/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof IssueHooks>();
+  const harness = (await import('./issue-commands-harness')).mocks.hooks();
+  return {
+    useUpdateIssue: () =>
+      useRealHooks.value ? actual.useUpdateIssue() : harness.useUpdateIssue(),
+    conflictOf: (error: unknown) =>
+      useRealHooks.value ? actual.conflictOf(error) : harness.conflictOf(error),
+  };
+});
+vi.mock('@/services/issues/queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof IssueQueries>();
+  const harness = (await import('./issue-commands-harness')).mocks.queries();
+  return {
+    ...actual,
+    roomIssuesQuery: (...args: Parameters<typeof actual.roomIssuesQuery>) =>
+      useRealHooks.value
+        ? actual.roomIssuesQuery(...args)
+        : harness.roomIssuesQuery(args[0]),
+    flattenIssues: (data: Parameters<typeof actual.flattenIssues>[0]) =>
+      useRealHooks.value
+        ? actual.flattenIssues(data)
+        : harness.flattenIssues(data),
+  };
+});
 vi.mock('@/services/rooms/queries', async () =>
   (await import('./issue-commands-harness')).mocks.rooms()
 );
@@ -76,12 +115,15 @@ async function dragTo(key: string, status: IssueStatus) {
 }
 
 const moveSaved = (key: string, status: IssueStatus, expectedRevision = 3) =>
-  expect(mutate).toHaveBeenCalledWith(
-    { id: `id-${key.split('-')[1]}`, expectedRevision, patch: { status } },
-    expect.anything()
-  );
+  expect(mutate).toHaveBeenCalledWith({
+    id: `id-${key.split('-')[1]}`,
+    expectedRevision,
+    patch: { status },
+  });
 
 beforeEach(() => {
+  useRealHooks.value = false;
+  realUpdate.mockReset();
   resetHarness();
   onOpen.mockReset();
   stubBoardLayout();
@@ -228,6 +270,64 @@ describe('keyboard', () => {
 
     moveSaved('ENG-2', 'DONE');
   });
+
+  test('shortcuts are ignored while a board card is picked up for keyboard move', async () => {
+    await renderBoard();
+
+    await press(card('ENG-2'), ' ');
+    expect(card('ENG-2').hasAttribute('data-moving')).toBe(true);
+
+    for (const key of ['j', 'k', 's', 'p', 'a', 'l']) {
+      await press(card('ENG-2'), key);
+      expect(focusedKey()).toBe('ENG-2');
+      expect(screen.queryByRole('option')).toBeNull();
+    }
+    expect(card('ENG-2').hasAttribute('data-moving')).toBe(true);
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  test('real useUpdateIssue with a list-only QueryClient keeps optimistic position and focus', async () => {
+    useRealHooks.value = true;
+    realUpdate.mockImplementation(() => new Promise<Issue>(() => {}));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const initial = threeIssues();
+    queryClient.setQueryData(roomIssuesQuery('room-1').queryKey, {
+      pages: [{ issues: initial, nextCursor: null }],
+      pageParams: [undefined],
+    });
+
+    function LiveBoard() {
+      const { data } = useInfiniteQuery({
+        ...roomIssuesQuery('room-1'),
+        staleTime: Infinity,
+      });
+      return (
+        <IssueBoard
+          issues={flattenIssues(data)}
+          selectedKey={null}
+          onOpen={onOpen}
+          canEdit
+        />
+      );
+    }
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LiveBoard />
+      </QueryClientProvider>
+    );
+    await settle();
+
+    await press(card('ENG-2'), ' ');
+    await press(card('ENG-2'), 'ArrowRight');
+    await press(card('ENG-2'), ' ');
+
+    expect(realUpdate).toHaveBeenCalledTimes(1);
+    expect(columnOf('ENG-2')).toBe('IN_PROGRESS');
+    expect(focusedKey()).toBe('ENG-2');
+  });
 });
 
 describe('read only', () => {
@@ -256,9 +356,7 @@ describe('conflicts', () => {
   });
 
   async function loseMove() {
-    mutate.mockImplementationOnce((_input, options) =>
-      options.onError(conflictError(winner()))
-    );
+    mutate.mockRejectedValueOnce(conflictError(winner()));
     const view = await renderBoard();
     await press(card('ENG-2'), ' ');
     await press(card('ENG-2'), 'ArrowRight');
@@ -310,5 +408,59 @@ describe('conflicts', () => {
     expect(mutate).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(focusedKey()).toBe('ENG-2'));
     expect(columnOf('ENG-2')).toBe('DONE');
+  });
+
+  test('overlapping saves do not drop the first conflict and queue multiple conflicts cleanly', async () => {
+    const rejectors: ((error: unknown) => void)[] = [];
+    mutate.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectors.push(reject);
+        })
+    );
+    await renderBoard();
+
+    await dragTo('ENG-1', 'DONE');
+    await dragTo('ENG-2', 'IN_PROGRESS');
+    expect(rejectors).toHaveLength(2);
+
+    const winner1 = {
+      ...threeIssues()[0]!,
+      status: 'CANCELED' as const,
+      revision: 6,
+    };
+    const winner2 = winner();
+
+    await act(async () => {
+      rejectors[0]!(conflictError(winner1));
+    });
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'ENG-1 changed while you were editing',
+      })
+    ).toBeTruthy();
+
+    await act(async () => {
+      rejectors[1]!(conflictError(winner2));
+    });
+    // The second conflict queues behind ENG-1 without overwriting it.
+    expect(
+      screen.getByRole('dialog', {
+        name: 'ENG-1 changed while you were editing',
+      })
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Canceled' }));
+    await settle();
+
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'ENG-2 changed while you were editing',
+      })
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Done' }));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

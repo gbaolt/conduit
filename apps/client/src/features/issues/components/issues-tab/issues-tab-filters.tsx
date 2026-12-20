@@ -24,6 +24,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 
 import { UserAvatar } from '@/components/user-avatar';
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
@@ -64,6 +65,57 @@ function useRoomLabels(roomId: string) {
   return [...labels.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+type FilterSubmenuOption<T extends string> = {
+  value: T;
+  content: ReactNode;
+};
+
+function IssuesTabFilterSubmenu<T extends string>({
+  icon,
+  label,
+  value,
+  options,
+  onPick,
+  contentClassName,
+  emptyLabel,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: T | null;
+  options: readonly FilterSubmenuOption<T>[];
+  onPick: (value: T) => void;
+  contentClassName?: string;
+  emptyLabel?: string;
+}) {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {icon}
+        {label}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className={contentClassName}>
+        {options.length === 0 && emptyLabel ? (
+          <DropdownMenuItem disabled>{emptyLabel}</DropdownMenuItem>
+        ) : (
+          <DropdownMenuRadioGroup
+            value={value ?? ''}
+            onValueChange={(next) => {
+              const match = options.find((option) => option.value === next);
+              if (match) onPick(match.value);
+            }}
+          >
+            {options.map((option) => (
+              <DropdownMenuRadioItem key={option.value} value={option.value}>
+                {option.content}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        )}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
 /** Filter, with one submenu per field. Each submenu picks one value. */
 export function IssuesTabFilterMenu({
   roomId,
@@ -85,130 +137,97 @@ export function IssuesTabFilterMenu({
         Filter
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <IconCircleDot data-slot="icon" />
-            Status
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-48">
-            <DropdownMenuRadioGroup
-              value={values.status ?? ''}
-              onValueChange={(next) => {
-                const status = issueStatuses.find((each) => each === next);
-                if (status) setFilter('status', status);
-              }}
-            >
-              {issueStatuses.map((status) => (
-                <DropdownMenuRadioItem key={status} value={status}>
-                  <IssueStatusIcon status={status} />
-                  {issueStatusLabels[status]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <IconUser data-slot="icon" />
-            Assignee
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-h-80 w-56 overflow-y-auto">
-            <DropdownMenuRadioGroup
-              value={values.assignee ?? ''}
-              onValueChange={(next) => {
-                if (typeof next === 'string' && next)
-                  setFilter('assignee', next);
-              }}
-            >
-              {members.map((member) => (
-                <DropdownMenuRadioItem
-                  key={member.userId}
-                  value={member.userId}
-                >
+        <IssuesTabFilterSubmenu
+          icon={<IconCircleDot data-slot="icon" />}
+          label="Status"
+          value={values.status}
+          contentClassName="w-48"
+          options={issueStatuses.map((status) => ({
+            value: status,
+            content: (
+              <>
+                <IssueStatusIcon status={status} />
+                {issueStatusLabels[status]}
+              </>
+            ),
+          }))}
+          onPick={(status) => setFilter('status', status)}
+        />
+        <IssuesTabFilterSubmenu
+          icon={<IconUser data-slot="icon" />}
+          label="Assignee"
+          value={values.assignee}
+          contentClassName="max-h-80 w-56 overflow-y-auto"
+          options={[
+            ...members.map((member) => ({
+              value: member.userId,
+              content: (
+                <>
                   <UserAvatar
                     name={member.name}
                     image={member.image}
                     className="size-5"
                   />
                   <span className="truncate">{member.name}</span>
-                </DropdownMenuRadioItem>
-              ))}
-              <DropdownMenuRadioItem value={UNASSIGNED}>
-                <IconUserCircle />
-                Unassigned
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <IconTag data-slot="icon" />
-            Label
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-h-80 w-52 overflow-y-auto">
-            {labels.length === 0 ? (
-              <DropdownMenuItem disabled>No labels yet</DropdownMenuItem>
-            ) : (
-              <DropdownMenuRadioGroup
-                value={values.label ?? ''}
-                onValueChange={(next) => {
-                  if (typeof next === 'string' && next)
-                    setFilter('label', next);
-                }}
-              >
-                {labels.map((label) => (
-                  <DropdownMenuRadioItem key={label.id} value={label.id}>
-                    <IssueLabelDot color={label.color} />
-                    <span className="truncate">{label.name}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            )}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <IconAntennaBars5 data-slot="icon" />
-            Priority
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-44">
-            <DropdownMenuRadioGroup
-              value={values.priority ?? ''}
-              onValueChange={(next) => {
-                const priority = issuePriorities.find((each) => each === next);
-                if (priority) setFilter('priority', priority);
-              }}
-            >
-              {issuePriorities.map((priority) => (
-                <DropdownMenuRadioItem key={priority} value={priority}>
-                  <IssuePriorityIcon priority={priority} />
-                  {issuePriorityLabels[priority]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <IconCalendar data-slot="icon" />
-            Due date
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-56">
-            <DropdownMenuRadioGroup
-              value={values.due ?? ''}
-              onValueChange={(next) => {
-                const due = ISSUE_DUE_RANGES.find((each) => each === next);
-                if (due) setFilter('due', due);
-              }}
-            >
-              {ISSUE_DUE_RANGES.map((range) => (
-                <DropdownMenuRadioItem key={range} value={range}>
-                  {issueDueRangeLabels[range]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+                </>
+              ),
+            })),
+            {
+              value: UNASSIGNED,
+              content: (
+                <>
+                  <IconUserCircle />
+                  Unassigned
+                </>
+              ),
+            },
+          ]}
+          onPick={(assignee) => setFilter('assignee', assignee)}
+        />
+        <IssuesTabFilterSubmenu
+          icon={<IconTag data-slot="icon" />}
+          label="Label"
+          value={values.label}
+          contentClassName="max-h-80 w-52 overflow-y-auto"
+          emptyLabel="No labels yet"
+          options={labels.map((label) => ({
+            value: label.id,
+            content: (
+              <>
+                <IssueLabelDot color={label.color} />
+                <span className="truncate">{label.name}</span>
+              </>
+            ),
+          }))}
+          onPick={(label) => setFilter('label', label)}
+        />
+        <IssuesTabFilterSubmenu
+          icon={<IconAntennaBars5 data-slot="icon" />}
+          label="Priority"
+          value={values.priority}
+          contentClassName="w-44"
+          options={issuePriorities.map((priority) => ({
+            value: priority,
+            content: (
+              <>
+                <IssuePriorityIcon priority={priority} />
+                {issuePriorityLabels[priority]}
+              </>
+            ),
+          }))}
+          onPick={(priority) => setFilter('priority', priority)}
+        />
+        <IssuesTabFilterSubmenu
+          icon={<IconCalendar data-slot="icon" />}
+          label="Due date"
+          value={values.due}
+          contentClassName="w-56"
+          options={ISSUE_DUE_RANGES.map((range) => ({
+            value: range,
+            content: issueDueRangeLabels[range],
+          }))}
+          onPick={(due) => setFilter('due', due)}
+        />
         {filters.active && (
           <>
             <DropdownMenuSeparator />

@@ -74,6 +74,7 @@ export function resetHarness() {
   state.roomFetches = 0;
   state.issues = threeIssues();
   mutate.mockReset();
+  mutate.mockResolvedValue(undefined);
 }
 
 /** A refused save, as `conflictOf` reads it: the winning issue rides on the error. */
@@ -82,7 +83,7 @@ export const conflictError = (current: Issue) =>
 
 export const mocks = {
   hooks: () => ({
-    useUpdateIssue: () => ({ mutate }),
+    useUpdateIssue: () => ({ mutate, mutateAsync: mutate }),
     conflictOf: (error: unknown) =>
       error instanceof Error && 'current' in error
         ? (error.current as Issue)

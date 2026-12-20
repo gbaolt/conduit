@@ -95,6 +95,7 @@ export function resetState() {
   state.replyCount = 4;
   listCalls.length = 0;
   update.mockReset();
+  update.mockResolvedValue(undefined);
   remove.mockReset();
 }
 
@@ -180,7 +181,7 @@ export const servicesMock = {
     }),
   }),
   hooks: () => ({
-    useUpdateIssue: () => ({ mutate: update }),
+    useUpdateIssue: () => ({ mutate: update, mutateAsync: update }),
     useDeleteIssue: () => ({ mutate: remove, isPending: false }),
   }),
 };
@@ -218,6 +219,7 @@ export const boardMock = () => ({
       {issues.map((each) => (
         <Button
           key={each.id}
+          data-issue-key={each.key}
           aria-label={`Open ${each.key} ${each.title}`}
           onClick={() => onOpen(each.key)}
         >

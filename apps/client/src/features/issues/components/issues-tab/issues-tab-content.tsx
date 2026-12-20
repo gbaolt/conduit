@@ -63,7 +63,12 @@ export function IssuesTabContent({
           canEdit={canEdit}
         />
       ) : (
-        <IssueList issues={issues} selectedKey={selectedKey} onOpen={onOpen} />
+        <IssueList
+          issues={issues}
+          selectedKey={selectedKey}
+          onOpen={onOpen}
+          canEdit={canEdit}
+        />
       )}
       {query.hasNextPage && (
         <div className="flex justify-center p-4">

@@ -45,10 +45,11 @@ const renderList = (canEdit?: boolean) =>
   ));
 
 const saved = (patch: object) =>
-  expect(mutate).toHaveBeenCalledWith(
-    { id: 'id-2', expectedRevision: 3, patch },
-    expect.anything()
-  );
+  expect(mutate).toHaveBeenCalledWith({
+    id: 'id-2',
+    expectedRevision: 3,
+    patch,
+  });
 
 beforeEach(() => {
   resetHarness();
@@ -95,13 +96,13 @@ describe('navigation', () => {
 describe('commands', () => {
   test('S then a number sets the status, and focus follows the row to its new group', async () => {
     const view = await renderList();
-    mutate.mockImplementationOnce(() =>
+    mutate.mockImplementationOnce(async () => {
       view.rerenderNow(
         state.issues.map((each) =>
           each.key === 'ENG-2' ? { ...each, status: 'DONE' } : each
         )
-      )
-    );
+      );
+    });
 
     await press(card('ENG-2'), 's');
     const search = await screen.findByRole('combobox', {
@@ -176,6 +177,59 @@ describe('commands', () => {
 
     expect(screen.queryByRole('option')).toBeNull();
     await waitFor(() => expect(focusedKey()).toBe('ENG-2'));
+  });
+
+  test('clears an open command menu when the issue leaves a filtered list so clearing the filter does not reopen it', async () => {
+    const view = await renderList();
+
+    await press(card('ENG-2'), 'l');
+    expect(await screen.findByRole('option', { name: 'Bug' })).toBeTruthy();
+
+    await view.rerenderWith(
+      state.issues.filter((each) => each.key !== 'ENG-2')
+    );
+    expect(screen.queryByRole('option')).toBeNull();
+
+    await view.rerenderWith([
+      ...state.issues,
+      issue({
+        id: 'id-2',
+        number: 2,
+        key: 'ENG-2',
+        title: 'Write docs',
+        status: 'TODO',
+      }),
+    ]);
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  test('clears pending focus restore when the saved issue leaves a filtered list', async () => {
+    const view = await renderList();
+    const initial = [...state.issues];
+
+    await press(card('ENG-2'), 'l');
+    fireEvent.click(await screen.findByRole('option', { name: 'Bug' }));
+    await settle();
+
+    await view.rerenderWith(initial.filter((each) => each.key !== 'ENG-2'));
+    (document.activeElement as HTMLElement | null)?.blur();
+    await view.rerenderWith(initial);
+
+    expect(focusedKey()).not.toBe('ENG-2');
+  });
+
+  test('does not overwrite a user-initiated focus change inside the list while a restore is pending', async () => {
+    const view = await renderList();
+
+    await press(card('ENG-2'), 'l');
+    fireEvent.click(await screen.findByRole('option', { name: 'Bug' }));
+    await settle();
+
+    // Close the label menu and move focus to ENG-3 before a subsequent rerender.
+    card('ENG-3').focus();
+    await view.rerenderWith([...state.issues]);
+
+    expect(focusedKey()).toBe('ENG-3');
   });
 });
 
