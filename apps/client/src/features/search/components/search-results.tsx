@@ -182,6 +182,7 @@ export function SearchResults() {
   const [{ q, tab }, setParams] = useQueryStates(searchParams);
   const {
     data: fetched,
+    fetchStatus,
     isPending,
     isError,
     isPlaceholderData,
@@ -191,6 +192,8 @@ export function SearchResults() {
     placeholderData: keepPreviousData,
   });
   const readable = useLiveIssueHits(fetched?.issues ?? []);
+  // A restored page can retain its previous result while access is being checked.
+  const checkingIssues = fetchStatus !== 'idle' || isPlaceholderData || isError;
   const data =
     fetched && readable
       ? {
@@ -215,7 +218,7 @@ export function SearchResults() {
         <code>after:2026-01-01</code>.
       </SearchState>
     );
-  } else if (isPending) {
+  } else if (isPending || (tab === 'issues' && checkingIssues && !isError)) {
     body = <ResultsSkeleton />;
   } else if (isError || !data) {
     body = (
@@ -300,7 +303,7 @@ export function SearchResults() {
               className="h-full flex-none translate-y-1 px-2 after:bottom-0!"
             >
               {TAB_LABELS[key]}
-              {q.trim() && data && (
+              {q.trim() && data && !(key === 'issues' && checkingIssues) && (
                 <span className="text-muted-foreground tabular-nums">
                   {countLabel(data[key].length)}
                 </span>
