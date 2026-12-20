@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { IssueEmbedRenderer } from '@/components/editor/nodes/issue-embed-node';
 import { canvasIssueQuery } from '@/services/canvases/queries';
+import { invalidateIssues } from '@/services/issues/queries';
 
 import { CanvasIssueEmbedRenderer } from '../canvas-issue-embed';
 
@@ -175,7 +176,7 @@ it('checks again when the viewer changes, and shows nothing of the earlier answe
   expect(document.body.textContent).not.toMatch(/ENG-42|Ship the invite flow/);
 });
 
-it('only polls while the embed is intersecting the viewport', async () => {
+it('makes zero requests while hidden and fetches fresh data without flashing stale content when visible again', async () => {
   let notify: ((entries: IntersectionObserverEntry[]) => void) | null = null;
   class StubIntersectionObserver {
     constructor(callback: (entries: IntersectionObserverEntry[]) => void) {
@@ -188,23 +189,31 @@ it('only polls while the embed is intersecting the viewport', async () => {
   vi.useFakeTimers();
 
   fetchIssue.mockResolvedValue(issue);
-  renderEmbed();
+  const { queryClient } = renderEmbed();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1);
   });
-  expect(fetchIssue).toHaveBeenCalledTimes(1);
+  expect(fetchIssue).toHaveBeenCalledTimes(0);
 
   act(() => {
     notify?.([{ isIntersecting: false } as IntersectionObserverEntry]);
   });
   await act(async () => {
+    window.dispatchEvent(new Event('visibilitychange'));
+    await invalidateIssues(queryClient);
     await vi.advanceTimersByTimeAsync(120_000);
   });
-  expect(fetchIssue).toHaveBeenCalledTimes(1);
+  expect(fetchIssue).toHaveBeenCalledTimes(0);
 
   act(() => {
     notify?.([{ isIntersecting: true } as IntersectionObserverEntry]);
   });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(fetchIssue).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('group', { name: /ENG-42/ })).toBeTruthy();
+
   await act(async () => {
     await vi.advanceTimersByTimeAsync(60_000);
   });
@@ -214,7 +223,30 @@ it('only polls while the embed is intersecting the viewport', async () => {
     notify?.([{ isIntersecting: false } as IntersectionObserverEntry]);
   });
   await act(async () => {
+    window.dispatchEvent(new Event('visibilitychange'));
+    await invalidateIssues(queryClient);
     await vi.advanceTimersByTimeAsync(120_000);
   });
   expect(fetchIssue).toHaveBeenCalledTimes(2);
+
+  let resolveFresh!: (value: Issue) => void;
+  fetchIssue.mockReturnValueOnce(
+    new Promise<Issue>((resolve) => {
+      resolveFresh = resolve;
+    })
+  );
+  act(() => {
+    notify?.([{ isIntersecting: true } as IntersectionObserverEntry]);
+  });
+  expect(fetchIssue).toHaveBeenCalledTimes(3);
+  expect(screen.getByRole('status', { name: 'Loading issue' })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/ENG-42|Ship the invite flow/);
+
+  await act(async () => {
+    resolveFresh({ ...issue, title: 'Refreshed title', revision: 4 });
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(
+    screen.getByRole('group', { name: 'Issue ENG-42: Refreshed title' })
+  ).toBeTruthy();
 });

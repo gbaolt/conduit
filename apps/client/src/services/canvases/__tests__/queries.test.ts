@@ -3,13 +3,18 @@ import { IssueFieldsSchema, IssueSchema } from '@conduit/contract';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { client, orpc } from '@/lib/orpc';
+import { client } from '@/lib/orpc';
+import {
+  invalidateIssues,
+  issueQuery,
+  patchCachedIssue,
+} from '@/services/issues/queries';
 
 import { canvasIssueQuery } from '../queries';
 
 vi.mock('@/lib/orpc', async () => {
   const { createTanstackQueryUtils } = await import('@orpc/tanstack-query');
-  const client = { issues: { get: vi.fn() } };
+  const client = { issues: { get: vi.fn(), list: vi.fn() } };
   return { client, orpc: createTanstackQueryUtils(client) };
 });
 
@@ -99,28 +104,14 @@ describe('canvasIssueQuery', () => {
     }
   );
 
-  it('skips interval polling when poll is false', async () => {
-    get.mockResolvedValue(issue);
-    const observer = new QueryObserver(
-      queryClient,
-      canvasIssueQuery(issue.id, { poll: false })
-    );
-    const stop = observer.subscribe(() => {});
-    await vi.advanceTimersByTimeAsync(1);
-    expect(get).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(get).toHaveBeenCalledTimes(1);
-    stop();
-  });
-
-  it('responds to existing issue invalidation keys and forgets data after closing', async () => {
+  it('responds to invalidateIssues and forgets data after closing', async () => {
     get.mockResolvedValue(issue);
     const options = canvasIssueQuery(issue.id);
     const observer = new QueryObserver(queryClient, options);
     const stop = observer.subscribe(() => {});
     await vi.advanceTimersByTimeAsync(1);
     get.mockResolvedValue({ ...issue, title: 'Live update', revision: 2 });
-    await queryClient.invalidateQueries({ queryKey: orpc.issues.get.key() });
+    await invalidateIssues(queryClient);
     expect(get).toHaveBeenCalledTimes(2);
     expect(observer.getCurrentResult().data?.title).toBe('Live update');
     stop();
@@ -130,6 +121,21 @@ describe('canvasIssueQuery', () => {
     expect(reopened.getCurrentResult()).toMatchObject({
       data: undefined,
       isFetchedAfterMount: false,
+    });
+  });
+
+  it('does not collide with patchCachedIssue optimistic updates when cached before issueQuery', () => {
+    queryClient.setQueryData(canvasIssueQuery(issue.id).queryKey, issue);
+    queryClient.setQueryData(issueQuery(issue.key).queryKey, issue);
+
+    patchCachedIssue(queryClient, issue.id, { title: 'Edited title' });
+    patchCachedIssue(queryClient, issue.id, { status: 'DONE' });
+
+    expect(
+      queryClient.getQueryData(issueQuery(issue.key).queryKey)
+    ).toMatchObject({
+      title: 'Edited title',
+      status: 'DONE',
     });
   });
 });

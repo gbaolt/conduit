@@ -118,21 +118,31 @@ function useElementVisible() {
   return { ref, visible };
 }
 
+function CanvasIssueEmbedContent({ issueId }: { issueId: string }) {
+  const issue = useQuery(canvasIssueQuery(issueId));
+
+  if (issue.isError) return <CanvasIssueEmbedUnavailable />;
+  if (!issue.isFetchedAfterMount) return <CanvasIssueEmbedLoading />;
+  if (!issue.data) return <CanvasIssueEmbedUnavailable />;
+  return <CanvasIssueEmbedCard issue={issue.data} />;
+}
+
 /**
  * An issue embedded in a canvas, loaded for the viewer with their own access. It shows only data fetched since
  * it mounted, so a copy cached for an earlier viewer or before access changed never flashes on screen.
  */
 export function CanvasIssueEmbed({ issueId }: { issueId: string }) {
   const { ref, visible } = useElementVisible();
-  const issue = useQuery(canvasIssueQuery(issueId, { poll: visible }));
 
-  let content: ReactNode;
-  if (issue.isError) content = <CanvasIssueEmbedUnavailable />;
-  else if (!issue.isFetchedAfterMount) content = <CanvasIssueEmbedLoading />;
-  else if (!issue.data) content = <CanvasIssueEmbedUnavailable />;
-  else content = <CanvasIssueEmbedCard issue={issue.data} />;
-
-  return <div ref={ref}>{content}</div>;
+  return (
+    <div ref={ref}>
+      {visible ? (
+        <CanvasIssueEmbedContent issueId={issueId} />
+      ) : (
+        <CanvasIssueEmbedLoading />
+      )}
+    </div>
+  );
 }
 
 /** Renders every issue embed in the editor below it as a `CanvasIssueEmbed`, mounted again for each viewer. */
