@@ -14,9 +14,9 @@ import { IconSparkles } from '@tabler/icons-react';
 import Link from 'next/link';
 
 import { UserAvatar } from '@/components/user-avatar';
+import { issueStatusLabels } from '@/features/issues/lib/issue-fields';
 import { MessageTime } from '@/features/messages/components/message/message';
 import { MessageMarkdown } from '@/features/messages/components/message/message-markdown';
-import { ISSUE_STATUS_LABELS } from '@/lib/issue-display';
 import { useMarkFeedRead } from '@/services/feed/hooks';
 
 import { feedEntryHref } from '../lib/feed-entry-href';
@@ -96,7 +96,7 @@ function FeedEntryIssue({
     <p className="mt-1 flex min-w-0 items-center gap-2 text-sm">
       <span className="truncate">{issue.title}</span>
       <Badge variant="outline" className="shrink-0">
-        {ISSUE_STATUS_LABELS[issue.status]}
+        {issueStatusLabels[issue.status]}
       </Badge>
     </p>
   );

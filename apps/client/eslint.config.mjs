@@ -14,14 +14,14 @@ const featureDeps = {
   channels: ['rooms'],
   dms: ['rooms'],
   messages: ['rooms', 'channels', 'dms', 'issues'],
-  // Issues show in a room's tab, as message cards, and later on the Issues page, in search and in Activity.
+  // Issues show in a room's tab, as message cards, in search and in Activity, and later on the Issues page.
   issues: ['rooms', 'messages'],
-  feed: ['rooms', 'messages'],
+  feed: ['rooms', 'messages', 'issues'],
   threads: ['rooms', 'messages'],
   directories: ['workspace', 'channels'],
   files: ['rooms', 'messages'],
   saved: ['messages'],
-  search: ['rooms', 'messages', 'files', 'ask'],
+  search: ['rooms', 'messages', 'files', 'ask', 'issues'],
   ask: ['rooms', 'messages'],
   canvases: ['rooms', 'workspace', 'messages'],
 };
