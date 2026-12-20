@@ -21,11 +21,12 @@ export const roomIssuesQuery = (roomId: string) =>
 
 /** An issue by its key, such as `ENG-42`. An issue the viewer cannot read answers NOT_FOUND, which retrying never changes. */
 export const issueQuery = (key: string) =>
-  orpc.issues.get.queryOptions({ input: { key }, retry: false });
+  orpc.issues.get.queryOptions({ input: { key }, retry: false, gcTime: 0 });
 
 /** An issue's changes, newest first. */
 export const issueHistoryQuery = (id: string) =>
   orpc.issues.history.infiniteOptions({
+    gcTime: 0,
     input: (cursor: number | undefined) => ({ id, cursor, limit: 30 }),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -79,31 +80,34 @@ export function applyIssuePatch(
   };
 }
 
-/** Shows a patch in every cached copy of the issue before the server answers. Returns the replaced data to roll back to. */
+/**
+ * Shows a patch in every cached copy of the issue before the server answers. The returned rollback restores
+ * only the fields this patch set, and only while they still hold its values, so a later edit survives.
+ */
 export function patchCachedIssue(
   queryClient: QueryClient,
   id: string,
   patch: UpdateIssueInput['patch']
 ) {
-  const filter = { queryKey: orpc.issues.key() };
-  const previous = queryClient.getQueriesData<Issue | IssuePages>(filter);
-  queryClient.setQueriesData<Issue | IssuePages>(filter, (data) => {
-    if (!data || typeof data !== 'object') return data;
-    if ('pages' in data) {
-      if (!data.pages.every((page) => Array.isArray(page?.issues))) return data;
-      return {
-        ...data,
-        pages: data.pages.map((page) => ({
-          ...page,
-          issues: page.issues.map((each) =>
-            each.id === id ? applyIssuePatch(each, patch) : each
-          ),
-        })),
-      };
+  const current = queryClient
+    .getQueriesData<Issue | null>({ queryKey: orpc.issues.get.key() })
+    .find(([, issue]) => issue?.id === id)?.[1];
+  if (!current) return () => {};
+  const applied = applyIssuePatch(current, patch);
+  const fields = Object.keys(patch) as (keyof Issue)[];
+  storeIssue(queryClient, applied);
+  return () => {
+    const cached = queryClient.getQueryData<Issue>(
+      issueQuery(current.key).queryKey
+    );
+    if (cached?.id !== id) return;
+    const restored = { ...cached };
+    for (const field of fields) {
+      if (JSON.stringify(cached[field]) === JSON.stringify(applied[field]))
+        Object.assign(restored, { [field]: current[field] });
     }
-    return 'id' in data && data.id === id ? applyIssuePatch(data, patch) : data;
-  });
-  return previous;
+    storeIssue(queryClient, restored);
+  };
 }
 
 /** Refetches every issue list, detail and history on screen. Used when the channel's live stream reports a changed card. */

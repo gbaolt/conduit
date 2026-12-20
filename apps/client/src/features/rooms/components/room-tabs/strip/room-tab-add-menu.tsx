@@ -88,12 +88,14 @@ export function RoomTabAddMenu({
           <TooltipTrigger
             render={
               <DropdownMenuTrigger
+                // Stays focusable with aria-disabled, so its tooltip still shows while a canvas is created.
+                disabled={create.isPending}
+                focusableWhenDisabled
                 render={
                   <Button
                     variant="ghost"
                     size="icon-xs"
                     aria-label={label}
-                    disabled={create.isPending}
                     className="group text-muted-foreground hover:text-foreground shrink-0 rounded-full"
                   />
                 }

@@ -27,7 +27,7 @@ export function IssuesTabContent({
   const query = useInfiniteQuery(roomIssuesQuery(roomId));
   const issues = flattenIssues(query.data);
 
-  if (query.isError && !query.data) {
+  if (query.isError && !query.isFetchNextPageError) {
     return <IssuesTabError onRetry={() => void query.refetch()} />;
   }
   if (!query.data) return <IssuesTabSkeleton />;

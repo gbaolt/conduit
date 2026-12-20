@@ -8,7 +8,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { client, orpc } from '@/lib/orpc';
 import { roomTabsQuery } from '@/services/room-tabs/queries';
 
-import { patchCachedIssue, roomIssuesQuery, storeIssue } from './queries';
+import {
+  applyIssuePatch,
+  patchCachedIssue,
+  roomIssuesQuery,
+  storeIssue,
+} from './queries';
 import { nextExpectedRevision, recordOwnRevision } from './revisions';
 
 /** Turns on Issues for a channel. The prefix shows in its tabs at once, then the tabs refetch. */
@@ -75,20 +80,33 @@ export function useUpdateIssue() {
         recordOwnRevision(input.id, expectedRevision, issue.revision);
         return issue;
       },
-      onMutate: async ({ id, patch }) => {
-        await queryClient.cancelQueries({ queryKey: orpc.issues.key() });
-        return { previous: patchCachedIssue(queryClient, id, patch) };
-      },
-      onSuccess: (issue) => {
-        storeIssue(queryClient, issue);
+      // Runs at once, also for a save queued behind another, so every edit shows before the server answers.
+      onMutate: ({ id, patch }) => ({
+        rollback: patchCachedIssue(queryClient, id, patch),
+      }),
+      onSuccess: (issue, input) => {
+        // Saves still waiting their turn keep showing on top of the server's copy.
+        const pending = queryClient
+          .getMutationCache()
+          .findAll({
+            mutationKey: orpc.issues.update.mutationKey(),
+            status: 'pending',
+          })
+          .map((mutation) => mutation.state.variables as typeof input)
+          .filter((each) => each && each !== input && each.id === issue.id);
+        storeIssue(
+          queryClient,
+          pending.reduce(
+            (shown, each) => applyIssuePatch(shown, each.patch),
+            issue
+          )
+        );
         void queryClient.invalidateQueries({
           queryKey: orpc.issues.history.key({ input: { id: issue.id } }),
         });
       },
       onError: (error, _input, context) => {
-        context?.previous.forEach(([queryKey, data]) =>
-          queryClient.setQueryData(queryKey, data)
-        );
+        context?.rollback();
         const current = conflictOf(error);
         if (current) storeIssue(queryClient, current);
         toast.error(error.message);

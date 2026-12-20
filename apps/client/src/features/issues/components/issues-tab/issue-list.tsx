@@ -1,10 +1,11 @@
 import type { Issue, IssueStatus } from '@conduit/contract';
-import { Button } from '@conduit/ui/components/button';
+import { buttonVariants } from '@conduit/ui/components/button';
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@conduit/ui/components/collapsible';
+import { cn } from '@conduit/ui/lib/utils';
 import { IconChevronDown } from '@tabler/icons-react';
 
 import { groupIssuesByStatus, issueStatusLabels } from '../../lib/issue-fields';
@@ -25,12 +26,10 @@ function IssueListGroup({
   return (
     <Collapsible defaultOpen>
       <CollapsibleTrigger
-        render={
-          <Button
-            variant="ghost"
-            className="bg-muted/50 group/group focus-visible:ring-ring h-9 w-full justify-start gap-2 rounded-none border-b px-6 focus-visible:ring-2 focus-visible:ring-inset active:not-aria-[haspopup]:scale-none"
-          />
-        }
+        className={cn(
+          buttonVariants({ variant: 'ghost' }),
+          'bg-muted/50 group/group focus-visible:ring-ring h-9 w-full justify-start gap-2 rounded-none border-b px-6 focus-visible:ring-2 focus-visible:ring-inset active:not-aria-[haspopup]:scale-none'
+        )}
       >
         <IconChevronDown
           aria-hidden

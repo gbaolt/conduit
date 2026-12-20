@@ -21,6 +21,13 @@ vi.mock('@/services/issues/hooks', () => servicesMock.hooks());
 vi.mock('@/services/rooms/queries', () => servicesMock.rooms());
 vi.mock('@/services/room-tabs/queries', () => servicesMock.tabs());
 vi.mock('@/services/messages/queries', () => servicesMock.messages());
+vi.mock('@/services/workspaces/queries', () => ({
+  membersQuery: {
+    queryKey: ['workspace'],
+    queryFn: async () =>
+      state.members.map((member) => ({ ...member, status: 'active' })),
+  },
+}));
 vi.mock('@/services/workspaces/hooks', () => ({
   useWorkspaceRole: () => 'member',
 }));
@@ -92,11 +99,14 @@ test('a title an agent sets saves at once, and a person saves on blur', async ()
     steps: [{ ref: 'Title', action: 'setValue', args: ['Fix sign in'] }],
   });
   expect(set.ok, set.error?.message).toBe(true);
-  expect(update).toHaveBeenCalledExactlyOnceWith({
-    id: 'id-1',
-    expectedRevision: 3,
-    patch: { title: 'Fix sign in' },
-  });
+  expect(update).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: 'id-1',
+      expectedRevision: 3,
+      patch: { title: 'Fix sign in' },
+    },
+    { onSettled: expect.any(Function) }
+  );
 
   update.mockClear();
   const description = screen.getByLabelText<HTMLTextAreaElement>('Description');
@@ -111,11 +121,52 @@ test('a title an agent sets saves at once, and a person saves on blur', async ()
   });
   expect(update).not.toHaveBeenCalled();
   await act(async () => description.blur());
-  expect(update).toHaveBeenCalledExactlyOnceWith({
-    id: 'id-1',
-    expectedRevision: 3,
-    patch: { description: 'Steps to reproduce' },
+  expect(update).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: 'id-1',
+      expectedRevision: 3,
+      patch: { description: 'Steps to reproduce' },
+    },
+    { onSettled: expect.any(Function) }
+  );
+});
+
+test('a live edit preserves a dirty draft and its original revision', async () => {
+  const { client } = await renderTab('?issue=ENG-1');
+  const title = screen.getByLabelText<HTMLInputElement>('Title');
+  title.focus();
+  fireEvent.input(title, { target: { value: 'My draft' } });
+  await act(async () => {
+    client.setQueryData(
+      ['issue', 'ENG-1'],
+      issue({ revision: 4, title: 'Remote' })
+    );
   });
+  await settle();
+  expect(title.value).toBe('My draft');
+  await act(async () => title.blur());
+  expect(update).toHaveBeenCalledExactlyOnceWith(
+    { id: 'id-1', expectedRevision: 3, patch: { title: 'My draft' } },
+    { onSettled: expect.any(Function) }
+  );
+});
+
+test('opening a docked issue moves focus inside so Escape works immediately', async () => {
+  const { onUrlUpdate } = await renderTab('?issue=ENG-1');
+  expect(document.activeElement).toBe(
+    screen.getByRole('region', { name: 'Issue ENG-1' })
+  );
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  await settle();
+  expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.has('issue')).toBe(
+    false
+  );
+});
+
+test('a valid key in another channel is unavailable', async () => {
+  state.issues = [issue({ roomId: 'elsewhere' })];
+  await renderTab('?issue=ENG-1');
+  expect(screen.getByText("This issue isn't available")).toBeTruthy();
 });
 
 test('Escape closes the panel', async () => {
@@ -143,11 +194,34 @@ test('Escape on an open Status select closes only the select', async () => {
   expect(screen.getByLabelText('Title')).toBeTruthy();
 });
 
+test('a deleted issue stops rendering after a failed refetch', async () => {
+  const { client } = await renderTab('?issue=ENG-1');
+  expect(screen.getByLabelText('Title')).toBeTruthy();
+  state.issues = [];
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['issue', 'ENG-1'] });
+  });
+  await settle();
+  expect(screen.queryByLabelText('Title')).toBeNull();
+  expect(screen.getByText("This issue isn't available")).toBeTruthy();
+});
+
 test('an issue that is not readable shows an unavailable state', async () => {
   await renderTab('?issue=ENG-9');
 
   expect(screen.getByText("This issue isn't available")).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Close issue' })).toBeTruthy();
+});
+
+test('a source reply links to its own DM and thread', async () => {
+  state.issues = [issue({ sourceMessageId: 'msg-1' })];
+  await renderTab('?issue=ENG-1');
+  const source = await screen.findByRole('link', {
+    name: 'View original message',
+  });
+  expect(source.getAttribute('href')).toBe(
+    '/dms/dm-1?thread=parent-1&message=msg-1'
+  );
 });
 
 test('history reads old to new, names the creator step, and hides a deletion', async () => {

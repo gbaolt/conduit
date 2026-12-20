@@ -29,7 +29,7 @@ export function IssueDueDatePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        render={issueFieldTrigger}
+        className={issueFieldTrigger}
         disabled={disabled}
         aria-label={label}
       >

@@ -18,6 +18,13 @@ vi.mock('@/services/issues/hooks', () => servicesMock.hooks());
 vi.mock('@/services/rooms/queries', () => servicesMock.rooms());
 vi.mock('@/services/room-tabs/queries', () => servicesMock.tabs());
 vi.mock('@/services/messages/queries', () => servicesMock.messages());
+vi.mock('@/services/workspaces/queries', () => ({
+  membersQuery: {
+    queryKey: ['workspace'],
+    queryFn: async () =>
+      state.members.map((member) => ({ ...member, status: 'active' })),
+  },
+}));
 vi.mock('@/services/workspaces/hooks', () => ({
   useWorkspaceRole: () => 'member',
 }));
@@ -120,6 +127,7 @@ test('every agent entry is named, including the controls the page needs', async 
     ).toBeTruthy();
   }
   const labels = entries.map((entry) => entry.label);
+  expect(new Set(labels).size).toBe(labels.length);
   for (const label of [
     'New issue',
     'Open ENG-1 Fix login',

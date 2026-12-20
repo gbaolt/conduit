@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { nextExpectedRevision, recordOwnRevision } from '../revisions';
 
 describe('nextExpectedRevision', () => {
+  it('does not chain a no-op back to itself', () => {
+    recordOwnRevision('unchanged', 3, 3);
+    expect(nextExpectedRevision('unchanged', 3)).toBe(3);
+  });
+
   it('starts a queued save from the revision the same person just produced', () => {
     const id = `issue-${Math.random()}`;
     expect(nextExpectedRevision(id, 1)).toBe(1);

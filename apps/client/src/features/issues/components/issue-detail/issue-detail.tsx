@@ -3,8 +3,6 @@
 import type { Issue } from '@conduit/contract';
 import { Separator } from '@conduit/ui/components/separator';
 import { useQuery } from '@tanstack/react-query';
-import type { Route } from 'next';
-import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
 
 import { issueQuery } from '@/services/issues/queries';
@@ -17,6 +15,7 @@ import { IssueDetailHeader } from './issue-detail-header';
 import { IssueDetailState } from './issue-detail-state';
 import { IssueDetailDescription, IssueDetailTitle } from './issue-detail-text';
 import { IssueDetailThread } from './issue-detail-thread';
+import { IssueSource } from './issue-source';
 
 function IssueDetailBody({
   issue,
@@ -40,14 +39,10 @@ function IssueDetailBody({
         <IssueDetailTitle issue={issue} canEdit={canEdit} />
         <IssueDetailDescription issue={issue} canEdit={canEdit} />
         {issue.sourceMessageId && (
-          <Link
-            href={
-              `/channels/${issue.roomId}?message=${issue.sourceMessageId}` as Route
-            }
-            className="text-link text-sm hover:underline"
-          >
-            View original message
-          </Link>
+          <IssueSource
+            roomId={issue.roomId}
+            messageId={issue.sourceMessageId}
+          />
         )}
         <Separator />
         <IssueDetailFields issue={issue} canEdit={canEdit} />
@@ -65,6 +60,19 @@ function IssueDetailBody({
   );
 }
 
+function focusPanel(panel: HTMLElement | null) {
+  if (!panel) return;
+  const previous = document.activeElement;
+  panel.focus({ preventScroll: true });
+  return () => {
+    if (
+      previous instanceof HTMLElement &&
+      panel.contains(document.activeElement)
+    )
+      previous.focus({ preventScroll: true });
+  };
+}
+
 /** One issue's fields and thread. Escape closes it, unless a field or menu used the key first. */
 export function IssueDetail({
   roomId,
@@ -77,9 +85,13 @@ export function IssueDetail({
 }) {
   const query = useQuery(issueQuery(issueKey));
   // A key from the address can name an issue of another channel.
-  const issue = query.data?.roomId === roomId ? query.data : undefined;
+  const issue =
+    !query.isError && query.data?.roomId === roomId ? query.data : undefined;
   let content: ReactNode;
-  if (issue) content = <IssueDetailBody issue={issue} onClose={onClose} />;
+  if (issue)
+    content = (
+      <IssueDetailBody key={issue.id} issue={issue} onClose={onClose} />
+    );
   else
     content = (
       <IssueDetailState query={query} issueKey={issueKey} onClose={onClose} />
@@ -87,6 +99,8 @@ export function IssueDetail({
 
   return (
     <section
+      ref={focusPanel}
+      tabIndex={-1}
       aria-label={`Issue ${issueKey}`}
       className="flex h-full min-h-0 flex-col"
       onKeyDown={(event) => {

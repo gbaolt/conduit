@@ -6,6 +6,13 @@ import { useUpdateIssue } from '@/services/issues/hooks';
 export function useIssuePatch(issue: Issue) {
   const { mutate } = useUpdateIssue();
 
-  return (patch: UpdateIssueInput['patch']) =>
-    mutate({ id: issue.id, expectedRevision: issue.revision, patch });
+  return (
+    patch: UpdateIssueInput['patch'],
+    expectedRevision = issue.revision,
+    onSettled?: () => void
+  ) => {
+    const input = { id: issue.id, expectedRevision, patch };
+    if (onSettled) mutate(input, { onSettled });
+    else mutate(input);
+  };
 }

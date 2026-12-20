@@ -87,7 +87,7 @@ export function IssueLabelsSelect({
     >
       <ComboboxTrigger
         ref={setTrigger}
-        render={issueFieldTrigger}
+        className={issueFieldTrigger}
         aria-label={label}
       >
         <IconTag data-icon="inline-start" />

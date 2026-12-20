@@ -122,7 +122,11 @@ export const queriesMock = () => ({
 
 export const servicesMock = {
   rooms: () => ({
-    roomQuery: () => ({ queryKey: ['room'], queryFn: async () => state.room }),
+    roomQuery: (id: string) => ({
+      queryKey: ['room', id],
+      queryFn: async () =>
+        id === 'dm-1' ? { ...state.room, id, kind: 'dm' } : state.room,
+    }),
     roomMembersQuery: () => ({
       queryKey: ['members'],
       queryFn: async () => state.members,
@@ -135,9 +139,12 @@ export const servicesMock = {
     }),
   }),
   messages: () => ({
-    threadRootQuery: () => ({
-      queryKey: ['root'],
-      queryFn: async () => ({ replyCount: state.replyCount }),
+    threadRootQuery: (id: string) => ({
+      queryKey: ['root', id],
+      queryFn: async () =>
+        id === 'msg-1'
+          ? { id, roomId: 'dm-1', parentId: 'parent-1' }
+          : { replyCount: state.replyCount },
     }),
   }),
   hooks: () => ({

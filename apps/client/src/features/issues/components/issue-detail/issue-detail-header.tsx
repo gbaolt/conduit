@@ -1,10 +1,11 @@
-import { Button } from '@conduit/ui/components/button';
+import { Button, buttonVariants } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@conduit/ui/components/dropdown-menu';
+import { cn } from '@conduit/ui/lib/utils';
 import { IconDots, IconTrash, IconX } from '@tabler/icons-react';
 
 export function IssueDetailHeader({
@@ -23,13 +24,10 @@ export function IssueDetailHeader({
       {onDelete && (
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`More actions for ${issueKey}`}
-              />
-            }
+            aria-label={`More actions for ${issueKey}`}
+            className={cn(
+              buttonVariants({ variant: 'ghost', size: 'icon-sm' })
+            )}
           >
             <IconDots />
           </DropdownMenuTrigger>

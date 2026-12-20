@@ -17,9 +17,10 @@ export function IssueDetailTitle({
 }) {
   const patch = useIssuePatch(issue);
   const { save, ...draft } = useIssueDraft({
+    revision: issue.revision,
     value: issue.title,
     required: true,
-    onSave: (title) => patch({ title }),
+    onSave: (title, seen, done) => patch({ title }, seen, done),
   });
 
   return (
@@ -42,8 +43,9 @@ export function IssueDetailDescription({
 }) {
   const patch = useIssuePatch(issue);
   const { save: _save, ...draft } = useIssueDraft({
+    revision: issue.revision,
     value: issue.description,
-    onSave: (description) => patch({ description }),
+    onSave: (description, seen, done) => patch({ description }, seen, done),
   });
 
   return (

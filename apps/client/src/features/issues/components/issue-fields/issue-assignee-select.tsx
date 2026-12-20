@@ -11,12 +11,11 @@ import {
   ComboboxValue,
 } from '@conduit/ui/components/combobox';
 import { IconUserCircle } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { UserAvatar } from '@/components/user-avatar';
-import { roomMembersQuery } from '@/services/rooms/queries';
 
+import { useIssueMembers } from '../issues-tab/use-issue-member';
 import { issueFieldTrigger } from './issue-field-trigger';
 
 const UNASSIGNED = '';
@@ -34,7 +33,7 @@ export function IssueAssigneeSelect({
   disabled?: boolean;
   'aria-label'?: string;
 }) {
-  const { data: members = [] } = useQuery(roomMembersQuery(roomId));
+  const members = useIssueMembers(roomId) ?? [];
   const [query, setQuery] = useState('');
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const nameOf = (id: string) =>
@@ -58,7 +57,7 @@ export function IssueAssigneeSelect({
     >
       <ComboboxTrigger
         ref={setTrigger}
-        render={issueFieldTrigger}
+        className={issueFieldTrigger}
         aria-label={label}
       >
         {selected ? (

@@ -20,15 +20,15 @@ export function IssueDetailState({
   issueKey,
   onClose,
 }: {
-  query: Pick<UseQueryResult, 'isError' | 'error' | 'refetch'>;
+  query: Pick<UseQueryResult, 'isError' | 'isSuccess' | 'error' | 'refetch'>;
   issueKey: string;
   onClose: () => void;
 }) {
-  const failed = query.isError;
+  const failed = query.isError || query.isSuccess;
   const missing =
-    failed &&
-    query.error instanceof ORPCError &&
-    query.error.code === 'NOT_FOUND';
+    query.isSuccess ||
+    (query.error instanceof ORPCError &&
+      ['NOT_FOUND', 'FORBIDDEN', 'UNAUTHORIZED'].includes(query.error.code));
 
   return (
     <>

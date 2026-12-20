@@ -13,6 +13,7 @@ export function nextExpectedRevision(issueId: string, seen: number) {
 }
 
 export function recordOwnRevision(issueId: string, from: number, to: number) {
+  if (to <= from) return;
   const chain = produced.get(issueId) ?? new Map<number, number>();
   chain.set(from, to);
   produced.set(issueId, chain);

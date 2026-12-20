@@ -4,37 +4,49 @@ type Details = { source?: string };
 
 /**
  * A text field that edits a copy of the saved value. A person saves on blur (or Enter in the title), an agent's
- * value saves at once, and a saved value that changes elsewhere replaces the copy.
+ * value saves at once, and live changes leave an unfinished draft intact.
  */
 export function useIssueDraft({
   value,
+  revision,
   required,
   onSave,
 }: {
   value: string;
+  revision: number;
   required?: boolean;
-  onSave: (next: string) => void;
+  onSave: (next: string, revision: number, onSettled: () => void) => void;
 }) {
-  const [saved, setSaved] = useState(value);
-  const [draft, setDraft] = useState(value);
-  if (value !== saved) {
-    setSaved(value);
-    setDraft(value);
-  }
-
-  const save = (next: string) => {
-    const text = required ? next.trim() : next;
-    if (text === value || (required && !text)) setDraft(value);
-    else onSave(text);
+  // Keep the revision from the first keystroke, even if the live stream updates this field.
+  const [draft, setDraft] = useState<{
+    text: string;
+    revision: number;
+    submitted?: boolean;
+  } | null>(null);
+  const save = (text: string, seen: number) => {
+    const next = required ? text.trim() : text;
+    if (next === value || (required && !next)) {
+      setDraft(null);
+      return;
+    }
+    const submitted = { text: next, revision: seen, submitted: true };
+    setDraft(submitted);
+    onSave(next, seen, () =>
+      setDraft((current) => (current === submitted ? null : current))
+    );
+  };
+  const commit = () => {
+    if (draft && !draft.submitted) save(draft.text, draft.revision);
   };
 
   return {
-    value: draft,
+    value: draft?.text ?? value,
     onValueChange: (next: string, details: Details) => {
-      setDraft(next);
-      if (details.source === 'agent') save(next);
+      const seen = draft?.revision ?? revision;
+      if (details.source === 'agent') save(next, seen);
+      else setDraft({ text: next, revision: seen });
     },
-    onBlur: () => save(draft),
-    save: () => save(draft),
+    onBlur: commit,
+    save: commit,
   };
 }

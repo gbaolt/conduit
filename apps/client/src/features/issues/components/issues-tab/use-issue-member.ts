@@ -1,12 +1,30 @@
+import type { WorkspaceMember } from '@conduit/contract';
 import { useQuery } from '@tanstack/react-query';
 
-import { roomMembersQuery } from '@/services/rooms/queries';
+import { roomMembersQuery, roomQuery } from '@/services/rooms/queries';
+import { membersQuery } from '@/services/workspaces/queries';
 
-/** A channel member by user id, from the cached member list. Undefined while it loads or when the user left. */
-export function useIssueMember(roomId: string, userId: string | null) {
-  const { data } = useQuery({
-    ...roomMembersQuery(roomId),
-    select: (members) => members.find((member) => member.userId === userId),
+const activeMembers = (members: WorkspaceMember[]) =>
+  members.filter((member) => member.status === 'active');
+
+export function useIssueMembers(roomId: string) {
+  const { data: room } = useQuery(roomQuery(roomId));
+  const isPublic = room?.visibility === 'public';
+  const workspace = useQuery({
+    ...membersQuery,
+    enabled: isPublic,
+    select: activeMembers,
   });
-  return userId ? data : undefined;
+  const channel = useQuery({
+    ...roomMembersQuery(roomId),
+    enabled: !!room && !isPublic,
+  });
+  return isPublic ? workspace.data : channel.data;
+}
+
+export function useIssueMember(roomId: string, userId: string | null) {
+  const members = useIssueMembers(roomId);
+  return userId
+    ? members?.find((member) => member.userId === userId)
+    : undefined;
 }

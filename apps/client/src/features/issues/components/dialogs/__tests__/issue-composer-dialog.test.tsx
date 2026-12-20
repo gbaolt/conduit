@@ -19,10 +19,21 @@ vi.mock('@/services/issues/hooks', () => ({
   useCreateIssue: () => ({ mutate, isPending: false }),
 }));
 vi.mock('@/services/rooms/queries', () => ({
+  roomQuery: () => ({
+    queryKey: ['room'],
+    queryFn: async () => ({ visibility: 'public' }),
+  }),
   roomMembersQuery: () => ({
     queryKey: ['members'],
-    queryFn: async () => members,
+    queryFn: async () => [],
   }),
+}));
+vi.mock('@/services/workspaces/queries', () => ({
+  membersQuery: {
+    queryKey: ['workspace'],
+    queryFn: async () =>
+      members.map((member) => ({ ...member, status: 'active' })),
+  },
 }));
 vi.mock('@/services/issues/queries', () => ({
   roomIssuesQuery: () => ({

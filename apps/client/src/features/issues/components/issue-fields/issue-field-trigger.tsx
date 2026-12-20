@@ -1,9 +1,10 @@
-import { Button } from '@conduit/ui/components/button';
+import { buttonVariants } from '@conduit/ui/components/button';
 import { cn } from '@conduit/ui/lib/utils';
 
-/** The ghost trigger every issue field shares, rendered by a popup trigger through its `render` prop. */
-export const issueFieldTrigger = (
-  <Button variant="ghost" className="w-full justify-start font-normal" />
+/** The ghost trigger every issue field shares, using only the popup's own bridge registration. */
+export const issueFieldTrigger = cn(
+  buttonVariants({ variant: 'ghost' }),
+  'w-full justify-start font-normal'
 );
 
 /** A Select trigger styled to match `issueFieldTrigger`. */
