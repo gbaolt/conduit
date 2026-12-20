@@ -2,6 +2,7 @@ import {
   CANVAS_EMBEDS_MAX,
   type CanvasScope,
   type EmbeddedMessage,
+  type Issue,
 } from '@conduit/contract';
 import { queryOptions } from '@tanstack/react-query';
 
@@ -17,6 +18,28 @@ export const canvasesQuery = (scope: CanvasScope) =>
 /** A canvas the viewer cannot read answers NOT_FOUND, which retrying never changes. */
 export const canvasQuery = (canvasId: string) =>
   orpc.canvases.get.queryOptions({ input: { canvasId }, retry: false });
+
+/** Resolve each viewer's current access, including canvases without a channel live stream. */
+export const canvasIssueQuery = (issueId: string) =>
+  queryOptions({
+    queryKey: [...orpc.issues.key(), 'canvas-embed', issueId] as const,
+    queryFn: async ({ signal }): Promise<Issue | null> => {
+      try {
+        return await client.issues.get({ id: issueId }, { signal });
+      } catch (error) {
+        if (signal.aborted) throw error;
+        return null;
+      }
+    },
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
 
 export const canvasMembersQuery = (canvasId: string) =>
   orpc.canvases.listMembers.queryOptions({ input: { canvasId } });

@@ -20,6 +20,7 @@ import {
 } from '../../hooks/use-canvas-editor-handoff';
 import { useCanvasCollab } from '../canvas-collab-provider';
 import { CanvasCommentsPluginLive } from '../canvas-comments-plugin';
+import { CanvasIssueEmbedRenderer } from '../canvas-issue-embed';
 import { CanvasMessageEmbedRenderer } from '../canvas-message-embed';
 import { CanvasEditorComments } from './canvas-editor-comments';
 import { CanvasEditorHistory } from './canvas-editor-history';
@@ -143,66 +144,68 @@ export function CanvasEditorDocument({
   return (
     <LexicalCollaboration>
       <CanvasMessageEmbedRenderer canvasId={canvas.id}>
-        <LexicalExtensionEditorComposer
-          key={editor.getKey()}
-          initialEditor={editor}
-        >
-          <CanvasCommentsPluginLive
-            canvasId={canvas.id}
-            canComment={canvas.access.comment && editable}
-            panelOpen={commentsOpen}
-            onPanelOpenChange={onCommentsOpenChange}
+        <CanvasIssueEmbedRenderer>
+          <LexicalExtensionEditorComposer
+            key={editor.getKey()}
+            initialEditor={editor}
           >
-            <CanvasEditorLive
-              canvas={canvas}
-              checkpoint={checkpoint}
-              names={namesAtMount}
-              onReopen={reopen}
-              cursorsRef={cursorsRef}
-              presenceSlot={presenceSlot}
-              onStateChange={handleLiveStateChange}
-              onStatusChange={onStatusChange}
-            />
-            {editable && !canvas.roomId && canvas.access.manageSharing && (
-              <CanvasEditorSharePrompt canvasId={canvas.id} />
-            )}
-            <CanvasEditorPlugins
-              canvas={canvas}
-              anchor={anchor}
-              insertBarSlot={!loading && !previewId ? insertBarSlot : null}
-            />
-            <CanvasEditorOutline
-              active={active}
-              loading={loading}
-              previewing={previewId !== null}
-              tocSlot={tocSlot}
-              compactTocSlot={compactTocSlot}
-            />
-            <CanvasEditorHistory
-              canvas={canvas}
-              canRestore={editable}
-              fallback={fallback}
-              open={historyOpen}
-              onOpenChange={onHistoryOpenChange}
-              previewId={previewId}
-              onPreview={preview}
-              onPreviewEditorChange={setPreviewEditor}
-              savingVersion={savingVersion}
-              onSavingVersionChange={onSavingVersionChange}
-            />
-            <CanvasEditorSurface
-              ref={(element) => {
-                cursorsRef.current = element;
-                setAnchor(element);
-              }}
-              canvas={canvas}
-              names={namesAtMount}
-              editable={editable}
-              hidden={loading || liveFailed || previewId !== null}
-            />
-            <CanvasEditorComments panelOpen={commentsOpen} />
-          </CanvasCommentsPluginLive>
-        </LexicalExtensionEditorComposer>
+            <CanvasCommentsPluginLive
+              canvasId={canvas.id}
+              canComment={canvas.access.comment && editable}
+              panelOpen={commentsOpen}
+              onPanelOpenChange={onCommentsOpenChange}
+            >
+              <CanvasEditorLive
+                canvas={canvas}
+                checkpoint={checkpoint}
+                names={namesAtMount}
+                onReopen={reopen}
+                cursorsRef={cursorsRef}
+                presenceSlot={presenceSlot}
+                onStateChange={handleLiveStateChange}
+                onStatusChange={onStatusChange}
+              />
+              {editable && !canvas.roomId && canvas.access.manageSharing && (
+                <CanvasEditorSharePrompt canvasId={canvas.id} />
+              )}
+              <CanvasEditorPlugins
+                canvas={canvas}
+                anchor={anchor}
+                insertBarSlot={!loading && !previewId ? insertBarSlot : null}
+              />
+              <CanvasEditorOutline
+                active={active}
+                loading={loading}
+                previewing={previewId !== null}
+                tocSlot={tocSlot}
+                compactTocSlot={compactTocSlot}
+              />
+              <CanvasEditorHistory
+                canvas={canvas}
+                canRestore={editable}
+                fallback={fallback}
+                open={historyOpen}
+                onOpenChange={onHistoryOpenChange}
+                previewId={previewId}
+                onPreview={preview}
+                onPreviewEditorChange={setPreviewEditor}
+                savingVersion={savingVersion}
+                onSavingVersionChange={onSavingVersionChange}
+              />
+              <CanvasEditorSurface
+                ref={(element) => {
+                  cursorsRef.current = element;
+                  setAnchor(element);
+                }}
+                canvas={canvas}
+                names={namesAtMount}
+                editable={editable}
+                hidden={loading || liveFailed || previewId !== null}
+              />
+              <CanvasEditorComments panelOpen={commentsOpen} />
+            </CanvasCommentsPluginLive>
+          </LexicalExtensionEditorComposer>
+        </CanvasIssueEmbedRenderer>
       </CanvasMessageEmbedRenderer>
     </LexicalCollaboration>
   );
