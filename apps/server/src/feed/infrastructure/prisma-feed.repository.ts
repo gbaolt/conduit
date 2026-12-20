@@ -12,9 +12,14 @@ import type {
   FeedRepository,
   UnrankedItem,
 } from '@/feed/domain/feed.repository';
+import {
+  type AssignedIssue,
+  issueAssignmentItemFor,
+} from '@/feed/domain/feed-recipients';
 import { PrismaService } from '@/infrastructure/database/prisma.service';
 
 import {
+  createActivityItems,
   fromPrismaKind,
   fromPrismaUrgency,
   PRISMA_KINDS,
@@ -49,6 +54,31 @@ function matching(q: string): Prisma.ActivityItemWhereInput {
       { actor: { name: contains } },
       { room: { kind: 'CHANNEL', name: contains } },
     ],
+  };
+}
+
+/** The issue an assignment item points at, as it is now. Other items, and a deleted issue, have none. */
+function assignedIssueOf(row: {
+  kind: string;
+  message: {
+    issue: {
+      id: string;
+      number: number;
+      title: string;
+      status: NonNullable<FeedEntry['issue']>['status'];
+      deletedAt: Date | null;
+      room: { issuePrefix: string | null };
+    } | null;
+  } | null;
+}): FeedEntry['issue'] {
+  const issue = row.message?.issue;
+  if (row.kind !== PRISMA_KINDS.issue_assigned || !issue) return undefined;
+  if (issue.deletedAt || !issue.room.issuePrefix) return undefined;
+  return {
+    id: issue.id,
+    key: `${issue.room.issuePrefix}-${issue.number}`,
+    title: issue.title,
+    status: issue.status,
   };
 }
 
@@ -139,7 +169,22 @@ export class PrismaFeedRepository implements FeedRepository {
         room: { select: { id: true, name: true, kind: true } },
         actor: { select: { id: true, name: true, image: true } },
         message: {
-          select: { id: true, parentId: true, body: true, deletedAt: true },
+          select: {
+            id: true,
+            parentId: true,
+            body: true,
+            deletedAt: true,
+            issue: {
+              select: {
+                id: true,
+                number: true,
+                title: true,
+                status: true,
+                deletedAt: true,
+                room: { select: { issuePrefix: true } },
+              },
+            },
+          },
         },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -157,7 +202,15 @@ export class PrismaFeedRepository implements FeedRepository {
           kind: row.room.kind === 'DM' ? 'dm' : 'channel',
         },
         actor: row.actor,
-        message: row.message ?? undefined,
+        message: row.message
+          ? {
+              id: row.message.id,
+              parentId: row.message.parentId,
+              body: row.message.body,
+              deletedAt: row.message.deletedAt,
+            }
+          : undefined,
+        issue: assignedIssueOf(row),
         emoji: row.emoji ?? undefined,
         urgency: row.urgency ? fromPrismaUrgency(row.urgency) : undefined,
         urgencyReason: row.urgencyReason ?? undefined,
@@ -263,6 +316,27 @@ export class PrismaFeedRepository implements FeedRepository {
         })
       )
     );
+  }
+
+  async recordIssueAssignment(change: {
+    issueId: string;
+    revision: number;
+    assigneeId: string;
+  }) {
+    return this.db.$transaction(async (tx) => {
+      // FOR SHARE waits for a deletion in flight and then sees it, so the item never outlives the card.
+      const [issue] = await tx.$queryRaw<AssignedIssue[]>`
+        SELECT i."organizationId", i."channelId" AS "roomId", m."id" AS "rootId", e."actorId"
+        FROM "Issue" i
+        JOIN "Message" m ON m."issueId" = i."id" AND m."deletedAt" IS NULL
+        JOIN "IssueEvent" e ON e."issueId" = i."id" AND e."revision" = ${change.revision}
+        WHERE i."id" = ${change.issueId} AND i."deletedAt" IS NULL
+        FOR SHARE OF i`;
+      const item = issue && issueAssignmentItemFor(issue, change);
+      if (!item) return false;
+      const { count } = await createActivityItems(tx, [item]);
+      return count > 0;
+    });
   }
 
   async userNames(userIds: string[]) {

@@ -1,13 +1,15 @@
 import { z } from 'zod';
 
+import { IssueStatusSchema } from '@/schemas/issues';
 import { RoomKindSchema } from '@/schemas/rooms';
 
-/** The four things that put an item in a member's Activity. */
+/** The things that put an item in a member's Activity. */
 export const ActivityKindSchema = z.enum([
   'mention',
   'thread_reply',
   'reaction',
   'room_add',
+  'issue_assigned',
 ]);
 export type ActivityKind = z.infer<typeof ActivityKindSchema>;
 
@@ -50,7 +52,7 @@ export const FeedEntrySchema = z.object({
     name: z.string(),
     image: z.string().nullable(),
   }),
-  /** Absent for a channel add. */
+  /** Absent for a channel add. An issue assignment carries the issue's card. */
   message: z
     .object({
       id: z.string(),
@@ -61,6 +63,15 @@ export const FeedEntrySchema = z.object({
     .optional(),
   /** Set for a reaction. */
   emoji: z.string().optional(),
+  /** Set for an issue assignment: the issue as it is now, not as it was when assigned. */
+  issue: z
+    .object({
+      id: z.string(),
+      key: z.string(),
+      title: z.string(),
+      status: IssueStatusSchema,
+    })
+    .optional(),
   /** What the model judged, once it did. Only mentions and replies are judged. */
   urgency: ActivityUrgencySchema.optional(),
   urgencyReason: z.string().optional(),

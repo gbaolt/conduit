@@ -106,3 +106,33 @@ export function roomAddItemFor(input: {
     actorId: input.actorId,
   };
 }
+
+/** The issue as the database holds it when its assignment is recorded. */
+export type AssignedIssue = {
+  organizationId: string;
+  roomId: string;
+  /** The issue's card, which the item opens and which takes the item with it when the issue is deleted. */
+  rootId: string;
+  /** Who made the change at this revision. */
+  actorId: string;
+};
+
+/**
+ * The item for the member an issue was assigned to at `revision`, or null when they assigned it to themselves.
+ * The revision is in the key, so a repeated event is one row and each assignment is its own row.
+ */
+export function issueAssignmentItemFor(
+  issue: AssignedIssue,
+  change: { issueId: string; revision: number; assigneeId: string }
+): NewActivityItem | null {
+  if (change.assigneeId === issue.actorId) return null;
+  return {
+    organizationId: issue.organizationId,
+    userId: change.assigneeId,
+    roomId: issue.roomId,
+    kind: 'issue_assigned',
+    key: `issue-assigned:${change.issueId}:${change.revision}`,
+    actorId: issue.actorId,
+    messageId: issue.rootId,
+  };
+}

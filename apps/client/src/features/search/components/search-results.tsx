@@ -49,12 +49,14 @@ import { searchParams, type SearchTab } from '../lib/search-params';
 import {
   HIT_ATTRIBUTE,
   SearchHitChannel,
+  SearchHitIssue,
   SearchHitMessage,
   SearchHitPerson,
 } from './search-hit';
 
 const TAB_LABELS: Record<SearchTab, string> = {
   messages: 'Messages',
+  issues: 'Issues',
   files: 'Files',
   channels: 'Channels',
   people: 'People',
@@ -153,6 +155,10 @@ function TabResults({
       return data.messages.map((message) => (
         <SearchHitMessage key={message.id} message={message} terms={terms} />
       ));
+    case 'issues':
+      return data.issues.map((issue) => (
+        <SearchHitIssue key={issue.id} issue={issue} />
+      ));
     case 'files':
       return <FilesTable files={data.files} />;
     case 'channels':
@@ -188,7 +194,7 @@ export function SearchResults() {
   if (!q.trim()) {
     body = (
       <SearchState icon={IconSearch} title="Search your workspace">
-        Find messages, files, channels, and people. Narrow it with{' '}
+        Find messages, issues, files, channels, and people. Narrow it with{' '}
         <code>in:#channel</code>, <code>from:@person</code>,{' '}
         <code>has:file</code>, <code>before:2026-01-31</code>, or{' '}
         <code>after:2026-01-01</code>.
@@ -204,6 +210,13 @@ export function SearchResults() {
         action={{ label: 'Retry', onClick: () => void refetch() }}
       >
         Check your connection, then try again.
+      </SearchState>
+    );
+  } else if (tab === 'issues' && terms.length === 0) {
+    body = (
+      <SearchState icon={IconSearch} title="Type an ID or words to find issues">
+        Issues match by ID, such as ENG-42, or by words in the title and
+        description. Filters narrow them further.
       </SearchState>
     );
   } else if ((tab === 'channels' || tab === 'people') && terms.length === 0) {

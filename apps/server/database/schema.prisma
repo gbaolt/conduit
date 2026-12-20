@@ -500,6 +500,7 @@ enum ActivityKind {
   THREAD_REPLY
   REACTION
   ROOM_ADD
+  ISSUE_ASSIGNED
 }
 
 enum ActivityUrgency {
@@ -518,10 +519,11 @@ model ActivityItem {
   roomId         String           @map("channelId")
   room           Room             @relation(fields: [roomId], references: [id], onDelete: Cascade)
   kind           ActivityKind
-  /// Built by the server, so a retried write is one row: `message:<id>`, `reaction:<id>:<actorId>:<emoji>`, or `room-add:<roomId>:<joinedAt ms>`.
+  /// Built by the server, so a retried write is one row: `message:<id>`, `reaction:<id>:<actorId>:<emoji>`, `room-add:<roomId>:<joinedAt ms>`, or `issue-assigned:<issueId>:<revision>`.
   key            String
   actorId        String
   actor          User             @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Cascade)
+  /// An issue assignment points at the issue's card, so deleting the issue removes the item with the card.
   messageId      String?
   message        Message?         @relation(fields: [messageId], references: [id], onDelete: Cascade)
   emoji          String?

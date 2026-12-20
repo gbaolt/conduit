@@ -1,4 +1,4 @@
-import type { ListedFile, MessageHit } from '@conduit/contract';
+import type { IssueHit, ListedFile, MessageHit } from '@conduit/contract';
 import type { Prisma } from '@generated/prisma/client';
 import { Inject, Injectable } from '@nestjs/common';
 
@@ -64,6 +64,29 @@ function fileWhere(scope: SearchScope): Prisma.FileWhereInput {
   };
 }
 
+/** A term that reads as an issue ID, such as `eng-42`, as its prefix and number. */
+function issueKeyOf(term: string) {
+  const match = /^([a-z][a-z0-9]{0,15})-([1-9][0-9]{0,9})$/i.exec(term);
+  const number = match ? Number(match[2]) : 0;
+  return match && number <= 2147483647
+    ? { prefix: match[1]!.toUpperCase(), number }
+    : null;
+}
+
+function issueTermWhere(term: string): Prisma.IssueWhereInput {
+  const key = issueKeyOf(term);
+  const contains = { contains: term, mode: 'insensitive' } as const;
+  return {
+    OR: [
+      { title: contains },
+      { description: contains },
+      ...(key
+        ? [{ number: key.number, room: { issuePrefix: key.prefix } }]
+        : []),
+    ],
+  };
+}
+
 const messageInclude = { room, author: person } as const;
 const fileInclude = {
   room,
@@ -73,6 +96,23 @@ const fileInclude = {
 
 type MessageRow = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
 type FileRow = Prisma.FileGetPayload<{ include: typeof fileInclude }>;
+
+const issueInclude = {
+  room: { select: { ...room.select, issuePrefix: true } },
+  assignee: person,
+} as const;
+type IssueRow = Prisma.IssueGetPayload<{ include: typeof issueInclude }>;
+
+const toIssue = (row: IssueRow): IssueHit => ({
+  id: row.id,
+  key: `${row.room.issuePrefix}-${row.number}`,
+  title: row.title,
+  status: row.status,
+  priority: row.priority,
+  room: toRoom(row.room),
+  assignee: row.assignee,
+  updatedAt: row.updatedAt,
+});
 
 const toMessage = (row: MessageRow): MessageHit => ({
   id: row.id,
@@ -201,6 +241,40 @@ export class PrismaSearchRepository implements SearchRepository {
       take: limit,
     });
     return rows.flatMap(toFile);
+  }
+
+  async issues(scope: SearchScope, terms: string[], limit: number) {
+    if (terms.length === 0 || scope.hasFile) return [];
+    const rows = await this.db.issue.findMany({
+      where: {
+        organizationId: scope.organizationId,
+        roomId: { in: scope.roomIds },
+        deletedAt: null,
+        room: {
+          organizationId: scope.organizationId,
+          issuePrefix: { not: null },
+        },
+        ...(scope.authorIds.length > 0 && {
+          creatorId: { in: scope.authorIds },
+        }),
+        ...createdIn(scope),
+        AND: terms.map(issueTermWhere),
+      },
+      include: issueInclude,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+    const keys = new Set(
+      terms.flatMap((term) => {
+        const key = issueKeyOf(term);
+        return key ? [`${key.prefix}-${key.number}`] : [];
+      })
+    );
+    const hits = rows.map(toIssue);
+    return [
+      ...hits.filter((hit) => keys.has(hit.key)),
+      ...hits.filter((hit) => !keys.has(hit.key)),
+    ];
   }
 
   async channels(

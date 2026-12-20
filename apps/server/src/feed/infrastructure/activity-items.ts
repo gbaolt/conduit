@@ -8,6 +8,7 @@ export const PRISMA_KINDS = {
   thread_reply: 'THREAD_REPLY',
   reaction: 'REACTION',
   room_add: 'ROOM_ADD',
+  issue_assigned: 'ISSUE_ASSIGNED',
 } as const satisfies Record<ActivityKind, string>;
 
 export const fromPrismaKind = (kind: (typeof PRISMA_KINDS)[ActivityKind]) =>
