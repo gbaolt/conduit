@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
   agent,
+  boardMock,
   queriesMock,
   resetState,
   servicesMock,
@@ -14,6 +15,7 @@ import {
 import { renderTab } from './render-tab';
 
 vi.mock('@/services/issues/queries', () => queriesMock());
+vi.mock('../issue-board', () => boardMock());
 vi.mock('@/services/issues/hooks', () => servicesMock.hooks());
 vi.mock('@/services/rooms/queries', () => servicesMock.rooms());
 vi.mock('@/services/room-tabs/queries', () => servicesMock.tabs());

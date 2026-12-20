@@ -4,6 +4,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  findCachedIssue,
   issueHistoryQuery,
   issueQuery,
   patchCachedIssue,
@@ -121,6 +122,29 @@ function seed() {
 }
 
 describe('patchCachedIssue', () => {
+  it('keeps newer revisions in filtered collections when an older server copy arrives', () => {
+    const { queryClient, list } = seed();
+    const filtered = roomIssuesQuery('room', { status: 'TODO' });
+    queryClient.setQueryData(filtered.queryKey, list);
+    const newer = {
+      ...issue('i1', 'ENG-1'),
+      revision: 5,
+      title: 'Latest edit',
+    };
+
+    storeIssue(queryClient, newer);
+    storeIssue(queryClient, { ...newer, revision: 4, title: 'Stale edit' });
+
+    expect(queryClient.getQueryData(issueQuery('ENG-1').queryKey)).toEqual(
+      newer
+    );
+    for (const query of [filtered, roomIssuesQuery('room')]) {
+      expect(
+        queryClient.getQueryData(query.queryKey)?.pages[0]?.issues[0]
+      ).toEqual(newer);
+    }
+  });
+
   it('shows a pending patch in the detail and every list, and leaves other issues and history alone', () => {
     const { queryClient, history } = seed();
 
@@ -205,5 +229,60 @@ describe('patchCachedIssue', () => {
     expect(queryClient.getQueryData(roomIssuesQuery('room').queryKey)).toEqual(
       list
     );
+  });
+
+  it('patches and rolls back list pages even when no detail cache entry exists', () => {
+    const queryClient = new QueryClient();
+    const unfiltered = roomIssuesQuery('room');
+    const filtered = roomIssuesQuery('room', { status: 'TODO' });
+    const list = {
+      pages: [
+        { issues: [issue('i2', 'ENG-2')], nextCursor: 'p2' },
+        { issues: [issue('i1', 'ENG-1')], nextCursor: null },
+      ],
+      pageParams: [undefined, 'p2'],
+    };
+    queryClient.setQueryData(unfiltered.queryKey, list as never);
+    queryClient.setQueryData(filtered.queryKey, list as never);
+
+    expect(findCachedIssue(queryClient, 'i1')?.key).toBe('ENG-1');
+
+    const rollbackFirst = patchCachedIssue(queryClient, 'i1', {
+      status: 'IN_PROGRESS',
+    });
+    const rollbackSecond = patchCachedIssue(queryClient, 'i1', {
+      priority: 'HIGH',
+    });
+
+    expect(
+      queryClient.getQueryData(issueQuery('ENG-1').queryKey)
+    ).toBeUndefined();
+    for (const query of [unfiltered, filtered]) {
+      const patched = queryClient.getQueryData<{
+        pages: { issues: Issue[] }[];
+      }>(query.queryKey)?.pages[1]?.issues[0];
+      expect(patched).toMatchObject({
+        status: 'IN_PROGRESS',
+        priority: 'HIGH',
+      });
+    }
+
+    rollbackFirst();
+    for (const query of [unfiltered, filtered]) {
+      const afterFirst = queryClient.getQueryData<{
+        pages: { issues: Issue[] }[];
+      }>(query.queryKey)?.pages[1]?.issues[0];
+      expect(afterFirst).toMatchObject({
+        status: 'TODO',
+        priority: 'HIGH',
+      });
+    }
+
+    rollbackSecond();
+    expect(queryClient.getQueryData(unfiltered.queryKey)).toEqual(list);
+    expect(queryClient.getQueryData(filtered.queryKey)).toEqual(list);
+    expect(
+      queryClient.getQueryData(issueQuery('ENG-1').queryKey)
+    ).toBeUndefined();
   });
 });
