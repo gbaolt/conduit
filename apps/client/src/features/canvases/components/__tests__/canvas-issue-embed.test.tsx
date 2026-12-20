@@ -250,3 +250,69 @@ it('makes zero requests while hidden and fetches fresh data without flashing sta
     screen.getByRole('group', { name: 'Issue ENG-42: Refreshed title' })
   ).toBeTruthy();
 });
+
+it('preserves measured card height on the loading placeholder when scrolling offscreen and back onscreen', async () => {
+  let notify: ((entries: IntersectionObserverEntry[]) => void) | null = null;
+  let observed: Element | null = null;
+  class StubIntersectionObserver {
+    constructor(callback: (entries: IntersectionObserverEntry[]) => void) {
+      notify = callback;
+    }
+    observe(element: Element) {
+      observed = element;
+    }
+    disconnect() {}
+  }
+  vi.stubGlobal('IntersectionObserver', StubIntersectionObserver);
+
+  fetchIssue.mockResolvedValue(issue);
+  renderEmbed();
+
+  await vi.waitFor(() => {
+    expect(observed).not.toBeNull();
+  });
+
+  const initialCard = screen
+    .getByRole('status', { name: 'Loading issue' })
+    .closest<HTMLElement>('[data-slot="card"]');
+  expect(initialCard?.className).toContain('min-h-28');
+  expect(initialCard?.style.minHeight).toBe('');
+
+  act(() => {
+    notify?.([{ isIntersecting: true } as IntersectionObserverEntry]);
+  });
+  await screen.findByRole('group', { name: /ENG-42/ });
+
+  Object.defineProperty(observed!, 'offsetHeight', {
+    configurable: true,
+    value: 148,
+  });
+
+  act(() => {
+    notify?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+  });
+  const offscreenCard = screen
+    .getByRole('status', { name: 'Loading issue' })
+    .closest<HTMLElement>('[data-slot="card"]');
+  expect(offscreenCard?.style.minHeight).toBe('148px');
+
+  let resolveFresh!: (value: Issue) => void;
+  fetchIssue.mockReturnValueOnce(
+    new Promise<Issue>((resolve) => {
+      resolveFresh = resolve;
+    })
+  );
+  act(() => {
+    notify?.([{ isIntersecting: true } as IntersectionObserverEntry]);
+  });
+  const refetchingCard = screen
+    .getByRole('status', { name: 'Loading issue' })
+    .closest<HTMLElement>('[data-slot="card"]');
+  expect(refetchingCard?.style.minHeight).toBe('148px');
+
+  await act(async () => {
+    resolveFresh(issue);
+  });
+  const loadedCard = await screen.findByRole('group', { name: /ENG-42/ });
+  expect(loadedCard.style.minHeight).toBe('');
+});

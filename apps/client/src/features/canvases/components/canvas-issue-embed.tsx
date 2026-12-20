@@ -22,13 +22,21 @@ import { useAuthors } from '@/features/messages/hooks/use-authors';
 import { sessionQuery } from '@/services/auth/queries';
 import { canvasIssueQuery } from '@/services/canvases/queries';
 
-function CanvasIssueEmbedLoading() {
+function CanvasIssueEmbedLoading({ minHeight }: { minHeight?: number }) {
   return (
-    <Card size="sm" className="gap-2 py-3">
-      <div role="status" aria-label="Loading issue" className="space-y-3 px-3">
-        <Skeleton className="h-4 w-16" />
-        <Skeleton className="h-5 w-3/5" />
-        <Skeleton className="h-4 w-24" />
+    <Card
+      size="sm"
+      className="min-h-28 gap-2 py-3"
+      style={minHeight ? { minHeight } : undefined}
+    >
+      <div
+        role="status"
+        aria-label="Loading issue"
+        className="flex flex-col gap-2 px-3"
+      >
+        <Skeleton className="h-6 w-16" />
+        <Skeleton className="h-6 w-3/5" />
+        <Skeleton className="h-5 w-24" />
       </div>
     </Card>
   );
@@ -100,29 +108,49 @@ function CanvasIssueEmbedCard({ issue }: { issue: Issue }) {
 
 function useElementVisible() {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(
-    () => typeof IntersectionObserver === 'undefined'
-  );
+  const [state, setState] = useState(() => ({
+    visible: typeof IntersectionObserver === 'undefined',
+    minHeight: undefined as number | undefined,
+  }));
 
   useEffect(() => {
     const element = ref.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver((entries) => {
       const entry = entries.at(-1);
-      if (entry) setVisible(entry.isIntersecting);
+      if (!entry) return;
+      const height = !entry.isIntersecting ? element.offsetHeight : 0;
+      setState((prev) => {
+        const nextMinHeight = height > 0 ? height : prev.minHeight;
+        if (
+          prev.visible === entry.isIntersecting &&
+          prev.minHeight === nextMinHeight
+        ) {
+          return prev;
+        }
+        return { visible: entry.isIntersecting, minHeight: nextMinHeight };
+      });
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
-  return { ref, visible };
+  return { ref, ...state };
 }
 
-function CanvasIssueEmbedContent({ issueId }: { issueId: string }) {
+function CanvasIssueEmbedContent({
+  issueId,
+  minHeight,
+}: {
+  issueId: string;
+  minHeight?: number;
+}) {
   const issue = useQuery(canvasIssueQuery(issueId));
 
   if (issue.isError) return <CanvasIssueEmbedUnavailable />;
-  if (!issue.isFetchedAfterMount) return <CanvasIssueEmbedLoading />;
+  if (!issue.isFetchedAfterMount) {
+    return <CanvasIssueEmbedLoading minHeight={minHeight} />;
+  }
   if (!issue.data) return <CanvasIssueEmbedUnavailable />;
   return <CanvasIssueEmbedCard issue={issue.data} />;
 }
@@ -132,14 +160,14 @@ function CanvasIssueEmbedContent({ issueId }: { issueId: string }) {
  * it mounted, so a copy cached for an earlier viewer or before access changed never flashes on screen.
  */
 export function CanvasIssueEmbed({ issueId }: { issueId: string }) {
-  const { ref, visible } = useElementVisible();
+  const { ref, visible, minHeight } = useElementVisible();
 
   return (
     <div ref={ref}>
       {visible ? (
-        <CanvasIssueEmbedContent issueId={issueId} />
+        <CanvasIssueEmbedContent issueId={issueId} minHeight={minHeight} />
       ) : (
-        <CanvasIssueEmbedLoading />
+        <CanvasIssueEmbedLoading minHeight={minHeight} />
       )}
     </div>
   );
