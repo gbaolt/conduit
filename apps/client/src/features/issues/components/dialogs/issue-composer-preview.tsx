@@ -128,9 +128,6 @@ export function IssueComposerPreview({
         </p>
       )}
       <DialogFooter>
-        <Button type="button" variant="link" onClick={onBack}>
-          Edit issue
-        </Button>
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>

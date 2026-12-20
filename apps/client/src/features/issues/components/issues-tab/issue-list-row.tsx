@@ -1,6 +1,7 @@
 import type { Issue } from '@conduit/contract';
 import { Badge } from '@conduit/ui/components/badge';
 import { Button } from '@conduit/ui/components/button';
+import { cn } from '@conduit/ui/lib/utils';
 import { IconUser } from '@tabler/icons-react';
 
 import { UserAvatar } from '@/components/user-avatar';
@@ -72,14 +73,14 @@ export function IssueListRow({
     >
       {/* Below sm the row is two lines, key and labels over the title. From sm it is one line. */}
       <span className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3">
-        <span className="flex min-w-0 items-center gap-2 sm:contents">
+        <span className="flex min-w-0 flex-wrap items-center gap-2 sm:contents">
           <IssuePriorityIcon priority={issue.priority} />
           <span className="text-muted-foreground shrink-0 text-left tabular-nums sm:w-16">
             {issue.key}
           </span>
           <IssueStatusIcon status={issue.status} className="hidden sm:block" />
           {issue.labels.length > 0 && (
-            <span className="flex min-w-0 items-center gap-2 sm:order-last">
+            <span className="flex min-w-0 flex-wrap items-center gap-2 sm:order-last sm:flex-nowrap">
               {issue.labels.map((label) => (
                 <Badge key={label.id} variant="outline">
                   <span
@@ -98,7 +99,12 @@ export function IssueListRow({
         </span>
       </span>
       {/* Fixed columns, so every row's date and avatar line up, also when a row has no date. */}
-      <span className="text-muted-foreground w-12 shrink-0 text-right text-xs tabular-nums">
+      <span
+        className={cn(
+          'text-muted-foreground w-12 shrink-0 text-right text-xs tabular-nums',
+          !issue.dueDate && 'hidden sm:inline'
+        )}
+      >
         {issue.dueDate && formatDueDate(issue.dueDate)}
       </span>
       <IssueRowAssignee member={member} issue={issue} />

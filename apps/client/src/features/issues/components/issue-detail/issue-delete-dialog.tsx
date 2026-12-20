@@ -45,7 +45,7 @@ export function IssueDeleteDialog({
             and {replies} in its thread.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <AlertDialogFooter className="rounded-b-lg">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"

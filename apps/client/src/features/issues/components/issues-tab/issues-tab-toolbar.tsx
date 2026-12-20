@@ -52,7 +52,12 @@ export function IssuesTabToolbar({
           </ToggleGroupItem>
         </ToggleGroup>
         {canCreate && (
-          <Button onClick={onNew} aria-label="New issue">
+          <Button
+            size="sm"
+            className="max-sm:size-8 max-sm:gap-0 max-sm:px-0"
+            onClick={onNew}
+            aria-label="New issue"
+          >
             <IconPlus data-icon="inline-start" />
             <span className="max-sm:sr-only">New issue</span>
           </Button>

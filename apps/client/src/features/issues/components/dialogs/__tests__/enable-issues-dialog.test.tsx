@@ -52,7 +52,11 @@ test('suggests the prefix from the channel name and enables with it', async () =
   await open();
   expect(prefixInput().value).toBe('ENG');
   expect(screen.getByText('Turn on Issues in #Engineering')).toBeTruthy();
-  expect(screen.getByText(/can't change it later/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Issues will be numbered ENG-1, ENG-2, and so on. You can't change the prefix later."
+    )
+  ).toBeTruthy();
 
   const result = await agent.act({
     steps: [{ ref: 'Turn on Issues', action: 'press' }],

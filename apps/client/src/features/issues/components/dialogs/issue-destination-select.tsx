@@ -82,6 +82,11 @@ export function IssueDestinationSelect({
         <SelectValue placeholder="Choose a channel" />
       </SelectTrigger>
       <SelectContent>
+        {!query.isLoading && destinations.length === 0 && (
+          <SelectItem value="__empty" disabled>
+            No channels have Issues turned on yet.
+          </SelectItem>
+        )}
         {destinations.map((channel) => (
           <SelectItem key={channel.id} value={channel.id} label={channel.name}>
             {channel.name}

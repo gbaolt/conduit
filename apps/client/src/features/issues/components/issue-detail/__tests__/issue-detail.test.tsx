@@ -66,7 +66,7 @@ afterEach(cleanup);
 test('the panel shows the issue, its thread count and the thread', async () => {
   await renderTab('?issue=ENG-1');
 
-  expect(screen.getByLabelText<HTMLInputElement>('Title').value).toBe(
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Title').value).toBe(
     'Fix login'
   );
   expect(screen.getByLabelText('Description')).toBeTruthy();
@@ -133,7 +133,7 @@ test('a title an agent sets saves at once, and a person saves on blur', async ()
 
 test('a live edit preserves a dirty draft and its original revision', async () => {
   const { client } = await renderTab('?issue=ENG-1');
-  const title = screen.getByLabelText<HTMLInputElement>('Title');
+  const title = screen.getByLabelText<HTMLTextAreaElement>('Title');
   title.focus();
   fireEvent.input(title, { target: { value: 'My draft' } });
   await act(async () => {

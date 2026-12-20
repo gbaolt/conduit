@@ -109,7 +109,7 @@ describe('commands', () => {
       name: 'Change status for ENG-2',
     });
     expect(document.activeElement).toBe(search);
-    fireEvent.keyDown(search, { key: '4' });
+    fireEvent.keyDown(document.activeElement!, { key: '4' });
     await settle(300);
 
     saved({ status: 'DONE' });

@@ -5,12 +5,12 @@ import { useState } from 'react';
 /** The ghost trigger every issue field shares, using only the popup's own bridge registration. */
 export const issueFieldTrigger = cn(
   buttonVariants({ variant: 'ghost' }),
-  'w-full justify-start font-normal'
+  'w-full justify-start px-2.5 font-normal has-data-[icon=inline-end]:pe-2.5 has-data-[icon=inline-start]:ps-2.5'
 );
 
 /** A Select trigger styled to match `issueFieldTrigger`. */
 export const issueSelectTriggerClass = cn(
-  'hover:bg-muted w-full border-transparent bg-transparent shadow-none dark:bg-transparent'
+  'hover:bg-muted w-full border-transparent bg-transparent px-2.5 shadow-none dark:bg-transparent'
 );
 
 /** Restores focus to a combobox trigger when its popup closes, unless dismissed outside. */
