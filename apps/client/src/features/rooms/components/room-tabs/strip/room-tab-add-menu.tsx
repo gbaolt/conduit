@@ -17,6 +17,7 @@ import {
 } from '@conduit/ui/components/tooltip';
 import {
   IconAdjustmentsHorizontal,
+  IconCircleDot,
   IconFolderPlus,
   IconLayoutBoard,
   IconLink,
@@ -25,6 +26,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 
+import { EnableIssuesDialog } from '@/features/issues/components/dialogs/enable-issues-dialog';
 import { useCreateCanvas } from '@/services/canvases/hooks';
 import { roomCanvasesQuery } from '@/services/canvases/queries';
 import { roomTabsQuery } from '@/services/room-tabs/queries';
@@ -42,15 +44,18 @@ import { RoomLinkDialog } from '../room-link-dialog';
  */
 export function RoomTabAddMenu({
   roomId,
-  onCanvasCreated,
+  onOpenTab,
   customize,
 }: {
   roomId: string;
-  onCanvasCreated: (canvasId: string) => void;
+  /** Opens a tab by its `?tab=` value, such as a new canvas or Issues once it is on. */
+  onOpenTab: (tab: string) => void;
   /** A `RoomTabAddMenuCustomize` that opens the room's Tabs page, which only a channel or a DM knows how to open. */
   customize?: ReactNode;
 }) {
-  const [dialog, setDialog] = useState<'link' | 'folder' | null>(null);
+  const [dialog, setDialog] = useState<'link' | 'folder' | 'issues' | null>(
+    null
+  );
   const { data: room } = useQuery(roomQuery(roomId));
   const { data: state } = useQuery(roomTabsQuery(roomId));
   const { data: canvases } = useQuery(roomCanvasesQuery(roomId));
@@ -59,7 +64,7 @@ export function RoomTabAddMenu({
   const atTabLimit =
     !!state &&
     !!canvases &&
-    roomTabRows(state, canvases).length >= MAX_ROOM_TABS;
+    roomTabRows(state, canvases, room?.kind).length >= MAX_ROOM_TABS;
   const workspaceRole = useWorkspaceRole();
   const create = useCreateCanvas();
 
@@ -69,6 +74,9 @@ export function RoomTabAddMenu({
     canEditTabs ||
     (hasFolders && canChannel('editFolders', workspaceRole, room));
   const canPost = canChannel('post', workspaceRole, room);
+  // Issues turn on once per channel, and the prefix is permanent.
+  const canEnableIssues =
+    canEditTabs && room.kind === 'channel' && !!state && !state.issuePrefix;
   if (!canAddLink && !canPost) return null;
   const label = room.kind === 'dm' ? 'Add to conversation' : 'Add to channel';
   const closeDialog = (open: boolean) => !open && setDialog(null);
@@ -80,12 +88,14 @@ export function RoomTabAddMenu({
           <TooltipTrigger
             render={
               <DropdownMenuTrigger
+                // Stays focusable with aria-disabled, so its tooltip still shows while a canvas is created.
+                disabled={create.isPending}
+                focusableWhenDisabled
                 render={
                   <Button
                     variant="ghost"
                     size="icon-xs"
                     aria-label={label}
-                    disabled={create.isPending}
                     className="group text-muted-foreground hover:text-foreground shrink-0 rounded-full"
                   />
                 }
@@ -123,7 +133,7 @@ export function RoomTabAddMenu({
                 create.mutate(
                   { roomId },
                   {
-                    onSuccess: (canvas) => onCanvasCreated(canvas.id),
+                    onSuccess: (canvas) => onOpenTab(canvas.id),
                     onError: (error) => toast.error(error.message),
                   }
                 )
@@ -131,6 +141,15 @@ export function RoomTabAddMenu({
             >
               <IconLayoutBoard data-slot="icon" />
               Canvas
+            </DropdownMenuItem>
+          )}
+          {canEnableIssues && (
+            <DropdownMenuItem
+              disabled={atTabLimit}
+              onClick={() => setDialog('issues')}
+            >
+              <IconCircleDot data-slot="icon" />
+              Issues
             </DropdownMenuItem>
           )}
           {canEditTabs && customize && (
@@ -151,6 +170,14 @@ export function RoomTabAddMenu({
         open={dialog === 'folder'}
         onOpenChange={closeDialog}
       />
+      {room.kind === 'channel' && (
+        <EnableIssuesDialog
+          room={room}
+          open={dialog === 'issues'}
+          onOpenChange={closeDialog}
+          onEnabled={() => onOpenTab('issues')}
+        />
+      )}
     </>
   );
 }

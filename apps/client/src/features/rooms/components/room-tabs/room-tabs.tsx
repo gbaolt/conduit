@@ -7,6 +7,7 @@ import { useQueryState } from 'nuqs';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { CanvasViewSkeleton } from '@/features/canvases/components/canvas-view-skeleton';
+import { IssuesTab } from '@/features/issues/components/issues-tab/issues-tab';
 import { RoomLibrary } from '@/features/rooms/components/room-library/room-library';
 import { canvasQuery, roomCanvasesQuery } from '@/services/canvases/queries';
 
@@ -131,7 +132,7 @@ export function RoomTabs({
         end={
           <RoomTabAddMenu
             roomId={roomId}
-            onCanvasCreated={selectTab}
+            onOpenTab={selectTab}
             customize={customizeTabs}
           />
         }
@@ -175,6 +176,10 @@ export function RoomTabs({
 
       <TabsContent value="files" className="flex min-h-0 flex-col">
         <RoomLibrary key={roomId} roomId={roomId} onOpenCanvas={selectTab} />
+      </TabsContent>
+
+      <TabsContent value="issues" className="flex min-h-0 flex-col">
+        <IssuesTab key={roomId} roomId={roomId} />
       </TabsContent>
 
       {active === null && tab !== 'messages' && (

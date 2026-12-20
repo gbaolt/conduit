@@ -21,9 +21,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { UserAvatar } from '@/components/user-avatar';
+import { issueStatusLabels } from '@/features/issues/lib/issue-fields';
+import { issueHref } from '@/features/issues/lib/issue-href';
 import { MessageExcerpt } from '@/features/messages/components/message/message-excerpt';
 import { useRoomName } from '@/features/messages/hooks/use-room-name';
-import { ISSUE_STATUS_LABELS, issueHref } from '@/lib/issue-display';
 import { useOpenDm } from '@/services/dms/hooks';
 
 /** The element each hit puts in the arrow-key order. */
@@ -134,7 +135,7 @@ export function SearchHitIssue({ issue }: { issue: IssueHit }) {
         </span>
       </span>
       <Badge variant="outline" className="shrink-0">
-        {ISSUE_STATUS_LABELS[issue.status]}
+        {issueStatusLabels[issue.status]}
       </Badge>
     </Button>
   );

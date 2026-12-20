@@ -85,6 +85,7 @@ describe('roomTabStop', () => {
 describe('activeRoomTabKey', () => {
   it('maps ?tab= values to strip keys', () => {
     expect(activeRoomTabKey('messages')).toBe('messages');
+    expect(activeRoomTabKey('issues')).toBe('issues');
     expect(activeRoomTabKey('files')).toBe('files');
     expect(activeRoomTabKey('abc')).toBe('canvas:abc');
   });

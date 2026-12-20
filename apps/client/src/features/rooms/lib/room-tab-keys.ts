@@ -1,8 +1,10 @@
 import type { RoomTabKey } from '@conduit/contract';
 
-/** The strip's key for the `?tab=` value that is open: `messages`, `files`, or a canvas id. */
+/** The strip's key for the `?tab=` value that is open: `messages`, `files`, `issues`, or a canvas id. */
 export function activeRoomTabKey(value: string): RoomTabKey {
-  return value === 'messages' || value === 'files' ? value : `canvas:${value}`;
+  return value === 'messages' || value === 'files' || value === 'issues'
+    ? value
+    : `canvas:${value}`;
 }
 
 /**

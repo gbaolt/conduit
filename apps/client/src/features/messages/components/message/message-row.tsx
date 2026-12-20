@@ -6,6 +6,8 @@ import { IconCornerDownRight, IconPin } from '@tabler/icons-react';
 import { use } from 'react';
 
 import { Composer } from '@/components/composer/composer';
+import { IssueCard } from '@/features/issues/components/issue-card';
+import { parseIssueCard } from '@/features/issues/lib/issue-card';
 import {
   useEditMessage,
   useRemoveLinkPreview,
@@ -128,6 +130,8 @@ export function MessageRow({
   inThread: boolean;
 }) {
   const isAuthor = message.authorId === viewerId;
+  // An issue's card is edited and deleted through its issue, never as a message.
+  const card = message.issueId ? parseIssueCard(message.body) : null;
   const mentionsViewer =
     viewerId !== null &&
     (message.mentionedUserIds.includes(viewerId) ||
@@ -170,11 +174,15 @@ export function MessageRow({
             {message.parentId && !inThread && (
               <RepliedLine rootId={message.parentId} />
             )}
-            <MessageMarkdown
-              id={message.id}
-              updatedAt={message.updatedAt}
-              body={message.body}
-            />
+            {card ? (
+              <IssueCard roomId={message.roomId} card={card} />
+            ) : (
+              <MessageMarkdown
+                id={message.id}
+                updatedAt={message.updatedAt}
+                body={message.body}
+              />
+            )}
             <MessageFiles files={message.files} />
             {message.linkPreview && (
               <MessagePreview
@@ -204,8 +212,8 @@ export function MessageRow({
           message={message}
           viewerId={viewerId}
           canPost={canPost}
-          canEdit={isAuthor}
-          canDelete={isAuthor || canModerate}
+          canEdit={isAuthor && !message.issueId}
+          canDelete={(isAuthor || canModerate) && !message.issueId}
           canReplyInThread={!inThread && !message.parentId}
           onEdit={onEdit}
         />

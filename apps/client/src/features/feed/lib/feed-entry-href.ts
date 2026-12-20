@@ -1,7 +1,7 @@
 import type { FeedEntry } from '@conduit/contract';
 import type { Route } from 'next';
 
-import { issueHref } from '@/lib/issue-display';
+import { issueHref } from '@/features/issues/lib/issue-href';
 
 /**
  * Where an entry opens: the message in its conversation, or in its thread panel for a reply, with the

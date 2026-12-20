@@ -63,7 +63,11 @@ export function ManageTabsDelete({
   const remove = useDeleteRow(roomId);
   // The last row stays on screen while the dialog animates closed.
   const [shown, setShown] = useState<DeletableRow | null>(null);
-  const target = row && row.kind !== 'messages' && row.kind !== 'files' && row;
+  const target =
+    row &&
+    (row.kind === 'canvas' || row.kind === 'folder' || row.kind === 'link')
+      ? row
+      : null;
   if (target && target !== shown) setShown(target);
 
   return (
