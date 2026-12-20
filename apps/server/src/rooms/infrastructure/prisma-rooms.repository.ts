@@ -119,6 +119,19 @@ function stillInWorkspace(scope: RoomScope) {
   } satisfies Prisma.RoomMemberWhereInput;
 }
 
+/**
+ * The rooms `scope` reads now, as `channelPolicy.view` decides: public channels, and rooms the user is in.
+ * A query that filters by it rechecks access in the same statement that reads the rows.
+ */
+export const accessibleRoomWhere = (scope: RoomScope) =>
+  ({
+    organizationId: scope.organizationId,
+    OR: [
+      { kind: 'CHANNEL', visibility: 'PUBLIC' },
+      { members: { some: { userId: scope.userId } } },
+    ],
+  }) satisfies Prisma.RoomWhereInput;
+
 /** Room and room-member rows. Returns contract types, so no Prisma row leaves this file. */
 @Injectable()
 export class PrismaRoomsRepository implements RoomsRepository {
@@ -145,13 +158,7 @@ export class PrismaRoomsRepository implements RoomsRepository {
   /** Matches `channelPolicy.view`: public, or the user is in it. A DM is always private. */
   async accessibleRoomIds(scope: RoomScope) {
     const rows = await this.db.room.findMany({
-      where: {
-        organizationId: scope.organizationId,
-        OR: [
-          { kind: 'CHANNEL', visibility: 'PUBLIC' },
-          { members: { some: { userId: scope.userId } } },
-        ],
-      },
+      where: accessibleRoomWhere(scope),
       select: { id: true },
     });
     return rows.map((row) => row.id);

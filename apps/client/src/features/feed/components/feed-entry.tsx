@@ -5,6 +5,8 @@ import {
   type FeedGroup,
   tierOf,
 } from '@conduit/contract';
+import { Badge } from '@conduit/ui/components/badge';
+import { Button } from '@conduit/ui/components/button';
 import { Checkbox } from '@conduit/ui/components/checkbox';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { cn } from '@conduit/ui/lib/utils';
@@ -14,6 +16,7 @@ import Link from 'next/link';
 import { UserAvatar } from '@/components/user-avatar';
 import { MessageTime } from '@/features/messages/components/message/message';
 import { MessageMarkdown } from '@/features/messages/components/message/message-markdown';
+import { ISSUE_STATUS_LABELS } from '@/lib/issue-display';
 import { useMarkFeedRead } from '@/services/feed/hooks';
 
 import { feedEntryHref } from '../lib/feed-entry-href';
@@ -74,7 +77,29 @@ function FeedEntryTitle({ group }: { group: FeedGroup }) {
           {nameList(unique(group.entries.map((e) => roomLabel(e.room))))}
         </>
       );
+    case 'issue_assigned':
+      return (
+        <>
+          {actor} assigned you {entry.issue?.key ?? 'an issue'} in {room}
+        </>
+      );
   }
+}
+
+/** The assigned issue as it is now: its title and status. */
+function FeedEntryIssue({
+  issue,
+}: {
+  issue: NonNullable<FeedEntryData['issue']>;
+}) {
+  return (
+    <p className="mt-1 flex min-w-0 items-center gap-2 text-sm">
+      <span className="truncate">{issue.title}</span>
+      <Badge variant="outline" className="shrink-0">
+        {ISSUE_STATUS_LABELS[issue.status]}
+      </Badge>
+    </p>
+  );
 }
 
 /** Why the model ranked the item urgent. The sparkles mark it as AI's judgment, not a rule. */
@@ -157,20 +182,21 @@ export function FeedEntry({
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
-          <Link
-            href={feedEntryHref(entry)}
+          <Button
+            render={<Link href={feedEntryHref(entry)} />}
+            variant="link"
             data-feed-link
             onClick={() => {
               if (unread) markRead.mutate(unreadIds);
             }}
             className={cn(
-              'focus-visible:after:ring-ring min-w-0 text-sm after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2',
+              'text-foreground focus-visible:after:ring-ring inline h-auto min-w-0 rounded-none border-0 p-0 text-left text-sm font-normal whitespace-normal after:absolute after:inset-0 after:rounded-lg hover:no-underline focus-visible:ring-0 focus-visible:outline-none focus-visible:after:ring-2 active:not-aria-[haspopup]:scale-100',
               !unread && 'text-muted-foreground'
             )}
           >
             {unread && <span className="sr-only">Unread. </span>}
             <FeedEntryTitle group={group} />
-          </Link>
+          </Button>
           <MessageTime
             date={entry.createdAt}
             format={whenFormat}
@@ -180,7 +206,8 @@ export function FeedEntry({
         {showUrgency && tierOf(entry) === 'urgent' && entry.urgencyReason && (
           <FeedEntryUrgency reason={entry.urgencyReason} />
         )}
-        {message && (
+        {entry.issue && <FeedEntryIssue issue={entry.issue} />}
+        {message && !entry.issue && (
           <div
             className={cn(
               'mt-1 max-h-[4.5rem] overflow-hidden text-sm',

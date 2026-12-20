@@ -303,7 +303,8 @@ export type LiveStreamSpec =
   | { kind: 'presence' }
   | { kind: 'feed' }
   | { kind: 'typing'; roomId: string }
-  | { kind: 'canvasActivity'; canvasId: string };
+  | { kind: 'canvasActivity'; canvasId: string }
+  | { kind: 'issueHits'; issueIds: string[] };
 
 /**
  * Any stream other than the conversation. `onRows` gets the rows that match `schema`,

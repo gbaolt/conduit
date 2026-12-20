@@ -1,6 +1,12 @@
-export type LiveQueryParameter = string | number | boolean | null | Date;
+export type LiveQueryParameter =
+  | string
+  | number
+  | boolean
+  | null
+  | Date
+  | string[];
 
-/** A parameterized SELECT. A `Date` parameter is the UTC wall-clock of a `timestamp` column. */
+/** A parameterized SELECT. A `Date` parameter is the UTC wall-clock of a `timestamp` column. A `string[]` is a `text[]`. */
 export type LiveQuery = { sql: string; parameters: LiveQueryParameter[] };
 
 export type SealedQuery = {

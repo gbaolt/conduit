@@ -17,6 +17,7 @@ export const FEED_VIEWS: readonly FeedView[] = [
   { id: 'dms', name: 'DMs', sources: ['dm'] },
   { id: 'mentions', name: 'Mentions', sources: ['mention'] },
   { id: 'threads', name: 'Threads', sources: ['thread_reply'] },
+  { id: 'assigned', name: 'Assigned', sources: ['issue_assigned'] },
 ];
 
 export const FEED_VIEW_NAME_MAX = 40;
