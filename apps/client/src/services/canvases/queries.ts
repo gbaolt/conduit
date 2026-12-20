@@ -18,6 +18,20 @@ export const canvasesQuery = (scope: CanvasScope) =>
 export const canvasQuery = (canvasId: string) =>
   orpc.canvases.get.queryOptions({ input: { canvasId }, retry: false });
 
+/** Resolve each viewer's current access, including canvases without a channel live stream. */
+export const canvasIssueQuery = (issueId: string) =>
+  orpc.issues.get.queryOptions({
+    input: { id: issueId },
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+  });
+
 export const canvasMembersQuery = (canvasId: string) =>
   orpc.canvases.listMembers.queryOptions({ input: { canvasId } });
 

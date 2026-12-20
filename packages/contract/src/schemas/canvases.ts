@@ -65,12 +65,41 @@ export const CanvasSchema = z.object({
 });
 export type Canvas = z.infer<typeof CanvasSchema>;
 
+export const CanvasIssueEmbedSchema = z.strictObject({
+  type: z.literal('issue-embed'),
+  version: z.literal(1),
+  format: z.enum(['', 'left', 'start', 'center', 'right', 'end', 'justify']),
+  issueId: z.string(),
+});
+export type CanvasIssueEmbed = z.infer<typeof CanvasIssueEmbedSchema>;
+
+function hasReferenceOnlyIssueEmbeds(snapshot: Record<string, unknown>) {
+  const pending: unknown[] = [snapshot];
+  while (pending.length) {
+    const value = pending.pop();
+    if (!value || typeof value !== 'object') continue;
+    if (
+      'type' in value &&
+      value.type === 'issue-embed' &&
+      !CanvasIssueEmbedSchema.safeParse(value).success
+    ) {
+      return false;
+    }
+    for (const child of Object.values(value)) pending.push(child);
+  }
+  return true;
+}
+
 /** The Lexical editor state, as `editorState.toJSON()` returns it. */
 export const CanvasSnapshotSchema = z
   .record(z.string(), z.unknown())
   .refine(
     (snapshot) => JSON.stringify(snapshot).length <= CANVAS_SNAPSHOT_MAX,
     'This canvas is too large to save.'
+  )
+  .refine(
+    hasReferenceOnlyIssueEmbeds,
+    'Issue embeds may only store a reference.'
   );
 
 export const CanvasDocumentSchema = CanvasSchema.extend({

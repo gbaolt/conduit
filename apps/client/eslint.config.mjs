@@ -23,7 +23,8 @@ const featureDeps = {
   saved: ['messages'],
   search: ['rooms', 'messages', 'files', 'ask', 'issues'],
   ask: ['rooms', 'messages'],
-  canvases: ['rooms', 'workspace', 'messages'],
+  // A canvas embeds issues by id, loaded with each viewer's own access.
+  canvases: ['rooms', 'workspace', 'messages', 'issues'],
 };
 
 const services = [

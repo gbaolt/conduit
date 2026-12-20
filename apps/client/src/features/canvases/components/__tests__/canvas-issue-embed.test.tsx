@@ -1,0 +1,170 @@
+// @vitest-environment jsdom
+import type { Issue } from '@conduit/contract';
+import {
+  QueryClient,
+  QueryClientProvider,
+  queryOptions,
+} from '@tanstack/react-query';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { createAgent } from '@ui-sdk/react/agent';
+import { NuqsTestingAdapter, type UrlUpdateEvent } from 'nuqs/adapters/testing';
+import { use } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { IssueEmbedRenderer } from '@/components/editor/nodes/issue-embed-node';
+
+import { CanvasIssueEmbedRenderer } from '../canvas-issue-embed';
+
+const { fetchIssue, session } = vi.hoisted(() => ({
+  fetchIssue: vi.fn<(id: string) => Promise<Issue>>(),
+  session: { userId: 'viewer-1' },
+}));
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/channels/r1' }));
+vi.mock('@/services/canvases/queries', () => ({
+  canvasIssueQuery: (issueId: string) =>
+    queryOptions({
+      queryKey: ['issues', 'get', issueId],
+      queryFn: () => fetchIssue(issueId),
+      retry: false,
+      gcTime: 0,
+      staleTime: 0,
+      refetchOnMount: 'always',
+    }),
+}));
+vi.mock('@/services/auth/queries', () => ({
+  sessionQuery: queryOptions({
+    queryKey: ['session'],
+    queryFn: async () => ({ user: { id: session.userId } }),
+  }),
+}));
+vi.mock('@/features/messages/hooks/use-authors', () => ({
+  useAuthors: () => ({
+    authorOf: (id: string) =>
+      id === 'u-maya' ? { name: 'Maya Chen', image: null } : null,
+    names: new Map(),
+  }),
+}));
+
+const issue: Issue = {
+  id: 'issue-42',
+  roomId: 'r1',
+  number: 42,
+  key: 'ENG-42',
+  title: 'Ship the invite flow',
+  description: '',
+  status: 'IN_PROGRESS',
+  priority: 'NONE',
+  assigneeId: 'u-maya',
+  dueDate: null,
+  labels: [],
+  creatorId: 'u-leo',
+  rootId: 'm1',
+  sourceMessageId: null,
+  revision: 3,
+  createdAt: new Date('2026-12-01'),
+  updatedAt: new Date('2026-12-02'),
+} as Issue;
+
+function Embed({ issueId }: { issueId: string }) {
+  return <>{use(IssueEmbedRenderer)(issueId)}</>;
+}
+
+function renderEmbed(
+  queryClient = new QueryClient(),
+  onUrlUpdate?: (event: UrlUpdateEvent) => void
+) {
+  const tree = () => (
+    <QueryClientProvider client={queryClient}>
+      <NuqsTestingAdapter onUrlUpdate={onUrlUpdate}>
+        <CanvasIssueEmbedRenderer>
+          <Embed issueId="issue-42" />
+        </CanvasIssueEmbedRenderer>
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
+  );
+  const view = render(tree());
+  return { queryClient, rerender: () => view.rerender(tree()) };
+}
+
+beforeEach(() => {
+  session.userId = 'viewer-1';
+  fetchIssue.mockReset();
+});
+afterEach(cleanup);
+
+it('shows the live key, title, status and assignee, and opens the issue by its key', async () => {
+  fetchIssue.mockResolvedValue(issue);
+  const onUrlUpdate = vi.fn<(event: UrlUpdateEvent) => void>();
+  const agent = createAgent();
+  const { queryClient } = renderEmbed(undefined, onUrlUpdate);
+
+  const card = await screen.findByRole('group', {
+    name: 'Issue ENG-42: Ship the invite flow',
+  });
+  expect(card.textContent).toContain('In progress');
+  expect(card.textContent).toContain('Maya Chen');
+
+  fetchIssue.mockResolvedValue({ ...issue, status: 'DONE', revision: 4 });
+  await act(() => queryClient.invalidateQueries({ queryKey: ['issues'] }));
+  expect(
+    (await screen.findByRole('group', { name: /ENG-42/ })).textContent
+  ).toContain('Done');
+
+  const result = await agent.act({
+    steps: [{ ref: 'Open ENG-42', action: 'press' }],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
+  const params = onUrlUpdate.mock.calls.at(-1)![0].searchParams;
+  expect(params.get('tab')).toBe('issues');
+  expect(params.get('issue')).toBe('ENG-42');
+});
+
+it('reads a missing, deleted or unreadable issue as Issue unavailable, with nothing of the issue', async () => {
+  fetchIssue.mockRejectedValue(new Error('NOT_FOUND'));
+  renderEmbed();
+
+  expect(await screen.findByText('Issue unavailable')).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/ENG-42|Ship the invite flow/);
+  expect(document.querySelector('a')).toBeNull();
+});
+
+it('hides the card once a refresh finds the viewer lost access', async () => {
+  fetchIssue.mockResolvedValue(issue);
+  const { queryClient } = renderEmbed();
+  await screen.findByRole('group', { name: /ENG-42/ });
+
+  fetchIssue.mockRejectedValue(new Error('NOT_FOUND'));
+  await act(() => queryClient.invalidateQueries({ queryKey: ['issues'] }));
+
+  expect(await screen.findByText('Issue unavailable')).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/ENG-42|Ship the invite flow/);
+});
+
+it('never flashes a copy cached for another viewer before its own check answers', async () => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(['issues', 'get', 'issue-42'], issue);
+  fetchIssue.mockReturnValue(new Promise(() => {}));
+  renderEmbed(queryClient);
+
+  expect(
+    await screen.findByRole('status', { name: 'Loading issue' })
+  ).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/ENG-42|Ship the invite flow/);
+});
+
+it('checks again when the viewer changes, and shows nothing of the earlier answer meanwhile', async () => {
+  fetchIssue.mockResolvedValue(issue);
+  const { queryClient, rerender } = renderEmbed();
+  await screen.findByRole('group', { name: /ENG-42/ });
+
+  fetchIssue.mockReturnValue(new Promise(() => {}));
+  session.userId = 'viewer-2';
+  await act(() => queryClient.invalidateQueries({ queryKey: ['session'] }));
+  rerender();
+
+  expect(
+    await screen.findByRole('status', { name: 'Loading issue' })
+  ).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/ENG-42|Ship the invite flow/);
+});
