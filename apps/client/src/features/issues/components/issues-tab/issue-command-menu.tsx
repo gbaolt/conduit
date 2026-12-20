@@ -184,6 +184,7 @@ export function IssueCommandMenu({
         </PopoverTitle>
         <Command onKeyDown={onKeyDown}>
           <CommandInput
+            autoFocus
             aria-label={`${titles[field]} for ${issue.key}`}
             placeholder={`${titles[field]}…`}
           />

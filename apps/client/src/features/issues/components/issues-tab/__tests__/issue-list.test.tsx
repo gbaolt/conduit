@@ -108,6 +108,7 @@ describe('commands', () => {
     const search = await screen.findByRole('combobox', {
       name: 'Change status for ENG-2',
     });
+    expect(document.activeElement).toBe(search);
     fireEvent.keyDown(search, { key: '4' });
     await settle(300);
 

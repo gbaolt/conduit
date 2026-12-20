@@ -12,7 +12,7 @@ export const activityAndNotifications: GuideArticle = {
   slug: 'activity-and-notifications',
   title: 'Activity and notifications',
   covers: ['M2.1', 'M2.2', 'M2.3', 'M2.4', 'M2.5', 'M2.6', 'M2.7'],
-  body: `**Activity** collects what needs you: mentions of you, replies in threads you take part in, reactions to your messages, and being added to a channel. Switch between **All** and **Unread**, and use **Mark all read** to clear it.
+  body: `**Activity** collects what needs you: mentions of you, replies in threads you take part in (including issue threads), reactions to your messages, issues assigned to you, and being added to a channel. Switch between **All** and **Unread**, and use **Mark all read** to clear it.
 
 **Notifications for each channel.** From a channel's menu, choose **All new messages**, **Mentions only**, or **Nothing**. **Mute** a channel to silence it.
 

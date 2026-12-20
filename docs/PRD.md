@@ -1,6 +1,6 @@
 # Conduit product requirements
 
-Conduit is team chat with the work built in. Workspaces, channels, threads, and DMs hold the conversation. Canvas and Issues hold the work that comes out of it. An AI layer connects the two. It catches you up, turns promises into issues, logs decisions, and answers questions from what your team already wrote.
+Conduit is team chat with the work built in. Workspaces, channels, threads, and DMs hold the conversation. Canvas and Issues hold the work that comes out of it. An AI layer connects the two. It catches you up, drafts canvases from threads, and answers questions from what your team already wrote.
 
 Last updated 2026-12-20.
 
@@ -25,7 +25,6 @@ Slack keeps conversation and work in separate places, and its AI sits beside bot
 - **Catch me up** summarizes everything unread since your last visit, with a link to every source message.
 - **Summaries** cover a thread or a channel over a time range, on demand.
 - **Smart Activity** ranks mentions and replies by urgency and folds the noise together.
-- **Actions and decisions** spots lines like "I'll fix login by Friday" and offers an issue in that channel with the assignee and due date filled in. Decisions go into a log for the channel.
 - **Thread to canvas** drafts a spec or meeting notes from a discussion.
 - **Ask Conduit** answers questions from the messages, canvases, and files you can access, and cites each source.
 
@@ -78,13 +77,12 @@ These rules apply to agents:
 
 Targets get set once M2 ships and there is a baseline to measure against.
 
-| Metric                                            | What it shows                         |
-| ------------------------------------------------- | ------------------------------------- |
-| Weekly active members per workspace               | Teams keep using Conduit              |
-| Share of messages that get a reply within 4 hours | Conversations move                    |
-| Days per week an active member opens Conduit      | Conduit is the team's main chat       |
-| Catch-ups opened per active member per week       | Catch me up saves people time         |
-| Share of suggested issues that members accept     | Actions and decisions finds real work |
+| Metric                                            | What it shows                   |
+| ------------------------------------------------- | ------------------------------- |
+| Weekly active members per workspace               | Teams keep using Conduit        |
+| Share of messages that get a reply within 4 hours | Conversations move              |
+| Days per week an active member opens Conduit      | Conduit is the team's main chat |
+| Catch-ups opened per active member per week       | Catch me up saves people time   |
 
 ## Current stack
 
@@ -111,7 +109,7 @@ Each milestone ships its core features first, then the AI feature that depends o
 | [M2](#m2-activity-and-notifications) | Activity feed, notifications             | Smart Activity, Catch me up | Shipped     |
 | [M3](#m3-files-and-search)           | Files, search, command menu              | Ask Conduit                 | Shipped     |
 | [M4](#m4-canvas)                     | Canvas                                   | Thread to canvas            | Shipped     |
-| [M5](#m5-issues)                     | Issues                                   | Actions and decisions       | Not started |
+| [M5](#m5-issues)                     | Issues                                   | None                        | Shipped     |
 | [M6](#m6-agents)                     | Agents through MCP                       | None                        | Not started |
 
 ## Foundations
@@ -255,28 +253,27 @@ These rules hold for every sub-feature below:
 - The card always shows the issue's current title, status, and assignee. A change updates the card in place and posts nothing new to the channel. The issue keeps its own history of changes.
 - A member can't delete an issue's card without deleting the issue. Deleting the issue deletes its card and its thread.
 
-| ID    | Sub-feature                                                                                                                                                   | Status      | PR  |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --- |
-| M5.1  | Turn on Issues for a channel, which adds an **Issues** tab and sets the channel's issue prefix, such as `ENG`                                                 | Not started |     |
-| M5.2  | Each issue gets an ID from its channel's prefix and a number, such as `ENG-42`. The prefix is unique in the workspace and never changes                       | Not started |     |
-| M5.3  | An issue has a title, a description, a status, a priority, one assignee, labels, and a due date                                                               | Not started |     |
-| M5.4  | Every issue's status is one of Backlog, Todo, In progress, Done, or Canceled                                                                                  | Not started |     |
-| M5.5  | Create an issue in a channel's **Issues** tab, and see its card and thread in the channel                                                                     | Not started |     |
-| M5.6  | **Create issue** on a message or a reply creates an issue that links back to that message                                                                     | Not started |     |
-| M5.7  | **Create issue** from a DM asks which channel to file it in. Filing in another channel shows exactly what will be posted there first                          | Not started |     |
-| M5.8  | Activity shows each issue someone assigns to you. Replies in an issue's thread reach Activity like other thread replies                                       | Not started |     |
-| M5.9  | A channel's issues show as a list or as a board with one column per status                                                                                    | Not started |     |
-| M5.10 | Moving an issue on the board changes its status. When two people change the same issue at once, the second sees the conflict instead of overwriting the first | Not started |     |
-| M5.11 | Filter issues by status, assignee, label, priority, and due date                                                                                              | Not started |     |
-| M5.12 | An **Issues** page lists **My issues**, **Created by me**, and **Unassigned** from every channel the member can read                                          | Not started |     |
-| M5.13 | Keyboard shortcuts move through issues and change status, priority, assignee, and labels                                                                      | Not started |     |
-| M5.14 | Search finds issues by ID and by words, and shows only issues the member can read                                                                             | Not started |     |
-| M5.15 | Embed an issue in a canvas, showing its current status                                                                                                        | Not started |     |
-| M5.16 | AI: suggest an issue from a promise in chat, and log each decision for its channel                                                                            | Not started |     |
+| ID    | Sub-feature                                                                                                                                                   | Status  | PR                                                                                                     |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| M5.1  | Turn on Issues for a channel, which adds an **Issues** tab and sets the channel's issue prefix, such as `ENG`                                                 | Shipped | [#176](https://github.com/gbaolt/conduit/pull/176), [#178](https://github.com/gbaolt/conduit/pull/178) |
+| M5.2  | Each issue gets an ID from its channel's prefix and a number, such as `ENG-42`. The prefix is unique in the workspace and never changes                       | Shipped | [#176](https://github.com/gbaolt/conduit/pull/176)                                                     |
+| M5.3  | An issue has a title, a description, a status, a priority, one assignee, labels, and a due date                                                               | Shipped | [#176](https://github.com/gbaolt/conduit/pull/176), [#178](https://github.com/gbaolt/conduit/pull/178) |
+| M5.4  | Every issue's status is one of Backlog, Todo, In progress, Done, or Canceled                                                                                  | Shipped | [#176](https://github.com/gbaolt/conduit/pull/176)                                                     |
+| M5.5  | Create an issue in a channel's **Issues** tab, and see its card and thread in the channel                                                                     | Shipped | [#176](https://github.com/gbaolt/conduit/pull/176), [#178](https://github.com/gbaolt/conduit/pull/178) |
+| M5.6  | **Create issue** on a message or a reply creates an issue that links back to that message                                                                     | Shipped | [#181](https://github.com/gbaolt/conduit/pull/181)                                                     |
+| M5.7  | **Create issue** from a DM asks which channel to file it in. Filing in another channel shows exactly what will be posted there first                          | Shipped | [#181](https://github.com/gbaolt/conduit/pull/181)                                                     |
+| M5.8  | Activity shows each issue someone assigns to you. Replies in an issue's thread reach Activity like other thread replies                                       | Shipped | [#177](https://github.com/gbaolt/conduit/pull/177)                                                     |
+| M5.9  | A channel's issues show as a list or as a board with one column per status                                                                                    | Shipped | [#178](https://github.com/gbaolt/conduit/pull/178), [#180](https://github.com/gbaolt/conduit/pull/180) |
+| M5.10 | Moving an issue on the board changes its status. When two people change the same issue at once, the second sees the conflict instead of overwriting the first | Shipped | [#176](https://github.com/gbaolt/conduit/pull/176), [#180](https://github.com/gbaolt/conduit/pull/180) |
+| M5.11 | Filter issues by status, assignee, label, priority, and due date                                                                                              | Shipped | [#180](https://github.com/gbaolt/conduit/pull/180)                                                     |
+| M5.12 | An **Issues** page lists **My issues**, **Created by me**, and **Unassigned** from every channel the member can read                                          | Shipped | [#181](https://github.com/gbaolt/conduit/pull/181)                                                     |
+| M5.13 | Keyboard shortcuts move through issues and change status, priority, assignee, and labels                                                                      | Shipped | [#180](https://github.com/gbaolt/conduit/pull/180), [#182](https://github.com/gbaolt/conduit/pull/182) |
+| M5.14 | Search finds issues by ID and by words, and shows only issues the member can read                                                                             | Shipped | [#177](https://github.com/gbaolt/conduit/pull/177)                                                     |
+| M5.15 | Embed an issue in a canvas, showing its current status                                                                                                        | Shipped | [#179](https://github.com/gbaolt/conduit/pull/179)                                                     |
 
 Later: custom statuses, projects, cycles, estimates, sub-issues, dependencies, and recurring issues.
 
-**Exit check.** A member writes "I'll ship the invite flow by Friday" in a channel. Conduit suggests an issue in that channel with the member as assignee and Friday as the due date, and one click creates it. A teammate finds the issue on the **Issues** page and marks it Done from the keyboard. The issue's card in the channel shows Done, and the channel has no new message about it.
+**Exit check.** A member uses **Create issue** on a channel message, assigns a teammate, sets a due date, and verifies the backlink to the source message. The teammate opens **My issues** on the **Issues** page and marks the issue Done from the keyboard. The same issue card in the channel updates to Done without posting a new message to the channel.
 
 ## M6 Agents
 
