@@ -236,11 +236,13 @@ describe.skipIf(!connectionString)('SearchSyncService', () => {
       claimed: 2,
       synced: 0,
     });
-    const left = await syncRows();
-    expect(left).toHaveLength(2);
-    expect(
-      left.every((row) => row.attempts === 0 && row.dueAt <= new Date())
-    ).toBe(true);
+    const left = await prisma.$queryRaw<{ attempts: number; due: boolean }[]>`
+      SELECT "attempts", "dueAt" <= now() AS due
+      FROM "SearchSync" WHERE "organizationId" = ${organizationId}`;
+    expect(left).toEqual([
+      { attempts: 0, due: true },
+      { attempts: 0, due: true },
+    ]);
 
     expect(await service.drain({ organizationId })).toMatchObject({
       synced: 2,

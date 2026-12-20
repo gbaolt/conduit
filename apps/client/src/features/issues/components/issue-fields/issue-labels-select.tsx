@@ -15,7 +15,10 @@ import { useState } from 'react';
 
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
-import { issueFieldTrigger } from './issue-field-trigger';
+import {
+  issueFieldTrigger,
+  useComboboxTriggerFocus,
+} from './issue-field-trigger';
 import { IssueLabelDot, labelColorFor, labelKey } from './issue-label-dot';
 
 type Label = { name: string; color: string };
@@ -45,7 +48,13 @@ export function IssueLabelsSelect({
 }) {
   const { data } = useInfiniteQuery(roomIssuesQuery(roomId));
   const [query, setQuery] = useState('');
-  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const {
+    trigger,
+    setTrigger,
+    setContent,
+    onOpenChange,
+    onOpenChangeComplete,
+  } = useComboboxTriggerFocus();
 
   const options = new Map<string, Label>();
   for (const issue of flattenIssues(data)) {
@@ -68,7 +77,8 @@ export function IssueLabelsSelect({
       itemToLabel={(key) => options.get(key)?.name ?? key}
       query={query}
       onQueryChange={setQuery}
-      onOpenChangeComplete={(open) => !open && trigger?.focus()}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
       onValueChange={(keys) => {
         const picked: Label[] = [];
         for (const key of Array.isArray(keys) ? keys : []) {
@@ -107,7 +117,7 @@ export function IssueLabelsSelect({
           </span>
         )}
       </ComboboxTrigger>
-      <ComboboxContent anchor={trigger}>
+      <ComboboxContent ref={setContent} anchor={trigger}>
         <ComboboxInput
           autoFocus
           showTrigger={false}
