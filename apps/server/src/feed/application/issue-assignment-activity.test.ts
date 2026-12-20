@@ -1,6 +1,7 @@
 import {
   CreateIssueInputSchema,
   EnableIssuesInputSchema,
+  FeedStreamRowSchema,
   type IssueFields,
 } from '@conduit/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -147,19 +148,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           page!.entries.filter((entry) => entry.room.id === roomId)
         );
 
-    /** The rail badge: the viewer's unread assignment rows of the `feed` stream in one channel. */
-    async function badge(viewer: RoomViewer, roomId: string) {
+    /** The viewer's rows of the `feed` stream in one channel, as an open Activity receives them. */
+    async function streamRows(viewer: RoomViewer, roomId: string) {
       const { sql, parameters } = queryFor(
         { kind: 'feed' },
         { userId: viewer.userId, organizationId }
       );
-      const rows = await prisma.$queryRawUnsafe<
-        { kind: string; roomId: string }[]
-      >(sql, ...parameters);
-      return rows.filter(
-        (row) => row.kind === 'ISSUE_ASSIGNED' && row.roomId === roomId
-      ).length;
+      const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
+        sql,
+        ...parameters
+      );
+      return rows
+        .map((row) => ({ kind: row.kind, ...FeedStreamRowSchema.parse(row) }))
+        .filter((row) => row.roomId === roomId);
     }
+
+    /** The rail badge: the viewer's unread assignment rows of the `feed` stream in one channel. */
+    const badge = async (viewer: RoomViewer, roomId: string) =>
+      (await streamRows(viewer, roomId)).filter(
+        (row) => row.kind === 'ISSUE_ASSIGNED' && !row.readAt
+      ).length;
 
     it('adds one item per assignment, and none for a retry, a self-assignment or an unassignment', async () => {
       const roomId = await channel();
@@ -305,6 +313,50 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       });
       expect(await assignments(bob, roomId)).toEqual([]);
       expect(await badge(bob, roomId)).toBe(0);
+    });
+
+    it('changes the stream for an open Activity when a read assignment is edited, deleted or hidden', async () => {
+      const roomId = await channel();
+      const issue = await create(roomId, { assigneeId: bob.userId });
+      const [item] = await assignments(bob, roomId);
+      await feed.markRead(bob.userId, [item!.id]);
+
+      const read = await streamRows(bob, roomId);
+      expect(read).toEqual([
+        expect.objectContaining({
+          id: item!.id,
+          readAt: expect.any(Date),
+          issueRevision: issue.revision,
+        }),
+      ]);
+      expect(await badge(bob, roomId)).toBe(0);
+      expect(Object.keys(read[0]!)).not.toContain('title');
+
+      const edited = await issues.update(alice, {
+        id: issue.id,
+        expectedRevision: issue.revision,
+        patch: { title: 'Renamed while open' },
+      });
+      expect(await streamRows(bob, roomId)).toEqual([
+        expect.objectContaining({
+          id: item!.id,
+          issueRevision: edited.revision,
+        }),
+      ]);
+      expect(edited.revision).toBeGreaterThan(issue.revision);
+
+      await prisma.roomMember.delete({
+        where: { roomId_userId: { roomId, userId: bob.userId } },
+      });
+      expect(await streamRows(bob, roomId)).toEqual([]);
+
+      await prisma.roomMember.create({ data: { roomId, userId: bob.userId } });
+      expect(await streamRows(bob, roomId)).toHaveLength(1);
+      await issues.delete(alice, {
+        id: issue.id,
+        expectedRevision: edited.revision,
+      });
+      expect(await streamRows(bob, roomId)).toEqual([]);
     });
 
     it('waits behind an issue edit that holds the card, without a deadlock', async () => {

@@ -43,6 +43,7 @@ import { FilesTable } from '@/features/files/components/files-list';
 import { MentionNames } from '@/features/messages/context/mention-names';
 import { useAuthors } from '@/features/messages/hooks/use-authors';
 import { sessionQuery } from '@/services/auth/queries';
+import { useLiveIssueHits } from '@/services/search/hooks';
 import { SEARCH_LIMIT, searchQuery } from '@/services/search/queries';
 
 import { searchParams, type SearchTab } from '../lib/search-params';
@@ -179,10 +180,24 @@ function TabResults({
 /** The results of `?q=`, a tab per kind with its count. The open tab lives in `?tab=`. */
 export function SearchResults() {
   const [{ q, tab }, setParams] = useQueryStates(searchParams);
-  const { data, isPending, isError, isPlaceholderData, refetch } = useQuery({
+  const {
+    data: fetched,
+    isPending,
+    isError,
+    isPlaceholderData,
+    refetch,
+  } = useQuery({
     ...searchQuery(q),
     placeholderData: keepPreviousData,
   });
+  const readable = useLiveIssueHits(fetched?.issues ?? []);
+  const data =
+    fetched && readable
+      ? {
+          ...fetched,
+          issues: fetched.issues.filter((issue) => readable.has(issue.id)),
+        }
+      : fetched;
   const { names } = useAuthors();
   const { available: canAsk, openAsk } = useAsk();
   const { terms, filters } = parseSearchQuery(q);
@@ -202,7 +217,7 @@ export function SearchResults() {
     );
   } else if (isPending) {
     body = <ResultsSkeleton />;
-  } else if (isError) {
+  } else if (isError || !data) {
     body = (
       <SearchState
         icon={IconAlertTriangle}

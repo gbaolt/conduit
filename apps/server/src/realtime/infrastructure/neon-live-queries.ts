@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import type {
   LiveQueries,
   LiveQuery,
+  LiveQueryParameter,
 } from '@/realtime/domain/live-queries.port';
 import { realtimeError } from '@/realtime/domain/realtime-errors';
 
@@ -11,6 +12,12 @@ import { realtimeError } from '@/realtime/domain/realtime-errors';
 function databaseName() {
   const name = new URL(process.env.DATABASE_URL ?? '').pathname.slice(1);
   return decodeURIComponent(name);
+}
+
+function toPgParam(parameter: LiveQueryParameter) {
+  if (parameter instanceof Date) return pgParam.timestamp(parameter);
+  if (Array.isArray(parameter)) return pgParam.array('text', parameter);
+  return parameter;
 }
 
 /** Reads its settings on each call, so a server without Realtime still boots and serves everything else. */
@@ -24,12 +31,7 @@ export class NeonLiveQueries implements LiveQueries {
     }
 
     const sealed = await createRealtime({ secret, db: databaseName() }).seal({
-      query: rawSql(
-        query.sql,
-        query.parameters.map((parameter) =>
-          parameter instanceof Date ? pgParam.timestamp(parameter) : parameter
-        )
-      ),
+      query: rawSql(query.sql, query.parameters.map(toPgParam)),
     });
 
     return {

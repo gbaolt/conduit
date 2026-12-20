@@ -102,11 +102,17 @@ export const MarkFeedReadInputSchema = z.object({
   ids: z.array(z.string()).min(1).max(FEED_PAGE_MAX),
 });
 
-/** One row of the `feed` stream: an unread item in a room the caller is still in. */
+/**
+ * One row of the `feed` stream: an unread item in a room the caller is still in, or an issue assignment the
+ * caller can still see, read or not. `issueRevision` is the assigned issue's revision, so an edit, a deletion
+ * or lost access changes the rows without the stream carrying any of the issue's content.
+ */
 export const FeedStreamRowSchema = z.object({
   id: z.string(),
   roomId: z.string(),
   createdAt: z.coerce.date(),
+  readAt: z.coerce.date().nullable(),
+  issueRevision: z.coerce.number().nullable(),
 });
 export type FeedStreamRow = z.infer<typeof FeedStreamRowSchema>;
 

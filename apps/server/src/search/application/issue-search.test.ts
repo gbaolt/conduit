@@ -2,6 +2,7 @@ import {
   CreateIssueInputSchema,
   EnableIssuesInputSchema,
   type IssueFields,
+  IssueHitRowSchema,
 } from '@conduit/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +12,7 @@ import { IssuesService } from '@/issues/application/issues.service';
 import { PrismaIssuesRepository } from '@/issues/infrastructure/prisma-issues.repository';
 import { NotificationSettingsService } from '@/notifications/application/notification-settings.service';
 import { PrismaNotificationSettingsRepository } from '@/notifications/infrastructure/prisma-notification-settings.repository';
+import { queryFor } from '@/realtime/application/live-streams';
 import type { RoomViewer } from '@/rooms/application/rooms.service';
 import { PrismaRoomsRepository } from '@/rooms/infrastructure/prisma-rooms.repository';
 import { PrismaSearchRepository } from '@/search/infrastructure/prisma-search.repository';
@@ -205,6 +207,75 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           data: { roomId: shared, userId: bob.userId },
         });
       }
+    });
+
+    it('hides an issue when access goes between resolving rooms and reading issues', async () => {
+      const raced = await channel('raced', 'RCE', [alice.userId, bob.userId]);
+      const issue = await create(raced, { title: 'Quarterly racing plan' });
+      const rooms = new PrismaRoomsRepository(prisma);
+      const racing = new SearchService(
+        new PrismaSearchRepository(prisma),
+        index,
+        Object.assign(Object.create(rooms) as PrismaRoomsRepository, {
+          accessibleRoomIds: async (scope: RoomViewer) => {
+            const ids = await rooms.accessibleRoomIds(scope);
+            await prisma.roomMember.delete({
+              where: { roomId_userId: { roomId: raced, userId: bob.userId } },
+            });
+            return ids;
+          },
+        }),
+        new NotificationSettingsService(
+          new PrismaNotificationSettingsRepository(prisma)
+        )
+      );
+
+      const { issues: hits } = await racing.query(bob, { text: issue.key });
+      expect(hits).toEqual([]);
+    });
+
+    it('streams to an open search only the hits still readable, moving on each edit', async () => {
+      const room = await channel('watched', 'WCH', [alice.userId, bob.userId]);
+      const issue = await create(room, { title: 'Watched while open' });
+      const rows = async () => {
+        const { sql, parameters } = queryFor(
+          { kind: 'issueHits', issueIds: [issue.id] },
+          { userId: bob.userId, organizationId }
+        );
+        return (
+          await prisma.$queryRawUnsafe<Record<string, unknown>[]>(
+            sql,
+            ...parameters
+          )
+        ).map((row) => IssueHitRowSchema.parse(row));
+      };
+
+      const [before] = await rows();
+      expect(before).toEqual({ id: issue.id, updatedAt: expect.any(String) });
+      expect(Object.keys(before!)).toEqual(['id', 'updatedAt']);
+
+      const edited = await issues.update(alice, {
+        id: issue.id,
+        expectedRevision: issue.revision,
+        patch: { title: 'Renamed while open' },
+      });
+      const [after] = await rows();
+      expect(after!.updatedAt).not.toBe(before!.updatedAt);
+
+      await prisma.roomMember.delete({
+        where: { roomId_userId: { roomId: room, userId: bob.userId } },
+      });
+      expect(await rows()).toEqual([]);
+
+      await prisma.roomMember.create({
+        data: { roomId: room, userId: bob.userId },
+      });
+      expect(await rows()).toHaveLength(1);
+      await issues.delete(alice, {
+        id: issue.id,
+        expectedRevision: edited.revision,
+      });
+      expect(await rows()).toEqual([]);
     });
 
     it('drops a deleted issue and respects channel and author filters', async () => {

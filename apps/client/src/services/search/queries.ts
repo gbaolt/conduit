@@ -9,6 +9,7 @@ export const searchQuery = (text: string) =>
     input: { text, limit: SEARCH_LIMIT },
     enabled: text.trim().length > 0,
     // Results drop deleted issues and rooms the viewer lost only on a new
-    // request, so a revisited query refetches instead of showing the cache.
+    // request, so a revisited query shows nothing cached while it refetches.
     staleTime: 0,
+    gcTime: 0,
   });
