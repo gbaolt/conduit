@@ -427,6 +427,214 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       ).toBeNull();
     });
 
+    it.each([
+      { reason: 'source membership revoked', prefix: 'RACCESS' },
+      { reason: 'reply deleted', prefix: 'RDELETE' },
+      { reason: 'parent deleted', prefix: 'RPARENT' },
+    ])(
+      'preserves a reply backlink until $reason',
+      async ({ reason, prefix }) => {
+        const sourceRoom = await room(`source-${prefix.toLowerCase()}`);
+        const roomId = await channel(prefix);
+        await prisma.roomMember.create({
+          data: { roomId, userId: carol.userId },
+        });
+        const { message: parent } = await messages.send(alice, {
+          roomId: sourceRoom,
+          clientId: crypto.randomUUID(),
+          body: 'Thread context',
+        });
+        const { message: reply } = await messages.send(alice, {
+          roomId: sourceRoom,
+          parentId: parent.id,
+          clientId: crypto.randomUUID(),
+          body: 'File this reply',
+        });
+        const input = { ...request(roomId), sourceMessageId: reply.id };
+        const draft = PreviewIssueInputSchema.parse({
+          roomId,
+          fields: input.fields,
+          sourceMessageId: reply.id,
+        });
+        const { confirmation } = await service.preview(alice, draft);
+        const issue = await service.create(alice, { ...input, confirmation });
+        expect(issue.sourceMessageId).toBe(reply.id);
+        await expect(service.get(bob, { id: issue.id })).resolves.toMatchObject(
+          {
+            sourceMessageId: reply.id,
+          }
+        );
+        await expect(
+          service.get(carol, { id: issue.id })
+        ).resolves.toMatchObject({
+          sourceMessageId: null,
+        });
+
+        if (reason === 'source membership revoked') {
+          await prisma.roomMember.delete({
+            where: {
+              roomId_userId: { roomId: sourceRoom, userId: bob.userId },
+            },
+          });
+          await expect(
+            service.get(alice, { id: issue.id })
+          ).resolves.toMatchObject({
+            sourceMessageId: reply.id,
+          });
+        } else {
+          await messages.delete(
+            alice,
+            reason === 'reply deleted' ? reply.id : parent.id
+          );
+        }
+        await expect(service.get(bob, { id: issue.id })).resolves.toMatchObject(
+          {
+            sourceMessageId: null,
+          }
+        );
+        const page = await service.list(
+          bob,
+          ListIssuesInputSchema.parse({ scope: 'room', roomId })
+        );
+        expect(page.issues).toEqual([
+          expect.objectContaining({ id: issue.id, sourceMessageId: null }),
+        ]);
+      }
+    );
+
+    it('requires a channel destination and preview confirmation for a DM source', async () => {
+      const sourceRoom = await room('dm-source', 'DM');
+      const roomId = await channel('DMFILE');
+      const { message: source } = await messages.send(alice, {
+        roomId: sourceRoom,
+        clientId: crypto.randomUUID(),
+        body: 'A DM issue',
+      });
+      const input = { ...request(roomId), sourceMessageId: source.id };
+      const draft = PreviewIssueInputSchema.parse({
+        roomId,
+        fields: input.fields,
+        sourceMessageId: source.id,
+      });
+      await expect(
+        service.preview(alice, { ...draft, roomId: sourceRoom })
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(
+        service.create(alice, { ...input, roomId: sourceRoom })
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(service.create(alice, input)).rejects.toMatchObject({
+        code: 'PREVIEW_REQUIRED',
+      });
+      const { confirmation } = await service.preview(alice, draft);
+      await expect(
+        service.create(alice, { ...input, confirmation })
+      ).resolves.toMatchObject({ roomId, sourceMessageId: source.id });
+      expect(await prisma.issue.count({ where: { roomId: sourceRoom } })).toBe(
+        0
+      );
+    });
+
+    it.each([
+      { change: 'source access', prefix: 'REVSOURCE', code: 'NOT_FOUND' },
+      { change: 'destination access', prefix: 'REVDEST', code: 'NOT_FOUND' },
+      { change: 'destination posting', prefix: 'REVPOST', code: 'FORBIDDEN' },
+    ])(
+      'refuses confirmation after revoking $change',
+      async ({ change, prefix, code }) => {
+        const sourceRoom = await room(`dm-${prefix.toLowerCase()}`, 'DM');
+        const roomId = await channel(prefix);
+        const { message: source } = await messages.send(alice, {
+          roomId: sourceRoom,
+          clientId: crypto.randomUUID(),
+          body: 'Preview while access is allowed',
+        });
+        const input = { ...request(roomId), sourceMessageId: source.id };
+        const draft = PreviewIssueInputSchema.parse({
+          roomId,
+          fields: input.fields,
+          sourceMessageId: source.id,
+        });
+        const { confirmation } = await service.preview(bob, draft);
+        if (change === 'destination posting') {
+          await prisma.room.update({
+            where: { id: roomId },
+            data: { postAudience: 'MANAGERS' },
+          });
+        } else {
+          await prisma.roomMember.delete({
+            where: {
+              roomId_userId: {
+                roomId: change === 'source access' ? sourceRoom : roomId,
+                userId: bob.userId,
+              },
+            },
+          });
+        }
+        await expect(
+          service.create(bob, { ...input, confirmation })
+        ).rejects.toMatchObject({ code });
+        await expect(service.preview(bob, draft)).rejects.toMatchObject({
+          code,
+        });
+        expect(await prisma.issue.count({ where: { roomId } })).toBe(0);
+        expect((await roomState(roomId)).issueCounter).toBe(0);
+      }
+    );
+
+    it.each(['assigned', 'created', 'unassigned'] as const)(
+      'lists %s issues across readable public and private channels, excluding unreadable channels',
+      async (scope) => {
+        const prefix = scope.toUpperCase();
+        const publicId = await channel(`${prefix}PUB`);
+        const privateId = await channel(`${prefix}PRIV`);
+        const hiddenId = await channel(`${prefix}HIDE`);
+        const roomIds = [publicId, privateId, hiddenId];
+        await prisma.room.update({
+          where: { id: publicId },
+          data: { visibility: 'PUBLIC' },
+        });
+        const filed = [];
+        for (const roomId of roomIds) {
+          await prisma.roomMember.create({
+            data: { roomId, userId: carol.userId },
+          });
+          filed.push(
+            await service.create(
+              carol,
+              request(roomId, {
+                assigneeId: scope === 'assigned' ? carol.userId : null,
+              })
+            )
+          );
+          await service.create(
+            alice,
+            request(roomId, { assigneeId: bob.userId })
+          );
+        }
+        await prisma.roomMember.deleteMany({
+          where: { roomId: { in: [publicId, hiddenId] }, userId: carol.userId },
+        });
+        const page = await service.list(
+          carol,
+          ListIssuesInputSchema.parse({ scope, limit: 100 })
+        );
+        const visible = page.issues.filter((issue) =>
+          roomIds.includes(issue.roomId)
+        );
+        expect(visible.map((issue) => issue.id).sort()).toEqual(
+          filed
+            .filter((issue) => issue.roomId !== hiddenId)
+            .map((issue) => issue.id)
+            .sort()
+        );
+        await expect(
+          service.get(carol, { id: filed[2]!.id })
+        ).rejects.toMatchObject({
+          code: 'NOT_FOUND',
+        });
+      }
+    );
+
     it('includes public readers in assignments and scopes workspace views to the viewer', async () => {
       const roomId = await channel('PUBLIC');
       await prisma.room.update({

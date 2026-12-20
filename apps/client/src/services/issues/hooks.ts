@@ -6,14 +6,11 @@ import { ORPCError } from '@orpc/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { client, orpc } from '@/lib/orpc';
+import { channelsQuery } from '@/services/channels/queries';
 import { roomTabsQuery } from '@/services/room-tabs/queries';
+import { roomQuery } from '@/services/rooms/queries';
 
-import {
-  applyIssuePatch,
-  patchCachedIssue,
-  roomIssuesQuery,
-  storeIssue,
-} from './queries';
+import { applyIssuePatch, patchCachedIssue, storeIssue } from './queries';
 import { nextExpectedRevision, recordOwnRevision } from './revisions';
 
 /** Turns on Issues for a channel. The prefix shows in its tabs at once, then the tabs refetch. */
@@ -28,10 +25,20 @@ export function useEnableIssues() {
           queryKey,
           (current) => current && { ...current, issuePrefix: prefix }
         );
-        return queryClient.invalidateQueries({ queryKey });
+        return Promise.all([
+          queryClient.invalidateQueries({ queryKey }),
+          queryClient.invalidateQueries({ queryKey: channelsQuery.queryKey }),
+          queryClient.invalidateQueries({
+            queryKey: roomQuery(roomId).queryKey,
+          }),
+        ]);
       },
     })
   );
+}
+
+export function usePreviewIssue() {
+  return useMutation(orpc.issues.preview.mutationOptions());
 }
 
 export function useCreateIssue() {
@@ -42,7 +49,7 @@ export function useCreateIssue() {
       onSuccess: (issue) => {
         storeIssue(queryClient, issue);
         return queryClient.invalidateQueries({
-          queryKey: roomIssuesQuery(issue.roomId).queryKey,
+          queryKey: orpc.issues.list.key(),
         });
       },
     })

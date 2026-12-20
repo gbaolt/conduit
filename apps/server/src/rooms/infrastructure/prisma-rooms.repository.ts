@@ -99,6 +99,7 @@ export function toChannel(row: ChannelRow): Room {
     createdAt: row.createdAt,
     membership: membership ? toMembership(membership) : null,
     archivedByName: row.archivedBy?.name ?? null,
+    issuePrefix: row.issuePrefix,
   };
 }
 

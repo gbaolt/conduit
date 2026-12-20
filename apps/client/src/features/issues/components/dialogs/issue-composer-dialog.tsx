@@ -1,6 +1,6 @@
 'use client';
 
-import type { Issue, IssueFields } from '@conduit/contract';
+import type { Issue } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import {
   Dialog,
@@ -17,80 +17,113 @@ import {
 } from '@conduit/ui/components/field';
 import { Input } from '@conduit/ui/components/input';
 import { Textarea } from '@conduit/ui/components/textarea';
-import { toast } from '@conduit/ui/components/toast';
-import { useState } from 'react';
-
-import { useCreateIssue } from '@/services/issues/hooks';
 
 import { IssueComposerFields } from './issue-composer-fields';
+import { IssueComposerPreview } from './issue-composer-preview';
+import {
+  IssueDestinationSelect,
+  useIssueDestinations,
+} from './issue-destination-select';
+import { useIssueComposer } from './use-issue-composer';
 
-const emptyFields: IssueFields = {
-  title: '',
-  description: '',
-  status: 'TODO',
-  priority: 'NONE',
-  assigneeId: null,
-  dueDate: null,
-  labels: [],
+/** The message an issue is filed from, with the text that prefills the draft. */
+export type IssueComposerSource = {
+  messageId: string;
+  roomId: string;
+  roomKind: 'channel' | 'dm';
+  roomName: string;
+  initialTitle?: string;
+  initialDescription?: string;
 };
 
-/** Mounted only while the dialog is open, so each open starts blank with a new request key. */
+/** Filing into another room previews first, so the button names the channel it previews in. */
+function IssueComposerPreviewButton({
+  destination,
+  disabled,
+}: {
+  destination: string;
+  disabled: boolean;
+}) {
+  const channel = useIssueDestinations().find(
+    (each) => each.id === destination
+  );
+
+  return (
+    <Button type="submit" disabled={disabled}>
+      {channel ? `Preview in #${channel.name}` : 'Continue to preview'}
+    </Button>
+  );
+}
+
+/** Mounted only while the dialog is open, so each open starts from the source with a new request key. */
 function IssueComposerForm({
   roomId,
+  source,
   onClose,
   onCreated,
 }: {
-  roomId: string;
+  roomId?: string;
+  source?: IssueComposerSource;
   onClose: () => void;
   onCreated?: (issue: Issue) => void;
 }) {
-  const create = useCreateIssue();
-  const [requestKey] = useState(() => crypto.randomUUID());
-  const [fields, setFields] = useState(emptyFields);
-  const [titleMissing, setTitleMissing] = useState(false);
-  const change = (patch: Partial<IssueFields>) =>
-    setFields((current) => ({ ...current, ...patch }));
+  const composer = useIssueComposer({
+    roomId,
+    source,
+    onCreated: (issue) => {
+      onClose();
+      onCreated?.(issue);
+    },
+  });
+  const { fields, change } = composer;
 
-  const submit = () => {
-    const title = fields.title.trim();
-    if (!title) {
-      setTitleMissing(true);
-      return;
-    }
-    create.mutate(
-      { roomId, requestKey, fields: { ...fields, title } },
-      {
-        onSuccess: (issue) => {
-          onClose();
-          onCreated?.(issue);
-        },
-        onError: (error) => toast.error(error.message),
-      }
+  if (composer.preview && source) {
+    return (
+      <IssueComposerPreview
+        preview={composer.preview}
+        source={source}
+        pending={composer.pending}
+        error={composer.error}
+        onEdit={composer.back}
+        onBack={composer.back}
+        onConfirm={composer.confirm}
+      />
     );
-  };
+  }
 
   return (
     <form
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        composer.submit();
       }}
     >
       <FieldGroup>
-        <Field invalid={titleMissing || undefined}>
+        {!roomId && (
+          <Field invalid={composer.channelMissing || undefined}>
+            <FieldLabel>Channel</FieldLabel>
+            <IssueDestinationSelect
+              value={composer.destination}
+              invalid={composer.channelMissing}
+              disabled={composer.pending}
+              onValueChange={composer.changeDestination}
+            />
+            {composer.channelMissing && (
+              <FieldError match>Choose a channel.</FieldError>
+            )}
+          </Field>
+        )}
+        <Field invalid={composer.titleMissing || undefined}>
           <FieldLabel>Title</FieldLabel>
           <Input
             autoFocus
             autoComplete="off"
             placeholder="Issue title"
             value={fields.title}
-            onValueChange={(title) => {
-              setTitleMissing(false);
-              change({ title });
-            }}
+            onValueChange={(title) => change({ title })}
           />
-          {titleMissing && <FieldError match>Add a title.</FieldError>}
+          {composer.titleMissing && <FieldError match>Add a title.</FieldError>}
         </Field>
         <Field>
           <FieldLabel>Description</FieldLabel>
@@ -101,19 +134,33 @@ function IssueComposerForm({
           />
         </Field>
       </FieldGroup>
-      <IssueComposerFields
-        roomId={roomId}
-        fields={fields}
-        onChange={change}
-        disabled={create.isPending}
-      />
+      {composer.destination && (
+        <IssueComposerFields
+          roomId={composer.destination}
+          fields={fields}
+          onChange={change}
+          disabled={composer.pending}
+        />
+      )}
+      {composer.error && (
+        <p role="alert" className="text-destructive text-sm">
+          {composer.error}
+        </p>
+      )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" disabled={create.isPending}>
-          Create issue
-        </Button>
+        {composer.crossRoom ? (
+          <IssueComposerPreviewButton
+            destination={composer.destination}
+            disabled={composer.pending}
+          />
+        ) : (
+          <Button type="submit" disabled={composer.pending}>
+            Create issue
+          </Button>
+        )}
       </DialogFooter>
     </form>
   );
@@ -121,11 +168,13 @@ function IssueComposerForm({
 
 export function IssueComposerDialog({
   roomId,
+  source,
   open,
   onOpenChange,
   onCreated,
 }: {
-  roomId: string;
+  roomId?: string;
+  source?: IssueComposerSource;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (issue: Issue) => void;
@@ -139,6 +188,7 @@ export function IssueComposerDialog({
         {open && (
           <IssueComposerForm
             roomId={roomId}
+            source={source}
             onClose={() => onOpenChange(false)}
             onCreated={onCreated}
           />

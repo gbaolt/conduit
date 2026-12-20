@@ -6,6 +6,15 @@ import { orpc } from '@/lib/orpc';
 type IssuePage = { issues: Issue[]; nextCursor: string | null };
 export type IssuePages = InfiniteData<IssuePage, string | undefined>;
 
+export type WorkspaceIssuesScope = 'assigned' | 'created' | 'unassigned';
+
+export const workspaceIssuesQuery = (scope: WorkspaceIssuesScope) =>
+  orpc.issues.list.infiniteOptions({
+    input: (cursor: string | undefined) => ({ scope, cursor, limit: 100 }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
 /** A channel's issues, newest first, a hundred to a page. */
 export const roomIssuesQuery = (roomId: string) =>
   orpc.issues.list.infiniteOptions({

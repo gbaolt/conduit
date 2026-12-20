@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, screen } from '@testing-library/react';
+import type { IssueFields } from '@conduit/contract';
+import { ORPCError } from '@orpc/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -7,9 +10,14 @@ import {
   renderWithQuery,
   visibleEntries,
 } from '../../issue-fields/__tests__/render';
-import { IssueComposerDialog } from '../issue-composer-dialog';
+import {
+  IssueComposerDialog,
+  type IssueComposerSource,
+} from '../issue-composer-dialog';
 
 const mutate = vi.fn();
+const previewMutate = vi.fn();
+const toastError = vi.hoisted(() => vi.fn());
 const members = [
   { userId: 'u1', name: 'Ada Lovelace', image: null },
   { userId: 'u2', name: 'Grace Hopper', image: null },
@@ -17,7 +25,48 @@ const members = [
 
 vi.mock('@/services/issues/hooks', () => ({
   useCreateIssue: () => ({ mutate, isPending: false }),
+  usePreviewIssue: () => ({ mutate: previewMutate, isPending: false }),
 }));
+vi.mock('@conduit/ui/components/toast', () => ({
+  toast: { error: toastError, success: vi.fn() },
+}));
+vi.mock('@/services/workspaces/hooks', () => ({
+  useWorkspaceRole: () => 'member',
+}));
+vi.mock('@/services/channels/queries', () => {
+  const channel = (patch: Record<string, unknown>) => ({
+    kind: 'channel',
+    visibility: 'public',
+    permissions: { post: 'everyone', reply: 'everyone' },
+    isDefault: false,
+    archivedAt: null,
+    membership: { role: 'member' },
+    issuePrefix: null,
+    ...patch,
+  });
+  return {
+    channelsQuery: {
+      queryKey: ['channels'],
+      queryFn: async () => [
+        channel({ id: 'eng', name: 'engineering', issuePrefix: 'ENG' }),
+        channel({ id: 'ops', name: 'operations', issuePrefix: 'OPS' }),
+        channel({ id: 'random', name: 'random' }),
+        channel({
+          id: 'old',
+          name: 'old-project',
+          issuePrefix: 'OLD',
+          archivedAt: new Date(),
+        }),
+        channel({
+          id: 'secret',
+          name: 'secret',
+          issuePrefix: 'SEC',
+          membership: null,
+        }),
+      ],
+    },
+  };
+});
 vi.mock('@/services/rooms/queries', () => ({
   roomQuery: () => ({
     queryKey: ['room'],
@@ -59,6 +108,8 @@ function open() {
 
 beforeEach(() => {
   mutate.mockReset();
+  previewMutate.mockReset();
+  toastError.mockReset();
   onOpenChange.mockReset();
 });
 afterEach(cleanup);
@@ -125,7 +176,11 @@ test('an empty title shows the error and does not create', async () => {
   await open();
   await agent.act({ steps: [{ ref: 'Create issue', action: 'press' }] });
 
-  expect(await screen.findByText('Add a title.')).toBeTruthy();
+  expect(
+    await screen.findByText('Add a title.', {
+      selector: '[data-slot="field-error"]',
+    })
+  ).toBeTruthy();
   expect(mutate).not.toHaveBeenCalled();
 });
 
@@ -138,4 +193,252 @@ test('Cancel closes without creating', async () => {
 
   expect(onOpenChange).toHaveBeenCalledWith(false);
   expect(mutate).not.toHaveBeenCalled();
+});
+
+const dmSource: IssueComposerSource = {
+  messageId: 'message-1',
+  roomId: 'dm-1',
+  roomKind: 'dm',
+  roomName: '',
+  initialTitle: 'Login fails on Safari',
+  initialDescription: 'Login fails on Safari since the update',
+};
+const channelSource: IssueComposerSource = {
+  ...dmSource,
+  roomId: 'eng',
+  roomKind: 'channel',
+  roomName: 'engineering',
+};
+const serverFields: IssueFields = {
+  title: 'Login fails on Safari 18',
+  description: 'Seen by three people',
+  status: 'IN_PROGRESS',
+  priority: 'HIGH',
+  assigneeId: null,
+  dueDate: '2026-12-24',
+  labels: [{ name: 'Bug', color: '#ef4444' }],
+};
+type Callbacks = {
+  onSuccess?: (value: unknown) => void;
+  onError?: (error: Error) => void;
+};
+
+function previewReturns(confirmation = 'token-1') {
+  previewMutate.mockImplementation(
+    (input: { roomId: string }, options: Callbacks) =>
+      options.onSuccess?.({
+        roomId: input.roomId,
+        fields: serverFields,
+        confirmation,
+      })
+  );
+}
+
+async function openFrom(source: IssueComposerSource) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const ui = (isOpen: boolean) => (
+    <QueryClientProvider client={client}>
+      <IssueComposerDialog
+        source={source}
+        open={isOpen}
+        onOpenChange={onOpenChange}
+      />
+    </QueryClientProvider>
+  );
+  const view = render(ui(true));
+  await settle();
+  return { setOpen: (isOpen: boolean) => view.rerender(ui(isOpen)) };
+}
+
+const press = async (ref: string) => {
+  const result = await agent.act({ steps: [{ ref, action: 'press' }] });
+  expect(result.ok, result.error?.message).toBe(true);
+};
+const setValue = (ref: string, value: string) =>
+  agent.act({ steps: [{ ref, action: 'setValue', args: [value] }] });
+
+async function previewInOps(source = dmSource) {
+  const view = await openFrom(source);
+  const picked = await setValue('Channel', 'operations');
+  expect(picked.ok, picked.error?.message).toBe(true);
+  await press('Preview in #operations');
+  await settle();
+  return view;
+}
+
+test('filing a channel message into its own channel creates at once', async () => {
+  await openFrom(channelSource);
+  await press('Create issue');
+
+  expect(previewMutate).not.toHaveBeenCalled();
+  expect(mutate).toHaveBeenCalledTimes(1);
+  const [input] = mutate.mock.calls[0]!;
+  expect(input).toEqual({
+    roomId: 'eng',
+    requestKey: expect.any(String),
+    sourceMessageId: 'message-1',
+    fields: expect.objectContaining({ title: 'Login fails on Safari' }),
+  });
+});
+
+test('a DM source needs a channel before it can preview', async () => {
+  await openFrom(dmSource);
+  await press('Continue to preview');
+
+  expect(
+    await screen.findByText('Choose a channel.', {
+      selector: '[data-slot="field-error"]',
+    })
+  ).toBeTruthy();
+  expect(previewMutate).not.toHaveBeenCalled();
+  expect(mutate).not.toHaveBeenCalled();
+});
+
+test('the channel picker lists only open channels with Issues where the viewer can post', async () => {
+  await openFrom(dmSource);
+
+  for (const name of ['random', 'old-project', 'secret']) {
+    const picked = await setValue('Channel', name);
+    expect(picked.ok, `${name} should not be offered`).toBe(false);
+  }
+  const picked = await setValue('Channel', 'engineering');
+  expect(picked.ok, picked.error?.message).toBe(true);
+  expect(
+    screen.getByRole('button', { name: 'Preview in #engineering' })
+  ).toBeTruthy();
+});
+
+test('cross-room filing previews the exact server card, then creates with its confirmation', async () => {
+  previewReturns();
+  await previewInOps();
+
+  expect(previewMutate.mock.calls[0]![0]).toEqual({
+    roomId: 'ops',
+    sourceMessageId: 'message-1',
+    fields: expect.objectContaining({ title: 'Login fails on Safari' }),
+  });
+  expect(
+    screen.getByText(
+      'Everyone in #operations can see this card. The original DM stays private.'
+    )
+  ).toBeTruthy();
+  const card = screen.getByRole('group', { name: 'Channel preview' });
+  for (const text of [
+    'OPS',
+    'Login fails on Safari 18',
+    'In progress',
+    'High',
+    'Unassigned',
+    'Due Dec 24',
+    'Bug',
+    'Seen by three people',
+  ]) {
+    expect(card.textContent, text).toContain(text);
+  }
+  expect(mutate).not.toHaveBeenCalled();
+
+  await press('Create in #operations');
+  expect(mutate.mock.calls[0]![0]).toEqual({
+    roomId: 'ops',
+    fields: serverFields,
+    requestKey: expect.any(String),
+    sourceMessageId: 'message-1',
+    confirmation: 'token-1',
+  });
+});
+
+test('filing into another channel warns who can read the original', async () => {
+  previewReturns();
+  await previewInOps(channelSource);
+
+  expect(
+    screen.getByText(
+      'Everyone in #operations can see this card. Only people who can read #engineering can see the original message.'
+    )
+  ).toBeTruthy();
+});
+
+test('closing the dialog on the preview cancels without creating', async () => {
+  previewReturns();
+  const dialog = await previewInOps();
+  dialog.setOpen(false);
+  await settle();
+  dialog.setOpen(true);
+  await settle();
+
+  expect(mutate).not.toHaveBeenCalled();
+  expect(screen.queryByRole('group', { name: 'Channel preview' })).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Continue to preview' })
+  ).toBeTruthy();
+});
+
+test.each(['Back', 'Edit issue'])(
+  '%s returns to the draft, and a changed draft needs a fresh preview',
+  async (control) => {
+    previewReturns('token-1');
+    await previewInOps();
+    await press(control);
+
+    expect(screen.queryByRole('group', { name: 'Channel preview' })).toBeNull();
+    await setValue('Title', 'Login fails on every browser');
+    previewReturns('token-2');
+    await press('Preview in #operations');
+    await settle();
+
+    expect(previewMutate).toHaveBeenCalledTimes(2);
+    expect(previewMutate.mock.calls[1]![0].fields.title).toBe(
+      'Login fails on every browser'
+    );
+    await press('Create in #operations');
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate.mock.calls[0]![0].confirmation).toBe('token-2');
+  }
+);
+
+test('PREVIEW_REQUIRED on create drops the preview and asks for a new one', async () => {
+  previewReturns();
+  mutate.mockImplementation((_input: unknown, options: Callbacks) =>
+    options.onError?.(
+      new ORPCError('PREVIEW_REQUIRED', {
+        message: 'Preview the issue again before posting.',
+      })
+    )
+  );
+  await previewInOps();
+  await press('Create in #operations');
+  await settle();
+
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Preview the issue again before posting.'
+  );
+  expect(toastError).toHaveBeenCalledWith(
+    'Preview the issue again before posting.'
+  );
+  expect(screen.queryByRole('group', { name: 'Channel preview' })).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Preview in #operations' })
+  ).toBeTruthy();
+});
+
+test('access revoked before confirming shows the error and keeps the preview', async () => {
+  previewReturns();
+  mutate.mockImplementation((_input: unknown, options: Callbacks) =>
+    options.onError?.(
+      new ORPCError('FORBIDDEN', {
+        message: 'You cannot do that in this room.',
+      })
+    )
+  );
+  await previewInOps();
+  await press('Create in #operations');
+  await settle();
+
+  expect(screen.getByRole('alert').textContent).toBe(
+    'You cannot do that in this room.'
+  );
+  expect(toastError).toHaveBeenCalledWith('You cannot do that in this room.');
+  expect(screen.getByRole('group', { name: 'Channel preview' })).toBeTruthy();
 });
