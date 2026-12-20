@@ -1,4 +1,11 @@
-import type { Issue, IssueEvent, Room, RoomMember } from '@conduit/contract';
+import type {
+  Issue,
+  IssueEvent,
+  ListIssuesInput,
+  Room,
+  RoomMember,
+} from '@conduit/contract';
+import { Button } from '@conduit/ui/components/button';
 import { ORPCError } from '@orpc/client';
 import { act } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
@@ -69,6 +76,7 @@ export function resetState() {
       key: 'ENG-2',
       title: 'Write docs',
       status: 'TODO',
+      priority: 'LOW',
       assigneeId: null,
       dueDate: null,
       labels: [],
@@ -79,14 +87,34 @@ export function resetState() {
       key: 'ENG-3',
       title: 'Ship',
       status: 'DONE',
+      dueDate: '2026-12-24',
     }),
   ];
   state.history = [];
   state.listError = false;
   state.replyCount = 4;
+  listCalls.length = 0;
   update.mockReset();
+  update.mockResolvedValue(undefined);
   remove.mockReset();
 }
+
+type ListFilters = ListIssuesInput['filters'];
+
+/** Every `filters` argument the tab passed, so a test can see what reached the request. */
+export const listCalls: ListFilters[] = [];
+
+/** The server's filtering, close enough for the tab: every set field must match. */
+const matches = (filters: ListFilters) => (each: Issue) =>
+  !filters ||
+  ((!filters.status || each.status === filters.status) &&
+    (!filters.priority || each.priority === filters.priority) &&
+    (filters.assigneeId === undefined ||
+      each.assigneeId === filters.assigneeId) &&
+    (!filters.labelId ||
+      each.labels.some((label) => label.id === filters.labelId)) &&
+    (!filters.dueFrom || (!!each.dueDate && each.dueDate >= filters.dueFrom)) &&
+    (!filters.dueTo || (!!each.dueDate && each.dueDate <= filters.dueTo)));
 
 const infinite = <T,>(key: unknown[], page: () => Promise<T>) => ({
   queryKey: key,
@@ -97,11 +125,16 @@ const infinite = <T,>(key: unknown[], page: () => Promise<T>) => ({
 
 /** Replaces the oRPC-backed query factories, which need a server, with ones that read `state`. */
 export const queriesMock = () => ({
-  roomIssuesQuery: (roomId: string) =>
-    infinite(['issues', roomId], async () => {
+  roomIssuesQuery: (roomId: string, filters?: ListFilters) => {
+    listCalls.push(filters);
+    return infinite(['issues', roomId, filters ?? null], async () => {
       if (state.listError) throw new Error('offline');
-      return { issues: state.issues, nextCursor: null };
-    }),
+      return {
+        issues: state.issues.filter(matches(filters)),
+        nextCursor: null,
+      };
+    });
+  },
   issueHistoryQuery: (id: string) =>
     infinite(['history', id], async () => ({
       events: state.history,
@@ -148,7 +181,7 @@ export const servicesMock = {
     }),
   }),
   hooks: () => ({
-    useUpdateIssue: () => ({ mutate: update }),
+    useUpdateIssue: () => ({ mutate: update, mutateAsync: update }),
     useDeleteIssue: () => ({ mutate: remove, isPending: false }),
   }),
 };
@@ -164,3 +197,35 @@ export const visibleEntries = (snapshot: ReturnType<typeof agent.snapshot>) =>
       entry.component !== 'more' &&
       entry.component !== 'closed'
   );
+
+/** Stands in for the board, which has its own tests: it shows what the tab hands it. */
+export const boardMock = () => ({
+  IssueBoard: ({
+    issues,
+    selectedKey,
+    onOpen,
+    canEdit,
+  }: {
+    issues: Issue[];
+    selectedKey: string | null;
+    onOpen: (key: string) => void;
+    canEdit: boolean;
+  }) => (
+    <section
+      aria-label="Issue board"
+      data-can-edit={String(canEdit)}
+      data-selected={selectedKey ?? ''}
+    >
+      {issues.map((each) => (
+        <Button
+          key={each.id}
+          data-issue-key={each.key}
+          aria-label={`Open ${each.key} ${each.title}`}
+          onClick={() => onOpen(each.key)}
+        >
+          {each.key}
+        </Button>
+      ))}
+    </section>
+  ),
+});
