@@ -22,6 +22,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import type { ZodType } from 'zod';
 
 import { client } from '@/lib/orpc';
+import { trackIssueCards } from '@/services/issues/live';
 
 import { cacheMessage, pinnedIsStale, pinnedQuery } from './queries';
 
@@ -280,6 +281,7 @@ export function useLiveStream(roomId: string, parentId?: string): LiveStatus {
       onRows: (rows) => {
         const messages = toMessages(rows);
         for (const message of messages) cacheMessage(queryClient, message);
+        if (!parentId) trackIssueCards(queryClient, roomId, messages);
         const pinnedKey = pinnedQuery(roomId).queryKey;
         if (pinnedIsStale(queryClient.getQueryData(pinnedKey), messages)) {
           void queryClient.invalidateQueries({ queryKey: pinnedKey });
