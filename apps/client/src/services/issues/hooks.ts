@@ -66,6 +66,7 @@ export function useUpdateIssue() {
 
   return useMutation(
     orpc.issues.update.mutationOptions({
+      retry: false,
       // One save at a time, so a quick second edit does not race the first and conflict with it.
       scope: { id: 'issues.update' },
       mutationFn: async (input) => {
@@ -104,11 +105,19 @@ export function useUpdateIssue() {
         void queryClient.invalidateQueries({
           queryKey: orpc.issues.history.key({ input: { id: issue.id } }),
         });
+        return queryClient.invalidateQueries({
+          queryKey: orpc.issues.list.key(),
+        });
       },
       onError: (error, _input, context) => {
         context?.rollback();
         const current = conflictOf(error);
-        if (current) storeIssue(queryClient, current);
+        if (current) {
+          storeIssue(queryClient, current);
+          void queryClient.invalidateQueries({
+            queryKey: orpc.issues.list.key(),
+          });
+        }
         toast.error(error.message);
       },
     })

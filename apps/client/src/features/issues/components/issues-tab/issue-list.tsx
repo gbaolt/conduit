@@ -10,6 +10,7 @@ import { IconChevronDown } from '@tabler/icons-react';
 
 import { groupIssuesByStatus, issueStatusLabels } from '../../lib/issue-fields';
 import { IssueStatusIcon } from '../issue-status-icon';
+import { IssueCommandScope } from './issue-command-scope';
 import { IssueListRow } from './issue-list-row';
 
 function IssueListGroup({
@@ -55,18 +56,29 @@ function IssueListGroup({
   );
 }
 
-/** The issues grouped by status, open work first. Every group starts expanded. */
+/**
+ * The issues grouped by status, open work first. Every group starts expanded. J, K and the arrows move between
+ * rows, and S, P, A and L change the focused issue. Without `canEdit`, access is read for the focused issue's
+ * channel when a change is asked for, so a list across channels keeps working.
+ */
 export function IssueList({
   issues,
   selectedKey,
   onOpen,
+  canEdit,
 }: {
   issues: Issue[];
   selectedKey: string | null;
   onOpen: (key: string) => void;
+  canEdit?: boolean;
 }) {
   return (
-    <>
+    <IssueCommandScope
+      issues={issues}
+      layout="list"
+      canEdit={canEdit}
+      onOpen={onOpen}
+    >
       {groupIssuesByStatus(issues).map((group) => (
         <IssueListGroup
           key={group.status}
@@ -75,6 +87,6 @@ export function IssueList({
           onOpen={onOpen}
         />
       ))}
-    </>
+    </IssueCommandScope>
   );
 }

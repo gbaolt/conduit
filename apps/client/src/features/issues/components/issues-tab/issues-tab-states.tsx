@@ -11,6 +11,7 @@ import { Skeleton } from '@conduit/ui/components/skeleton';
 import {
   IconCircleDot,
   IconCloudOff,
+  IconFilterOff,
   IconPlus,
   IconToggleLeft,
 } from '@tabler/icons-react';
@@ -58,6 +59,28 @@ export function IssuesTabEmpty({
           </Button>
         </EmptyContent>
       )}
+    </Empty>
+  );
+}
+
+/** The filters match no issue. The channel may still have others. */
+export function IssuesTabFilteredEmpty({ onClear }: { onClear: () => void }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <IconFilterOff />
+        </EmptyMedia>
+        <EmptyTitle>No matching issues</EmptyTitle>
+        <EmptyDescription>
+          No issue in this channel matches these filters.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button variant="outline" size="sm" onClick={onClear}>
+          Show all issues
+        </Button>
+      </EmptyContent>
     </Empty>
   );
 }

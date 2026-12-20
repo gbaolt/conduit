@@ -1,4 +1,8 @@
-import type { Issue, UpdateIssueInput } from '@conduit/contract';
+import type {
+  Issue,
+  ListIssuesInput,
+  UpdateIssueInput,
+} from '@conduit/contract';
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 
 import { orpc } from '@/lib/orpc';
@@ -7,11 +11,15 @@ type IssuePage = { issues: Issue[]; nextCursor: string | null };
 export type IssuePages = InfiniteData<IssuePage, string | undefined>;
 
 /** A channel's issues, newest first, a hundred to a page. */
-export const roomIssuesQuery = (roomId: string) =>
+export const roomIssuesQuery = (
+  roomId: string,
+  filters?: ListIssuesInput['filters']
+) =>
   orpc.issues.list.infiniteOptions({
     input: (cursor: string | undefined) => ({
       scope: 'room' as const,
       roomId,
+      ...(filters && { filters }),
       cursor,
       limit: 100,
     }),

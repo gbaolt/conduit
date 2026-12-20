@@ -46,6 +46,29 @@ function seed() {
 }
 
 describe('patchCachedIssue', () => {
+  it('keeps newer revisions in filtered collections when an older server copy arrives', () => {
+    const { queryClient, list } = seed();
+    const filtered = roomIssuesQuery('room', { status: 'TODO' });
+    queryClient.setQueryData(filtered.queryKey, list);
+    const newer = {
+      ...issue('i1', 'ENG-1'),
+      revision: 5,
+      title: 'Latest edit',
+    };
+
+    storeIssue(queryClient, newer);
+    storeIssue(queryClient, { ...newer, revision: 4, title: 'Stale edit' });
+
+    expect(queryClient.getQueryData(issueQuery('ENG-1').queryKey)).toEqual(
+      newer
+    );
+    for (const query of [filtered, roomIssuesQuery('room')]) {
+      expect(
+        queryClient.getQueryData(query.queryKey)?.pages[0]?.issues[0]
+      ).toEqual(newer);
+    }
+  });
+
   it('shows a pending patch in the detail and every list, and leaves other issues and history alone', () => {
     const { queryClient, history } = seed();
 
