@@ -3,6 +3,7 @@ import type { Prisma } from '@generated/prisma/client';
 import { Inject, Injectable } from '@nestjs/common';
 
 import { PrismaService } from '@/infrastructure/database/prisma.service';
+import { accessibleRoomWhere } from '@/rooms/infrastructure/prisma-rooms.repository';
 import type {
   SearchRepository,
   SearchScope,
@@ -243,14 +244,22 @@ export class PrismaSearchRepository implements SearchRepository {
     return rows.flatMap(toFile);
   }
 
-  async issues(scope: SearchScope, terms: string[], limit: number) {
+  async issues(
+    viewerId: string,
+    scope: SearchScope,
+    terms: string[],
+    limit: number
+  ) {
     if (terms.length === 0 || scope.hasFile) return [];
     const where: Prisma.IssueWhereInput = {
       organizationId: scope.organizationId,
       roomId: { in: scope.roomIds },
       deletedAt: null,
       room: {
-        organizationId: scope.organizationId,
+        ...accessibleRoomWhere({
+          organizationId: scope.organizationId,
+          userId: viewerId,
+        }),
         issuePrefix: { not: null },
       },
       ...(scope.authorIds.length > 0 && {

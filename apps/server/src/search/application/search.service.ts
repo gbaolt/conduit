@@ -120,7 +120,7 @@ export class SearchService {
 
     // Issues come from Postgres alone, so an edit or a lost room shows at once, whatever the index holds.
     const [issues, indexed] = await Promise.all([
-      this.search.issues(scope, terms, limit),
+      this.search.issues(viewer.userId, scope, terms, limit),
       this.indexed(viewer.organizationId, scope, text, limit),
     ]);
     return { ...result, ...indexed, issues };
