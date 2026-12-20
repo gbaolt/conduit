@@ -31,6 +31,7 @@ import {
   canvasMarkdownOf,
   createCanvasExtension,
 } from '../lib/canvas-extension';
+import { CanvasIssueEmbedRenderer } from './canvas-issue-embed';
 import { CanvasMessageEmbedRenderer } from './canvas-message-embed';
 import { CANVAS_DIALOG_MOTION } from './canvas-save-version-dialog';
 
@@ -79,16 +80,18 @@ function CanvasHistoryPreviewDocument({
   // The renderer wraps the composer, so embed cards rendered through Lexical's decorator portals can read it.
   return (
     <CanvasMessageEmbedRenderer canvasId={version.canvasId}>
-      <LexicalExtensionComposer extension={extension} contentEditable={null}>
-        <CanvasHistoryPreviewEditorBridge onChange={onPreviewEditorChange} />
-        <ContentEditable
-          aria-label={`Version from ${savedFormat.format(version.createdAt)}`}
-          aria-readonly
-          className="min-h-[50dvh] pb-24 pl-8 leading-7 outline-none"
-        />
-        <CalloutPlugin />
-        <TogglePlugin />
-      </LexicalExtensionComposer>
+      <CanvasIssueEmbedRenderer>
+        <LexicalExtensionComposer extension={extension} contentEditable={null}>
+          <CanvasHistoryPreviewEditorBridge onChange={onPreviewEditorChange} />
+          <ContentEditable
+            aria-label={`Version from ${savedFormat.format(version.createdAt)}`}
+            aria-readonly
+            className="min-h-[50dvh] pb-24 pl-8 leading-7 outline-none"
+          />
+          <CalloutPlugin />
+          <TogglePlugin />
+        </LexicalExtensionComposer>
+      </CanvasIssueEmbedRenderer>
     </CanvasMessageEmbedRenderer>
   );
 }

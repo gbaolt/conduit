@@ -16,6 +16,7 @@ import { TogglePlugin } from '@/components/editor/plugins/toggle-plugin';
 import { useCanvasHeadings } from '../../hooks/use-canvas-headings';
 import { tryBuildCanvasPreviewEditor } from '../../lib/canvas-snapshot-preview';
 import { disposedEditors } from '../../lib/disposed-editors';
+import { CanvasIssueEmbedRenderer } from '../canvas-issue-embed';
 import { CanvasMessageEmbedRenderer } from '../canvas-message-embed';
 import { CanvasToc } from '../canvas-toc';
 
@@ -95,25 +96,27 @@ function CanvasSnapshotPreviewEditor({
 
   return (
     <CanvasMessageEmbedRenderer canvasId={canvasId}>
-      <LexicalExtensionEditorComposer
-        key={editor.getKey()}
-        initialEditor={editor}
-      >
-        <ContentEditable
-          aria-label={title}
-          aria-readonly
-          className="min-h-[50dvh] pb-24 pl-8 leading-7 outline-none"
-        />
-        <CanvasSnapshotPreviewToc
-          tocSlot={tocSlot}
-          compactTocSlot={compactTocSlot}
-        />
-        <LazyCodeHighlightPlugin />
-        <CodeBlockPlugin />
-        <LayoutPlugin />
-        <CalloutPlugin />
-        <TogglePlugin />
-      </LexicalExtensionEditorComposer>
+      <CanvasIssueEmbedRenderer>
+        <LexicalExtensionEditorComposer
+          key={editor.getKey()}
+          initialEditor={editor}
+        >
+          <ContentEditable
+            aria-label={title}
+            aria-readonly
+            className="min-h-[50dvh] pb-24 pl-8 leading-7 outline-none"
+          />
+          <CanvasSnapshotPreviewToc
+            tocSlot={tocSlot}
+            compactTocSlot={compactTocSlot}
+          />
+          <LazyCodeHighlightPlugin />
+          <CodeBlockPlugin />
+          <LayoutPlugin />
+          <CalloutPlugin />
+          <TogglePlugin />
+        </LexicalExtensionEditorComposer>
+      </CanvasIssueEmbedRenderer>
     </CanvasMessageEmbedRenderer>
   );
 }
