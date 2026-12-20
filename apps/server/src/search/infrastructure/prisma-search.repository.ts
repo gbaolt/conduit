@@ -245,36 +245,56 @@ export class PrismaSearchRepository implements SearchRepository {
 
   async issues(scope: SearchScope, terms: string[], limit: number) {
     if (terms.length === 0 || scope.hasFile) return [];
-    const rows = await this.db.issue.findMany({
-      where: {
+    const where: Prisma.IssueWhereInput = {
+      organizationId: scope.organizationId,
+      roomId: { in: scope.roomIds },
+      deletedAt: null,
+      room: {
         organizationId: scope.organizationId,
-        roomId: { in: scope.roomIds },
-        deletedAt: null,
-        room: {
-          organizationId: scope.organizationId,
-          issuePrefix: { not: null },
-        },
-        ...(scope.authorIds.length > 0 && {
-          creatorId: { in: scope.authorIds },
-        }),
-        ...createdIn(scope),
-        AND: terms.map(issueTermWhere),
+        issuePrefix: { not: null },
       },
-      include: issueInclude,
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-      take: limit,
+      ...(scope.authorIds.length > 0 && {
+        creatorId: { in: scope.authorIds },
+      }),
+      ...createdIn(scope),
+      AND: terms.map(issueTermWhere),
+    };
+    const keys = terms.flatMap((term) => {
+      const key = issueKeyOf(term);
+      return key ? [key] : [];
     });
-    const keys = new Set(
-      terms.flatMap((term) => {
-        const key = issueKeyOf(term);
-        return key ? [`${key.prefix}-${key.number}`] : [];
-      })
-    );
-    const hits = rows.map(toIssue);
-    return [
-      ...hits.filter((hit) => keys.has(hit.key)),
-      ...hits.filter((hit) => !keys.has(hit.key)),
-    ];
+    // Fetched apart so a key that other issues mention in their text still
+    // comes back when those issues fill the page.
+    const [exact, rows] = await Promise.all([
+      keys.length > 0
+        ? this.db.issue.findMany({
+            where: {
+              AND: [
+                where,
+                {
+                  OR: keys.map((key) => ({
+                    number: key.number,
+                    room: { issuePrefix: key.prefix },
+                  })),
+                },
+              ],
+            },
+            include: issueInclude,
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: limit,
+          })
+        : [],
+      this.db.issue.findMany({
+        where,
+        include: issueInclude,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: limit,
+      }),
+    ]);
+    const seen = new Set(exact.map((row) => row.id));
+    return [...exact, ...rows.filter((row) => !seen.has(row.id))]
+      .slice(0, limit)
+      .map(toIssue);
   }
 
   async channels(

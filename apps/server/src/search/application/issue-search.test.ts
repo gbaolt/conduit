@@ -155,6 +155,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       });
     });
 
+    it('keeps the issue with that ID when newer issues that mention it fill the page', async () => {
+      const target = await create(shared, { title: 'Pager rotation' });
+      for (let i = 0; i < 3; i++) {
+        await create(shared, { title: `Mentions ${target.key} round ${i}` });
+      }
+
+      const hits = await service
+        .query(bob, { text: target.key, limit: 2 })
+        .then((result) => result.issues);
+      expect(hits).toHaveLength(2);
+      expect(hits[0]).toMatchObject({ id: target.id, key: target.key });
+    });
+
     it('matches every word in the title or description, and follows edits at once', async () => {
       const issue = await create(shared, {
         title: 'Billing export',
