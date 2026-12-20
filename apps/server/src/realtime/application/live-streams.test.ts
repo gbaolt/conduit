@@ -10,12 +10,13 @@ describe('queryFor', () => {
     { kind: 'conversation', roomId: 'r1', since },
     { kind: 'thread', roomId: 'r1', parentId: 'm1', since },
   ] as const)(
-    'reads the $kind room from its database column and names it roomId',
+    'projects roomId and the issue card reference for $kind messages',
     (stream) => {
       const { sql } = queryFor(stream, viewer);
       const selected = sql.slice('SELECT '.length, sql.indexOf(' FROM'));
 
       expect(selected).toContain('"channelId" AS "roomId"');
+      expect(selected.split(', ')).toContain('"issueId"');
       expect(selected.split(', ')).not.toContain('"roomId"');
     }
   );

@@ -100,6 +100,7 @@ import {
   listFilesContract,
 } from './contracts/files';
 import { healthCheckContract } from './contracts/health';
+import { issuesContract } from './contracts/issues';
 import {
   clearSavedMessagesContract,
   deleteMessageContract,
@@ -193,6 +194,7 @@ import {
 } from './contracts/workspace-settings';
 
 export const contract = {
+  issues: issuesContract,
   health: {
     check: healthCheckContract,
   },

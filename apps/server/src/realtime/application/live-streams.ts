@@ -9,6 +9,7 @@ const MESSAGE_COLUMNS = [
   'authorId',
   'clientId',
   'parentId',
+  'issueId',
   'alsoSentToChannel',
   'body',
   'mentionedUserIds',
