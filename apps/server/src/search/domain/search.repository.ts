@@ -1,5 +1,6 @@
 import type {
   ChannelHit,
+  IssueHit,
   ListedFile,
   MessageHit,
   PersonHit,
@@ -60,6 +61,19 @@ export abstract class SearchRepository {
     scope: SearchScope,
     limit: number
   ): Promise<ListedFile[]>;
+
+  /**
+   * Live issues in scope that match every term, in the title, the description, or as an ID such as `ENG-42`.
+   * An exact ID first, then the most recently changed. `from:` matches the creator. `has:file` matches none.
+   * Rechecks that `viewerId` reads each issue's room in the same statement, so access lost after the scope
+   * was resolved still hides the issue.
+   */
+  abstract issues(
+    viewerId: string,
+    scope: SearchScope,
+    terms: string[],
+    limit: number
+  ): Promise<IssueHit[]>;
 
   /** Unarchived channels among `roomIds` whose names contain `text`. */
   abstract channels(

@@ -84,6 +84,7 @@ export class SearchService {
     const text = terms.join(' ');
     const result: SearchOutput = {
       messages: [],
+      issues: [],
       files: [],
       channels: [],
       people: [],
@@ -117,10 +118,25 @@ export class SearchService {
       return result;
     }
 
+    // Issues come from Postgres alone, so an edit or a lost room shows at once, whatever the index holds.
+    const [issues, indexed] = await Promise.all([
+      this.search.issues(viewer.userId, scope, terms, limit),
+      this.indexed(viewer.organizationId, scope, text, limit),
+    ]);
+    return { ...result, ...indexed, issues };
+  }
+
+  /** The messages and files the index suggests, read back from Postgres, or `indexed: false` when it can't be reached. */
+  private async indexed(
+    organizationId: string,
+    scope: SearchScope,
+    text: string,
+    limit: number
+  ): Promise<Pick<SearchOutput, 'messages' | 'files' | 'indexed'>> {
     try {
       const [messageHits, fileHits] = await Promise.all(
         (['message', 'file'] as const).map((kind) =>
-          this.index.query(viewer.organizationId, {
+          this.index.query(organizationId, {
             text,
             filter: indexFilter(kind, scope),
             topK: limit * OVERFETCH,
@@ -132,15 +148,17 @@ export class SearchService {
         this.search.messages(scope, targetIds(messageHits!)),
         this.search.files(scope, targetIds(fileHits!)),
       ]);
-      result.messages = messages.slice(0, limit);
-      result.files = files.slice(0, limit);
+      return {
+        messages: messages.slice(0, limit),
+        files: files.slice(0, limit),
+        indexed: true,
+      };
     } catch (error) {
       this.logger.warn(
         `Search index query failed: ${error instanceof Error ? error.message : String(error)}`
       );
-      result.indexed = false;
+      return { messages: [], files: [], indexed: false };
     }
-    return result;
   }
 
   /**

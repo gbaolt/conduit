@@ -35,7 +35,7 @@ export const feedQuery = ({ filter, sources, q }: FeedListInput) => {
   });
 };
 
-/** The `feed` stream's rows, one per unread item. Only the stream writes it, so there is no fetch. */
+/** The `feed` stream's rows: unread items and visible issue assignments. Only the stream writes it, so there is no fetch. */
 export const feedUnreadQuery = queryOptions<FeedStreamRow[]>({
   queryKey: ['live', 'feed'],
   queryFn: skipToken,

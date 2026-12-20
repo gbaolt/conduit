@@ -1,13 +1,15 @@
 import { z } from 'zod';
 
+import { IssueStatusSchema } from '@/schemas/issues';
 import { RoomKindSchema } from '@/schemas/rooms';
 
-/** The four things that put an item in a member's Activity. */
+/** The things that put an item in a member's Activity. */
 export const ActivityKindSchema = z.enum([
   'mention',
   'thread_reply',
   'reaction',
   'room_add',
+  'issue_assigned',
 ]);
 export type ActivityKind = z.infer<typeof ActivityKindSchema>;
 
@@ -50,7 +52,7 @@ export const FeedEntrySchema = z.object({
     name: z.string(),
     image: z.string().nullable(),
   }),
-  /** Absent for a channel add. */
+  /** Absent for a channel add. An issue assignment carries the issue's card. */
   message: z
     .object({
       id: z.string(),
@@ -61,6 +63,15 @@ export const FeedEntrySchema = z.object({
     .optional(),
   /** Set for a reaction. */
   emoji: z.string().optional(),
+  /** Set for an issue assignment: the issue as it is now, not as it was when assigned. */
+  issue: z
+    .object({
+      id: z.string(),
+      key: z.string(),
+      title: z.string(),
+      status: IssueStatusSchema,
+    })
+    .optional(),
   /** What the model judged, once it did. Only mentions and replies are judged. */
   urgency: ActivityUrgencySchema.optional(),
   urgencyReason: z.string().optional(),
@@ -91,11 +102,17 @@ export const MarkFeedReadInputSchema = z.object({
   ids: z.array(z.string()).min(1).max(FEED_PAGE_MAX),
 });
 
-/** One row of the `feed` stream: an unread item in a room the caller is still in. */
+/**
+ * One row of the `feed` stream: an unread item in a room the caller is still in, or an issue assignment the
+ * caller can still see, read or not. `issueRevision` is the assigned issue's revision, so an edit, a deletion
+ * or lost access changes the rows without the stream carrying any of the issue's content.
+ */
 export const FeedStreamRowSchema = z.object({
   id: z.string(),
   roomId: z.string(),
   createdAt: z.coerce.date(),
+  readAt: z.coerce.date().nullable(),
+  issueRevision: z.coerce.number().nullable(),
 });
 export type FeedStreamRow = z.infer<typeof FeedStreamRowSchema>;
 

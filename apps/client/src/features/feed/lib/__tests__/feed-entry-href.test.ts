@@ -38,4 +38,15 @@ describe('feedEntryHref', () => {
       '/channels/r1'
     );
   });
+
+  it('opens an assigned issue in the Issues tab of its channel', () => {
+    const assigned = entry({
+      kind: 'issue_assigned',
+      issue: { id: 'i1', key: 'ENG-42', title: 'Ship', status: 'TODO' },
+    });
+
+    expect(feedEntryHref(assigned)).toBe(
+      '/channels/r1?tab=issues&issue=ENG-42'
+    );
+  });
 });
