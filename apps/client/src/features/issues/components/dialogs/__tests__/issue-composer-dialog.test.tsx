@@ -209,6 +209,18 @@ const channelSource: IssueComposerSource = {
   roomKind: 'channel',
   roomName: 'engineering',
 };
+const randomChannelSource: IssueComposerSource = {
+  ...dmSource,
+  roomId: 'random',
+  roomKind: 'channel',
+  roomName: 'random',
+};
+const archivedChannelSource: IssueComposerSource = {
+  ...dmSource,
+  roomId: 'old',
+  roomKind: 'channel',
+  roomName: 'old-project',
+};
 const serverFields: IssueFields = {
   title: 'Login fails on Safari 18',
   description: 'Seen by three people',
@@ -249,7 +261,10 @@ async function openFrom(source: IssueComposerSource) {
   );
   const view = render(ui(true));
   await settle();
-  return { setOpen: (isOpen: boolean) => view.rerender(ui(isOpen)) };
+  return {
+    client,
+    setOpen: (isOpen: boolean) => view.rerender(ui(isOpen)),
+  };
 }
 
 const press = async (ref: string) => {
@@ -294,6 +309,74 @@ test('a DM source needs a channel before it can preview', async () => {
   ).toBeTruthy();
   expect(previewMutate).not.toHaveBeenCalled();
   expect(mutate).not.toHaveBeenCalled();
+});
+
+test('a source channel without Issues shows Choose a channel and blocks submit', async () => {
+  await openFrom(randomChannelSource);
+
+  expect(
+    screen.getByRole('combobox', { name: 'Channel' }).textContent
+  ).toContain('Choose a channel');
+  await press('Continue to preview');
+
+  expect(
+    await screen.findByText('Choose a channel.', {
+      selector: '[data-slot="field-error"]',
+    })
+  ).toBeTruthy();
+  expect(previewMutate).not.toHaveBeenCalled();
+  expect(mutate).not.toHaveBeenCalled();
+});
+
+test('an archived source channel starts with Choose a channel and blocks submit', async () => {
+  await openFrom(archivedChannelSource);
+
+  expect(
+    screen.getByRole('combobox', { name: 'Channel' }).textContent
+  ).toContain('Choose a channel');
+  await press('Continue to preview');
+
+  expect(
+    await screen.findByText('Choose a channel.', {
+      selector: '[data-slot="field-error"]',
+    })
+  ).toBeTruthy();
+  expect(previewMutate).not.toHaveBeenCalled();
+  expect(mutate).not.toHaveBeenCalled();
+});
+
+test('choosing a destination from a source channel without Issues goes to preview', async () => {
+  previewReturns();
+  await previewInOps(randomChannelSource);
+
+  expect(previewMutate).toHaveBeenCalledTimes(1);
+  expect(previewMutate.mock.calls[0]![0]).toEqual({
+    roomId: 'ops',
+    sourceMessageId: 'message-1',
+    fields: expect.objectContaining({ title: 'Login fails on Safari' }),
+  });
+  expect(mutate).not.toHaveBeenCalled();
+  expect(screen.getByRole('group', { name: 'Channel preview' })).toBeTruthy();
+});
+
+test('a channel list refetch keeps the chosen destination and draft', async () => {
+  const { client } = await openFrom(channelSource);
+  const picked = await setValue('Channel', 'operations');
+  expect(picked.ok, picked.error?.message).toBe(true);
+  await setValue('Title', 'Updated Safari bug');
+
+  await act(() => client.refetchQueries({ queryKey: ['channels'] }));
+  await settle();
+
+  expect(
+    screen.getByRole('combobox', { name: 'Channel' }).textContent
+  ).toContain('operations');
+  expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
+    'Updated Safari bug'
+  );
+  expect(
+    screen.getByRole('button', { name: 'Preview in #operations' })
+  ).toBeTruthy();
 });
 
 test('the channel picker lists only open channels with Issues where the viewer can post', async () => {

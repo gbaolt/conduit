@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useCreateIssue, usePreviewIssue } from '@/services/issues/hooks';
 
 import type { IssueComposerSource } from './issue-composer-dialog';
+import { useIssueDestinations } from './issue-destination-select';
 
 /** What the server will post, and the token that lets `create` post exactly that. */
 export type IssuePreview = {
@@ -31,9 +32,6 @@ const emptyFields: IssueFields = {
   labels: [],
 };
 
-const initialRoomId = (roomId?: string, source?: IssueComposerSource) =>
-  roomId ?? (source?.roomKind === 'channel' ? source.roomId : '');
-
 /**
  * The draft, the chosen channel and the preview. Filing a message into another room previews first, and any
  * change to the draft or the channel drops the preview, so a stale confirmation is never sent.
@@ -49,10 +47,18 @@ export function useIssueComposer({
 }) {
   const create = useCreateIssue();
   const previewIssue = usePreviewIssue();
+  const destinations = useIssueDestinations();
   const [requestKey] = useState(() => crypto.randomUUID());
-  const [destination, setDestination] = useState(() =>
-    initialRoomId(roomId, source)
+  const [chosenDestination, setChosenDestination] = useState<string | null>(
+    null
   );
+  const destination =
+    chosenDestination ??
+    roomId ??
+    (source?.roomKind === 'channel' &&
+    destinations.some((channel) => channel.id === source.roomId)
+      ? source.roomId
+      : '');
   const [fields, setFields] = useState<IssueFields>(() => ({
     ...emptyFields,
     title: source?.initialTitle ?? '',
@@ -71,7 +77,7 @@ export function useIssueComposer({
     setFields((current) => ({ ...current, ...patch }));
   };
   const changeDestination = (next: string) => {
-    setDestination(next);
+    setChosenDestination(next);
     setChannelMissing(false);
     change({ assigneeId: null, labels: [] });
   };
