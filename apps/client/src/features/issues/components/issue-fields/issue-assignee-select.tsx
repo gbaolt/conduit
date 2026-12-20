@@ -16,7 +16,10 @@ import { useState } from 'react';
 import { UserAvatar } from '@/components/user-avatar';
 
 import { useIssueMembers } from '../issues-tab/use-issue-member';
-import { issueFieldTrigger } from './issue-field-trigger';
+import {
+  issueFieldTrigger,
+  useComboboxTriggerFocus,
+} from './issue-field-trigger';
 
 const UNASSIGNED = '';
 
@@ -35,7 +38,7 @@ export function IssueAssigneeSelect({
 }) {
   const members = useIssueMembers(roomId) ?? [];
   const [query, setQuery] = useState('');
-  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const { trigger, setTrigger, onOpenChange } = useComboboxTriggerFocus();
   const nameOf = (id: string) =>
     id === UNASSIGNED
       ? 'Unassigned'
@@ -49,8 +52,10 @@ export function IssueAssigneeSelect({
       itemToLabel={nameOf}
       query={query}
       onQueryChange={setQuery}
-      onOpenChange={(open) => open && setQuery('')}
-      onOpenChangeComplete={(open) => !open && trigger?.focus()}
+      onOpenChange={(open, details) => {
+        onOpenChange(open, details);
+        if (open) setQuery('');
+      }}
       onValueChange={(next) =>
         onValueChange(typeof next === 'string' && next ? next : null)
       }
