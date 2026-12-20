@@ -12,26 +12,21 @@ import { use } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { IssueEmbedRenderer } from '@/components/editor/nodes/issue-embed-node';
+import { canvasIssueQuery } from '@/services/canvases/queries';
 
 import { CanvasIssueEmbedRenderer } from '../canvas-issue-embed';
 
 const { fetchIssue, session } = vi.hoisted(() => ({
-  fetchIssue: vi.fn<(id: string) => Promise<Issue>>(),
+  fetchIssue: vi.fn<(input: { id: string }) => Promise<Issue>>(),
   session: { userId: 'viewer-1' },
 }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/channels/r1' }));
-vi.mock('@/services/canvases/queries', () => ({
-  canvasIssueQuery: (issueId: string) =>
-    queryOptions({
-      queryKey: ['issues', 'get', issueId],
-      queryFn: () => fetchIssue(issueId),
-      retry: false,
-      gcTime: 0,
-      staleTime: 0,
-      refetchOnMount: 'always',
-    }),
-}));
+vi.mock('@/lib/orpc', async () => {
+  const { createTanstackQueryUtils } = await import('@orpc/tanstack-query');
+  const client = { issues: { get: fetchIssue } };
+  return { client, orpc: createTanstackQueryUtils(client) };
+});
 vi.mock('@/services/auth/queries', () => ({
   sessionQuery: queryOptions({
     queryKey: ['session'],
@@ -91,7 +86,11 @@ beforeEach(() => {
   session.userId = 'viewer-1';
   fetchIssue.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 it('shows the live key, title, status and assignee, and opens the issue by its key', async () => {
   fetchIssue.mockResolvedValue(issue);
@@ -106,7 +105,11 @@ it('shows the live key, title, status and assignee, and opens the issue by its k
   expect(card.textContent).toContain('Maya Chen');
 
   fetchIssue.mockResolvedValue({ ...issue, status: 'DONE', revision: 4 });
-  await act(() => queryClient.invalidateQueries({ queryKey: ['issues'] }));
+  await act(() =>
+    queryClient.invalidateQueries({
+      queryKey: canvasIssueQuery('issue-42').queryKey,
+    })
+  );
   expect(
     (await screen.findByRole('group', { name: /ENG-42/ })).textContent
   ).toContain('Done');
@@ -129,21 +132,24 @@ it('reads a missing, deleted or unreadable issue as Issue unavailable, with noth
   expect(document.querySelector('a')).toBeNull();
 });
 
-it('hides the card once a refresh finds the viewer lost access', async () => {
+it('hides the card and clears cached issue data immediately once a refresh finds the viewer lost access', async () => {
   fetchIssue.mockResolvedValue(issue);
   const { queryClient } = renderEmbed();
+  const { queryKey } = canvasIssueQuery('issue-42');
   await screen.findByRole('group', { name: /ENG-42/ });
+  expect(queryClient.getQueryData(queryKey)).toEqual(issue);
 
   fetchIssue.mockRejectedValue(new Error('NOT_FOUND'));
-  await act(() => queryClient.invalidateQueries({ queryKey: ['issues'] }));
+  await act(() => queryClient.invalidateQueries({ queryKey }));
 
   expect(await screen.findByText('Issue unavailable')).toBeTruthy();
+  expect(queryClient.getQueryData(queryKey)).toBeNull();
   expect(document.body.textContent).not.toMatch(/ENG-42|Ship the invite flow/);
 });
 
 it('never flashes a copy cached for another viewer before its own check answers', async () => {
   const queryClient = new QueryClient();
-  queryClient.setQueryData(['issues', 'get', 'issue-42'], issue);
+  queryClient.setQueryData(canvasIssueQuery('issue-42').queryKey, issue);
   fetchIssue.mockReturnValue(new Promise(() => {}));
   renderEmbed(queryClient);
 
@@ -167,4 +173,48 @@ it('checks again when the viewer changes, and shows nothing of the earlier answe
     await screen.findByRole('status', { name: 'Loading issue' })
   ).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/ENG-42|Ship the invite flow/);
+});
+
+it('only polls while the embed is intersecting the viewport', async () => {
+  let notify: ((entries: IntersectionObserverEntry[]) => void) | null = null;
+  class StubIntersectionObserver {
+    constructor(callback: (entries: IntersectionObserverEntry[]) => void) {
+      notify = callback;
+    }
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('IntersectionObserver', StubIntersectionObserver);
+  vi.useFakeTimers();
+
+  fetchIssue.mockResolvedValue(issue);
+  renderEmbed();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(fetchIssue).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    notify?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(120_000);
+  });
+  expect(fetchIssue).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    notify?.([{ isIntersecting: true } as IntersectionObserverEntry]);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+  });
+  expect(fetchIssue).toHaveBeenCalledTimes(2);
+
+  act(() => {
+    notify?.([{ isIntersecting: false } as IntersectionObserverEntry]);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(120_000);
+  });
+  expect(fetchIssue).toHaveBeenCalledTimes(2);
 });

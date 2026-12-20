@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe('canvasIssueQuery', () => {
-  it('revalidates a cached issue on mount and exposes a failed access check without retrying', async () => {
+  it('revalidates a cached issue on mount and clears cached data on a failed access check without retrying', async () => {
     const options = canvasIssueQuery(issue.id);
     queryClient.setQueryData(options.queryKey, issue);
     get.mockRejectedValue({ code: 'NOT_FOUND' });
@@ -51,14 +51,14 @@ describe('canvasIssueQuery', () => {
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0]?.[0]).toEqual({ id: issue.id });
     expect(observer.getCurrentResult()).toMatchObject({
-      isError: true,
+      data: null,
       isFetchedAfterMount: true,
-      error: { code: 'NOT_FOUND' },
     });
+    expect(queryClient.getQueryData(options.queryKey)).toBeNull();
     stop();
   });
 
-  it('refreshes every card field within 15 seconds without a room subscription', async () => {
+  it('refreshes every card field within 60 seconds without a room subscription', async () => {
     get.mockResolvedValue(issue);
     const observer = new QueryObserver(queryClient, canvasIssueQuery(issue.id));
     const stop = observer.subscribe(() => {});
@@ -74,30 +74,44 @@ describe('canvasIssueQuery', () => {
       revision: 2,
     };
     get.mockResolvedValue(changed);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(get).toHaveBeenCalledTimes(2);
     expect(observer.getCurrentResult().data).toEqual(changed);
     stop();
   });
 
   it.each(['deletion', 'revocation'])(
-    'reports %s on the next bounded refresh',
+    'clears cached data to null on %s on the next bounded refresh while mounted',
     async () => {
       get.mockResolvedValue(issue);
-      const observer = new QueryObserver(
-        queryClient,
-        canvasIssueQuery(issue.id)
-      );
+      const options = canvasIssueQuery(issue.id);
+      const observer = new QueryObserver(queryClient, options);
       const stop = observer.subscribe(() => {});
       await vi.advanceTimersByTimeAsync(1);
-      expect(observer.getCurrentResult().isSuccess).toBe(true);
+      expect(observer.getCurrentResult().data).toEqual(issue);
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(issue);
       get.mockRejectedValue({ code: 'NOT_FOUND' });
-      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(60_000);
       expect(get).toHaveBeenCalledTimes(2);
-      expect(observer.getCurrentResult().isError).toBe(true);
+      expect(observer.getCurrentResult().data).toBeNull();
+      expect(queryClient.getQueryData(options.queryKey)).toBeNull();
       stop();
     }
   );
+
+  it('skips interval polling when poll is false', async () => {
+    get.mockResolvedValue(issue);
+    const observer = new QueryObserver(
+      queryClient,
+      canvasIssueQuery(issue.id, { poll: false })
+    );
+    const stop = observer.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(get).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(get).toHaveBeenCalledTimes(1);
+    stop();
+  });
 
   it('responds to existing issue invalidation keys and forgets data after closing', async () => {
     get.mockResolvedValue(issue);

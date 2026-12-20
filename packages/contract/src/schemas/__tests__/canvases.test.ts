@@ -77,6 +77,7 @@ describe('canvas issue references', () => {
   );
 
   it.each([
+    { ...embed, issueId: '' },
     { ...embed, issueId: 1 },
     { ...embed, issueId: undefined },
     { ...embed, version: 2 },
@@ -95,6 +96,7 @@ describe('canvas issue references', () => {
       'metadata',
     ].map((field) => ({ ...embed, [field]: 'private issue data' })),
   ])('rejects malformed or expanded issue nodes: %j', (node) => {
+    expect(CanvasIssueEmbedSchema.safeParse(node).success).toBe(false);
     expect(CanvasSnapshotSchema.safeParse(snapshotOf(node)).success).toBe(
       false
     );

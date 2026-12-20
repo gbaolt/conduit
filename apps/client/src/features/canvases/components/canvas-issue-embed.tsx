@@ -5,7 +5,13 @@ import { Card } from '@conduit/ui/components/card';
 import { Skeleton } from '@conduit/ui/components/skeleton';
 import { IconExternalLink, IconLock } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useCallback } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { IssueEmbedRenderer } from '@/components/editor/nodes/issue-embed-node';
 import { UserAvatar } from '@/components/user-avatar';
@@ -92,17 +98,41 @@ function CanvasIssueEmbedCard({ issue }: { issue: Issue }) {
   );
 }
 
+function useElementVisible() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  );
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries.at(-1);
+      if (entry) setVisible(entry.isIntersecting);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return { ref, visible };
+}
+
 /**
  * An issue embedded in a canvas, loaded for the viewer with their own access. It shows only data fetched since
  * it mounted, so a copy cached for an earlier viewer or before access changed never flashes on screen.
  */
 export function CanvasIssueEmbed({ issueId }: { issueId: string }) {
-  const issue = useQuery(canvasIssueQuery(issueId));
+  const { ref, visible } = useElementVisible();
+  const issue = useQuery(canvasIssueQuery(issueId, { poll: visible }));
 
-  if (issue.isError) return <CanvasIssueEmbedUnavailable />;
-  if (!issue.isFetchedAfterMount) return <CanvasIssueEmbedLoading />;
-  if (!issue.data) return <CanvasIssueEmbedUnavailable />;
-  return <CanvasIssueEmbedCard issue={issue.data} />;
+  let content: ReactNode;
+  if (issue.isError) content = <CanvasIssueEmbedUnavailable />;
+  else if (!issue.isFetchedAfterMount) content = <CanvasIssueEmbedLoading />;
+  else if (!issue.data) content = <CanvasIssueEmbedUnavailable />;
+  else content = <CanvasIssueEmbedCard issue={issue.data} />;
+
+  return <div ref={ref}>{content}</div>;
 }
 
 /** Renders every issue embed in the editor below it as a `CanvasIssueEmbed`, mounted again for each viewer. */

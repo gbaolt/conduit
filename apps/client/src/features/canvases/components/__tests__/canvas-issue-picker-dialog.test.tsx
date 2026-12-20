@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
 import type { Issue } from '@conduit/contract';
+import { Button } from '@conduit/ui/components/button';
 import {
   QueryClient,
   QueryClientProvider,
   queryOptions,
 } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { CanvasIssuePickerDialog } from '../canvas-issue-picker-dialog';
@@ -33,11 +41,11 @@ const issue = {
   status: 'TODO',
 } as Issue;
 
-function renderPicker() {
+function renderPicker(queryClient = new QueryClient()) {
   const onPick = vi.fn<(issueId: string) => void>();
   const onOpenChange = vi.fn<(open: boolean) => void>();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <CanvasIssuePickerDialog
         open
         onOpenChange={onOpenChange}
@@ -45,7 +53,12 @@ function renderPicker() {
       />
     </QueryClientProvider>
   );
-  return { onPick, onOpenChange, input: screen.getByLabelText('Issue ID') };
+  return {
+    queryClient,
+    onPick,
+    onOpenChange,
+    input: screen.getByLabelText('Issue ID'),
+  };
 }
 
 beforeEach(() => {
@@ -91,6 +104,61 @@ it('asks nothing of the server for a half-typed ID, and answers the same for eve
 
   fireEvent.change(input, { target: { value: 'ENG-7' } });
   expect(await screen.findByText('No issue ENG-7')).toBeTruthy();
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(onPick).not.toHaveBeenCalled();
+});
+
+it('clears input and disables the query when closed via Escape', async () => {
+  fetchByKey.mockResolvedValue(issue);
+  const queryClient = new QueryClient();
+  const onPick = vi.fn<(issueId: string) => void>();
+
+  function ControlledPicker() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <Button onClick={() => setOpen(true)}>Reopen</Button>
+        <CanvasIssuePickerDialog
+          open={open}
+          onOpenChange={setOpen}
+          onPick={onPick}
+        />
+      </>
+    );
+  }
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ControlledPicker />
+    </QueryClientProvider>
+  );
+
+  const input = screen.getByLabelText('Issue ID');
+  fireEvent.change(input, { target: { value: 'ENG-42' } });
+  await screen.findByRole('button', { name: 'Embed ENG-42' });
+  expect(fetchByKey).toHaveBeenCalledTimes(1);
+
+  fireEvent.keyDown(input, { key: 'Escape' });
+  await act(() => queryClient.invalidateQueries({ queryKey: ['issues'] }));
+  expect(fetchByKey).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+  expect((screen.getByLabelText('Issue ID') as HTMLInputElement).value).toBe(
+    ''
+  );
+});
+
+it('does not embed on Enter after a failed refetch', async () => {
+  fetchByKey.mockResolvedValue(issue);
+  const { queryClient, onPick, input } = renderPicker();
+
+  fireEvent.change(input, { target: { value: 'ENG-42' } });
+  await screen.findByRole('button', { name: 'Embed ENG-42' });
+
+  fetchByKey.mockRejectedValue(new Error('NOT_FOUND'));
+  await act(() => queryClient.invalidateQueries({ queryKey: ['issues'] }));
+  expect(await screen.findByText('No issue ENG-42')).toBeTruthy();
+
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(onPick).not.toHaveBeenCalled();
 });

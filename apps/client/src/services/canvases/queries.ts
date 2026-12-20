@@ -2,6 +2,7 @@ import {
   CANVAS_EMBEDS_MAX,
   type CanvasScope,
   type EmbeddedMessage,
+  type Issue,
 } from '@conduit/contract';
 import { queryOptions } from '@tanstack/react-query';
 
@@ -19,16 +20,24 @@ export const canvasQuery = (canvasId: string) =>
   orpc.canvases.get.queryOptions({ input: { canvasId }, retry: false });
 
 /** Resolve each viewer's current access, including canvases without a channel live stream. */
-export const canvasIssueQuery = (issueId: string) =>
-  orpc.issues.get.queryOptions({
-    input: { id: issueId },
+export const canvasIssueQuery = (issueId: string, { poll = true } = {}) =>
+  queryOptions({
+    queryKey: orpc.issues.get.key({ input: { id: issueId } }),
+    queryFn: async ({ signal }): Promise<Issue | null> => {
+      try {
+        return await client.issues.get({ id: issueId }, { signal });
+      } catch (error) {
+        if (signal.aborted) throw error;
+        return null;
+      }
+    },
     retry: false,
     gcTime: 0,
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: 'always',
     refetchOnReconnect: 'always',
-    refetchInterval: 15_000,
+    refetchInterval: poll ? 60_000 : false,
     refetchIntervalInBackground: false,
   });
 

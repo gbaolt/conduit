@@ -69,7 +69,7 @@ export const CanvasIssueEmbedSchema = z.strictObject({
   type: z.literal('issue-embed'),
   version: z.literal(1),
   format: z.enum(['', 'left', 'start', 'center', 'right', 'end', 'justify']),
-  issueId: z.string(),
+  issueId: z.string().min(1),
 });
 export type CanvasIssueEmbed = z.infer<typeof CanvasIssueEmbedSchema>;
 

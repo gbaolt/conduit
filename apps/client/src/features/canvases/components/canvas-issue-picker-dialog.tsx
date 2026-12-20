@@ -104,21 +104,26 @@ export function CanvasIssuePickerDialog({
   onPick: (issueId: string) => void;
 }) {
   const [text, setText] = useState('');
-  const issueKey = issueKeyOf(useDebouncedValue(text, 250));
+  const debouncedKey = issueKeyOf(useDebouncedValue(text, 250));
+  const issueKey = open ? debouncedKey : null;
   const typedKey = issueKeyOf(text);
-  const { data: found } = useQuery({
+  const { data: found, isSuccess } = useQuery({
     ...issueQuery(issueKey ?? ''),
-    enabled: issueKey !== null,
+    enabled: open && issueKey !== null,
   });
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) setText('');
+    onOpenChange(nextOpen);
+  };
 
   const pick = (issue: Issue) => {
     onPick(issue.id);
-    onOpenChange(false);
-    setText('');
+    handleOpenChange(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Embed an issue</DialogTitle>
@@ -133,7 +138,12 @@ export function CanvasIssuePickerDialog({
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && found && found.key === typedKey)
+            if (
+              event.key === 'Enter' &&
+              isSuccess &&
+              found &&
+              found.key === typedKey
+            )
               pick(found);
           }}
         />
