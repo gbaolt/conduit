@@ -125,9 +125,9 @@ def _open_message_more_menu(article):
 def _close_filter_menu(page):
     menu = page.get_by_role("menu")
     page.keyboard.press("Escape")
-    if menu.count() > 0:
-        page.keyboard.press("Escape")
-    expect(menu).to_be_hidden(timeout=ACTION_TIMEOUT)
+    expect(menu).to_have_count(1, timeout=ACTION_TIMEOUT)
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0, timeout=ACTION_TIMEOUT)
 
 
 def _create_channel(page, name, private=False):
