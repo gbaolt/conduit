@@ -1,17 +1,16 @@
 import type { ListIssuesInput } from '@conduit/contract';
-import { Button } from '@conduit/ui/components/button';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
+import {
+  IssueListError,
+  IssueListLoadMore,
+  IssueListSkeleton,
+} from '../issue-list-states';
 import { IssueBoard } from './issue-board';
 import { IssueList } from './issue-list';
-import {
-  IssuesTabEmpty,
-  IssuesTabError,
-  IssuesTabFilteredEmpty,
-  IssuesTabSkeleton,
-} from './issues-tab-states';
+import { IssuesTabEmpty, IssuesTabFilteredEmpty } from './issues-tab-states';
 import type { IssueView } from './use-issue-filters';
 
 /**
@@ -42,10 +41,10 @@ export function IssuesTabContent({
   const query = useInfiniteQuery(roomIssuesQuery(roomId, filters));
   const issues = flattenIssues(query.data);
 
-  if (query.isError && !query.isFetchNextPageError) {
-    return <IssuesTabError onRetry={() => void query.refetch()} />;
+  if (query.isError && !query.data) {
+    return <IssueListError onRetry={() => void query.refetch()} />;
   }
-  if (!query.data) return <IssuesTabSkeleton />;
+  if (!query.data) return <IssueListSkeleton />;
   if (view === 'list' && issues.length === 0 && !query.hasNextPage) {
     return filters ? (
       <IssuesTabFilteredEmpty onClear={onClearFilters} />
@@ -70,18 +69,7 @@ export function IssuesTabContent({
           canEdit={canEdit}
         />
       )}
-      {query.hasNextPage && (
-        <div className="flex justify-center p-4">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          >
-            Load more
-          </Button>
-        </div>
-      )}
+      <IssueListLoadMore query={query} />
     </>
   );
 }

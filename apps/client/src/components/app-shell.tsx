@@ -7,6 +7,7 @@ import {
 } from '@conduit/ui/components/sidebar';
 import {
   IconBell,
+  IconCircleDot,
   IconDots,
   IconFolder,
   IconHome,
@@ -51,6 +52,7 @@ const railItems: {
     icon: IconBell,
     badge: <FeedUnreadBadge />,
   },
+  { href: '/issues', label: 'Issues', icon: IconCircleDot },
   { href: '/files', label: 'Files', icon: IconFolder },
   { href: '/canvases', label: 'Canvases', icon: IconLayoutBoard },
   { href: '#', label: 'More', icon: IconDots },

@@ -79,6 +79,7 @@ export const RoomSchema = z.object({
   createdAt: z.coerce.date(),
   membership: RoomMembershipSchema.nullable(),
   archivedByName: z.string().nullable(),
+  issuePrefix: z.string().nullable().optional(),
 });
 export type Room = z.infer<typeof RoomSchema>;
 

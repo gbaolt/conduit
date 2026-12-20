@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   firstLink,
+  formatMentions,
   linksIn,
   MESSAGE_BODY_MAX,
   MessageBodySchema,
@@ -83,6 +84,22 @@ describe('linksIn', () => {
     expect([
       ...linksIn('[docs](https://first.test/doc), <http://second.test>!'),
     ]).toEqual(['https://first.test/doc', 'http://second.test']);
+  });
+});
+
+describe('formatMentions', () => {
+  it('replaces known mentions with @name and unknown ones with @id', () => {
+    expect(formatMentions('Hi <@u1> and <@u2>', { u1: 'Ada' })).toBe(
+      'Hi @Ada and @u2'
+    );
+  });
+
+  it('preserves newlines and markdown structure', () => {
+    const body =
+      'Summary for <@u1>\n\n- **first** item\n- [link](https://x.test)';
+    expect(formatMentions(body, { u1: 'Ada' })).toBe(
+      'Summary for @Ada\n\n- **first** item\n- [link](https://x.test)'
+    );
   });
 });
 

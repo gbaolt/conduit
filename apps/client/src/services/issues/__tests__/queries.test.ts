@@ -1,6 +1,7 @@
-import type { Issue } from '@conduit/contract';
+// @vitest-environment jsdom
+import { type Issue, IssueSchema } from '@conduit/contract';
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   findCachedIssue,
@@ -9,7 +10,81 @@ import {
   patchCachedIssue,
   roomIssuesQuery,
   storeIssue,
+  workspaceIssuesQuery,
 } from '../queries';
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('workspaceIssuesQuery', () => {
+  it.each(['assigned', 'created', 'unassigned'] as const)(
+    'loads %s issues across rooms and follows cursors until the last page',
+    async (scope) => {
+      const first = IssueSchema.parse({
+        ...issue('i1', 'ENG-1'),
+        description: '',
+        number: 1,
+        creatorId: 'creator',
+        rootId: 'root',
+        sourceMessageId: null,
+        labels: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const second = { ...first, id: 'i2', key: 'OPS-1', roomId: 'other-room' };
+      const inputs: unknown[] = [];
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const request = new Request(input, init);
+        const body = await request.json();
+        inputs.push(body);
+        expect(new URL(request.url).pathname).toBe('/issues/list');
+        return Response.json(
+          body.cursor
+            ? { issues: [second], nextCursor: null }
+            : { issues: [first], nextCursor: 'next-page' }
+        );
+      });
+      const queryClient = new QueryClient();
+      try {
+        const result = await queryClient.fetchInfiniteQuery({
+          ...workspaceIssuesQuery(scope),
+          pages: 3,
+        });
+        expect(result.pages.map((page) => page.issues)).toEqual([
+          [first],
+          [second],
+        ]);
+        expect(inputs).toEqual([
+          { scope, limit: 100 },
+          { scope, cursor: 'next-page', limit: 100 },
+        ]);
+        expect(result.pageParams).toEqual([undefined, 'next-page']);
+      } finally {
+        queryClient.clear();
+      }
+    }
+  );
+
+  it('keeps each workspace scope and room list in a separate cache entry', () => {
+    const queryClient = new QueryClient();
+    const scopes = ['assigned', 'created', 'unassigned'] as const;
+    for (const scope of scopes) {
+      queryClient.setQueryData(workspaceIssuesQuery(scope).queryKey, {
+        pages: [{ issues: [issue(scope, `${scope}-1`)], nextCursor: null }],
+        pageParams: [undefined],
+      });
+    }
+    for (const scope of scopes) {
+      expect(
+        queryClient.getQueryData(workspaceIssuesQuery(scope).queryKey)?.pages[0]
+          ?.issues[0]?.id
+      ).toBe(scope);
+    }
+    expect(
+      queryClient.getQueryData(roomIssuesQuery('room').queryKey)
+    ).toBeUndefined();
+    queryClient.clear();
+  });
+});
 
 const issue = (id: string, key: string): Issue =>
   ({
