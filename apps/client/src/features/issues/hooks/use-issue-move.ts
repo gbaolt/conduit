@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { conflictOf, useUpdateIssue } from '@/services/issues/hooks';
 
-import type { IssuePatch } from '../../lib/issue-commands';
+import type { IssuePatch } from '../lib/issue-commands';
 
 export type IssueConflict = {
   /** The issue that won, from the server's conflict reply. */

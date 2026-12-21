@@ -4,8 +4,8 @@ import { Textarea } from '@conduit/ui/components/textarea';
 import { cn } from '@conduit/ui/lib/utils';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 
-import { useIssueDraft } from './use-issue-draft';
-import { useIssuePatch } from './use-issue-patch';
+import { useIssueDraft } from '../../hooks/use-issue-draft';
+import { useIssuePatch } from '../../hooks/use-issue-patch';
 
 const quiet = (canEdit: boolean) =>
   cn(

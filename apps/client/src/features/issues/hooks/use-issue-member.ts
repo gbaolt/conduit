@@ -1,3 +1,5 @@
+'use client';
+
 import type { WorkspaceMember } from '@conduit/contract';
 import { useQuery } from '@tanstack/react-query';
 
@@ -10,15 +12,18 @@ export const activeMembers = (members: WorkspaceMember[]) =>
 export function useIssueMembers(roomId: string) {
   const { data: room } = useQuery(roomQuery(roomId));
   const isPublic = room?.visibility === 'public';
+
   const workspace = useQuery({
     ...membersQuery,
     enabled: isPublic,
     select: activeMembers,
   });
+
   const channel = useQuery({
     ...roomMembersQuery(roomId),
     enabled: !!room && !isPublic,
   });
+
   return isPublic ? workspace.data : channel.data;
 }
 

@@ -2,7 +2,7 @@ import type { IssueEvent } from '@conduit/contract';
 
 import { UserAvatar } from '@/components/user-avatar';
 
-import { useIssueMember } from '../issues-tab/use-issue-member';
+import { useIssueMember } from '../../hooks/use-issue-member';
 import { IssueHistoryChange } from './issue-history-change';
 
 const timeFormat = new Intl.DateTimeFormat('en-US', {

@@ -4,12 +4,12 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
+import { useIssueMembers } from '../../hooks/use-issue-member';
 import {
   type IssueFilterControls,
   uniqueLabels,
 } from '../../lib/issue-filters';
 import { IssueFilterChips, IssueFilterMenu } from '../issue-filters';
-import { useIssueMembers } from './use-issue-member';
 
 /** The channel's labels with ids, from the unfiltered list so a filter never hides the other choices. */
 function useRoomLabels(roomId: string) {

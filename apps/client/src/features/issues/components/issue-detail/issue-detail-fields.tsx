@@ -9,13 +9,13 @@ import { cn } from '@conduit/ui/lib/utils';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 
+import { useIssuePatch } from '../../hooks/use-issue-patch';
 import { isIssueOverdue } from '../../lib/issue-fields';
 import { IssueAssigneeSelect } from '../issue-fields/issue-assignee-select';
 import { IssueDueDatePicker } from '../issue-fields/issue-due-date-picker';
 import { IssueLabelsSelect } from '../issue-fields/issue-labels-select';
 import { IssuePrioritySelect } from '../issue-fields/issue-priority-select';
 import { IssueStatusSelect } from '../issue-fields/issue-status-select';
-import { useIssuePatch } from './use-issue-patch';
 
 // A plain inline trigger: sized to its value, with the trailing chevron hidden.
 const inline =

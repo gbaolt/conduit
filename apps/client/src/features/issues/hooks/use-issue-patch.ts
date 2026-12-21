@@ -1,3 +1,5 @@
+'use client';
+
 import type { Issue, UpdateIssueInput } from '@conduit/contract';
 
 import { useUpdateIssue } from '@/services/issues/hooks';

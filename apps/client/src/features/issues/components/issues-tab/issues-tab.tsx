@@ -7,6 +7,8 @@ import { useRef, useState } from 'react';
 
 import { roomTabsQuery } from '@/services/room-tabs/queries';
 
+import { useIssueAccess } from '../../hooks/use-issue-access';
+import { useIssueFilters } from '../../hooks/use-issue-filters';
 import { issueParams } from '../../lib/issue-params';
 import { IssueComposerDialog } from '../dialogs/issue-composer-dialog';
 import { issueSelector } from './issue-command-scope';
@@ -21,8 +23,6 @@ import {
   IssuesTabArchivedBanner,
   IssuesTabToolbar,
 } from './issues-tab-toolbar';
-import { useIssueAccess } from './use-issue-access';
-import { useIssueFilters } from './use-issue-filters';
 
 /** A channel's Issues tab: the filtered list or board with the open issue beside it. */
 export function IssuesTab({ roomId }: { roomId: string }) {

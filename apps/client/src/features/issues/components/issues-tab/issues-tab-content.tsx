@@ -3,6 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
+import type { IssueView } from '../../hooks/use-issue-filters';
 import {
   IssueListError,
   IssueListLoadMore,
@@ -11,7 +12,6 @@ import {
 import { IssueBoard } from './issue-board';
 import { IssueList } from './issue-list';
 import { IssuesTabEmpty, IssuesTabFilteredEmpty } from './issues-tab-states';
-import type { IssueView } from './use-issue-filters';
 
 /**
  * The issues area: loading, failed, empty, or the issues as a list or a board with a way to load more.

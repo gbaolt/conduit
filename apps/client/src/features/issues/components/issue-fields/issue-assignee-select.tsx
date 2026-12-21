@@ -16,7 +16,7 @@ import { useState } from 'react';
 
 import { UserAvatar } from '@/components/user-avatar';
 
-import { useIssueMembers } from '../issues-tab/use-issue-member';
+import { useIssueMembers } from '../../hooks/use-issue-member';
 import {
   issueFieldTrigger,
   useComboboxTriggerFocus,

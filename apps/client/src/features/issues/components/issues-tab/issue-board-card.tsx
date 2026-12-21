@@ -9,18 +9,18 @@ import { IconCalendar } from '@tabler/icons-react';
 import { type KeyboardEvent, type PointerEvent, useCallback } from 'react';
 
 import {
+  useIssueBoardState,
+  useIssueBoardTransfer,
+} from '../../hooks/use-issue-board';
+import { useIssueMember } from '../../hooks/use-issue-member';
+import {
   formatDueDate,
   issuePriorityLabels,
   issueStatusLabels,
 } from '../../lib/issue-fields';
 import { IssueLabelDot } from '../issue-fields/issue-label-dot';
 import { IssuePriorityIcon } from '../issue-priority-icon';
-import {
-  useIssueBoardState,
-  useIssueBoardTransfer,
-} from './issue-board-transfer';
 import { IssueRowAssignee } from './issue-list-row';
-import { useIssueMember } from './use-issue-member';
 
 /**
  * One issue on the board. A click or Enter opens it. On a board the viewer can edit, a mouse drag, a finger held

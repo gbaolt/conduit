@@ -7,7 +7,7 @@ import { type ReactNode, useState } from 'react';
 import { issueQuery } from '@/services/issues/queries';
 import { threadRootQuery } from '@/services/messages/queries';
 
-import { useIssueAccess } from '../issues-tab/use-issue-access';
+import { useIssueAccess } from '../../hooks/use-issue-access';
 import { IssueDeleteDialog } from './issue-delete-dialog';
 import { IssueDetailFields } from './issue-detail-fields';
 import { IssueDetailHeader } from './issue-detail-header';
