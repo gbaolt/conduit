@@ -252,3 +252,34 @@ test('after a view switch, closing focuses the card with the same key', async ()
     'Open ENG-1 Fix login'
   );
 });
+
+test('on narrow viewports, Assignee and Due date filters drill down in place inside one menu', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const { onUrlUpdate } = await renderTab();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+  await settle();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Assignee' }));
+  await settle();
+
+  expect(screen.getByRole('menuitem', { name: /Back/ })).toBeTruthy();
+  expect(screen.getAllByRole('menu')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Maya Chen/ }));
+  await settle();
+  expect(lastUrl(onUrlUpdate).get('assignee')).toBe('user-2');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+  await settle();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Due date' }));
+  await settle();
+  expect(screen.getByRole('menuitem', { name: /Back/ })).toBeTruthy();
+  expect(screen.getAllByRole('menu')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Overdue' }));
+  await settle();
+  expect(lastUrl(onUrlUpdate).get('due')).toBe('overdue');
+});
