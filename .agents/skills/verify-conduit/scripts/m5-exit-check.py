@@ -413,8 +413,8 @@ def _smoke_board_and_filters(ctx: M5Context):
 
     # 2b. Board pointer drag to a DIFFERENT column + List and Board filters
     page_a.get_by_role("tab", name="Issues").click()
-    expect(page_a.get_by_role("button", name="New issue")).to_be_visible(timeout=ACTION_TIMEOUT)
-    page_a.get_by_role("button", name="New issue").click()
+    expect(page_a.get_by_role("button", name="New issue").first).to_be_visible(timeout=ACTION_TIMEOUT)
+    page_a.get_by_role("button", name="New issue").first.click()
     dlg2 = page_a.get_by_role("dialog", name="New issue")
     expect(dlg2).to_be_visible(timeout=ACTION_TIMEOUT)
     drag_title = f"Board drag smoke {ctx.ts}"
@@ -568,7 +568,7 @@ def _smoke_search(ctx: M5Context):
     ctx.secret_url = _create_channel(page_a, ctx.secret_channel, private=True)
     _enable_issues(page_a, ctx.secret_channel, sec_prefix)
     page_a.get_by_role("tab", name="Issues").click()
-    page_a.get_by_role("button", name="New issue").click()
+    page_a.get_by_role("button", name="New issue").first.click()
     sec_dlg = page_a.get_by_role("dialog", name="New issue")
     secret_word = f"zephyrsec{ctx.ts}"
     ctx.sec_title = f"Secret audit {secret_word}"

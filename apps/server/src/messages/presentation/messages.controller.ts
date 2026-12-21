@@ -1,10 +1,15 @@
+import { performance } from 'node:perf_hooks';
+
 import { contract } from '@conduit/contract';
 import { Controller, Inject } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 import { waitUntil } from '@vercel/functions';
 
-import { authorized } from '@/infrastructure/orpc/authorized';
+import {
+  appendServerTiming,
+  authorized,
+} from '@/infrastructure/orpc/authorized';
 import { workspaceMember } from '@/infrastructure/orpc/workspace-member';
 import { arcjet } from '@/infrastructure/security/procedure.middleware';
 import { LinkPreviewsService } from '@/messages/application/link-previews.service';
@@ -75,17 +80,28 @@ export class MessagesController {
   send() {
     return implement(contract.messages.send)
       .use(authorized)
-      .use(arcjet.write)
-      .use(workspaceMember)
+      .use(arcjet.writeWithWorkspace)
       .handler(async ({ context, input }) => {
-        const sent = await this.messagesService.send(viewerOf(context), input);
-        // A null txid is a retried send, whose first send already fetched the preview.
-        if (sent.txid) {
-          waitUntil(this.linkPreviews.attach(sent.message));
-          waitUntil(this.notifications.dispatchMessage(sent.message));
-          waitUntil(this.searchSync.drainQuietly(context.organizationId));
+        const start = performance.now();
+        try {
+          const sent = await this.messagesService.send(
+            viewerOf(context),
+            input
+          );
+          // A null txid is a retried send, whose first send already fetched the preview.
+          if (sent.txid) {
+            waitUntil(this.linkPreviews.attach(sent.message));
+            waitUntil(this.notifications.dispatchMessage(sent.message));
+            waitUntil(this.searchSync.drainQuietly(context.organizationId));
+          }
+          return sent;
+        } finally {
+          appendServerTiming(
+            context.response,
+            'service',
+            performance.now() - start
+          );
         }
-        return sent;
       });
   }
 

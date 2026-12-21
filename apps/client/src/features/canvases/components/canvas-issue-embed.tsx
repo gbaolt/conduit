@@ -15,12 +15,20 @@ import {
 
 import { IssueEmbedRenderer } from '@/components/editor/nodes/issue-embed-node';
 import { UserAvatar } from '@/components/user-avatar';
+import {
+  CanvasIssueEmbedsLiveContext,
+  type CanvasIssueEmbedSnapshot,
+  useCanvasIssueEmbedLive,
+  useCanvasIssueEmbedsLive,
+  useCanvasIssueHitsSubscription,
+} from '@/features/canvases/hooks/use-canvas-issue-embeds-live';
 import { IssueLink } from '@/features/issues/components/issue-link';
 import { IssueStatusIcon } from '@/features/issues/components/issue-status-icon';
 import { issueStatusLabels } from '@/features/issues/lib/issue-fields';
 import { useAuthors } from '@/features/messages/hooks/use-authors';
 import { sessionQuery } from '@/services/auth/queries';
 import { canvasIssueQuery } from '@/services/canvases/queries';
+import type { LiveStatus } from '@/services/messages/live';
 
 function CanvasIssueEmbedLoading({ minHeight }: { minHeight?: number }) {
   return (
@@ -144,14 +152,34 @@ function CanvasIssueEmbedContent({
   issueId: string;
   minHeight?: number;
 }) {
-  const issue = useQuery(canvasIssueQuery(issueId));
+  const { isRevoked, isLiveTracked } = useCanvasIssueEmbedLive(issueId);
+  const issue = useQuery(
+    canvasIssueQuery(issueId, {
+      enabled: !isRevoked,
+      poll: !isLiveTracked,
+    })
+  );
 
+  if (isRevoked) return <CanvasIssueEmbedUnavailable />;
   if (issue.isError) return <CanvasIssueEmbedUnavailable />;
   if (!issue.isFetchedAfterMount) {
     return <CanvasIssueEmbedLoading minHeight={minHeight} />;
   }
   if (!issue.data) return <CanvasIssueEmbedUnavailable />;
   return <CanvasIssueEmbedCard issue={issue.data} />;
+}
+
+function CanvasIssueEmbedHitsStream({
+  issueIds,
+  onSnapshot,
+  onStatus,
+}: {
+  issueIds: readonly string[];
+  onSnapshot: (snapshot: CanvasIssueEmbedSnapshot) => void;
+  onStatus: (status: LiveStatus) => void;
+}) {
+  useCanvasIssueHitsSubscription(issueIds, onSnapshot, onStatus);
+  return null;
 }
 
 /**
@@ -180,6 +208,7 @@ export function CanvasIssueEmbedRenderer({
 }) {
   const { data: session } = useQuery(sessionQuery);
   const viewerId = session?.user.id;
+  const live = useCanvasIssueEmbedsLive(viewerId);
   const renderEmbed = useCallback(
     (issueId: string) =>
       viewerId ? (
@@ -190,6 +219,16 @@ export function CanvasIssueEmbedRenderer({
     [viewerId]
   );
   return (
-    <IssueEmbedRenderer value={renderEmbed}>{children}</IssueEmbedRenderer>
+    <CanvasIssueEmbedsLiveContext value={live.context}>
+      {viewerId && (
+        <CanvasIssueEmbedHitsStream
+          key={viewerId}
+          issueIds={live.subscribedIds}
+          onSnapshot={live.onSnapshot}
+          onStatus={live.onStatus}
+        />
+      )}
+      <IssueEmbedRenderer value={renderEmbed}>{children}</IssueEmbedRenderer>
+    </CanvasIssueEmbedsLiveContext>
   );
 }

@@ -84,10 +84,19 @@ describe('PrismaMessagesRepository issue threads', () => {
 
   it('preserves normal reply insertion when the parent is not an issue root', async () => {
     const f = fixture();
-    f.queryRaw.mockResolvedValueOnce([]);
+    f.queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([row()])
+      .mockResolvedValueOnce([{ txid: '1' }]);
 
-    await expect(f.send()).resolves.toMatchObject({ message: { id: 'reply' } });
-    expect(f.tx.message.createMany).toHaveBeenCalledOnce();
+    await expect(f.send()).resolves.toMatchObject({
+      message: { id: 'reply' },
+      txid: '1',
+    });
+    expect(f.tx.message.update).toHaveBeenCalledWith({
+      where: { id: 'root' },
+      data: { replyCount: { increment: 1 }, lastReplyAt: new Date(0) },
+    });
   });
 
   it('clears source links when a source message is soft deleted', async () => {

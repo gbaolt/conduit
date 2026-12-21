@@ -41,9 +41,20 @@ export abstract class IssuesSession {
   ): Promise<IssueRoom | null>;
   abstract find(
     scope: IssueScope,
-    input: GetIssueInput,
-    lock?: boolean
+    input: GetIssueInput
   ): Promise<StoredIssue | null>;
+  /**
+   * Locks the issue's root message and the issue, and reads them with the room policy and the caller's active
+   * workspace role in one statement. `workspaceRole` is null when the caller left or was deactivated.
+   */
+  abstract loadForWrite(
+    scope: IssueScope,
+    id: string
+  ): Promise<{
+    stored: StoredIssue;
+    room: IssueRoom;
+    workspaceRole: WorkspaceRole | null;
+  } | null>;
   abstract findRequest(
     scope: IssueScope,
     requestKey: string

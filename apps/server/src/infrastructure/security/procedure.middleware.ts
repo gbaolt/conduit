@@ -150,9 +150,10 @@ function security(
     });
 }
 
-function collaborationWithWorkspace() {
-  const limits = [...rateLimit(2_400, 'canvas'), ...rateLimit(7_200, 'user')];
-
+function withWorkspace(
+  limits: ReturnType<typeof rateLimit>[number][],
+  subject: Subject
+) {
   return os
     .$context<{
       request: Request;
@@ -166,7 +167,7 @@ function collaborationWithWorkspace() {
       const organizationId = context.session.activeOrganizationId;
       const memberStart = performance.now();
       const [arcjetOutcome, workspaceRole] = await Promise.all([
-        enforceArcjet(limits, 'canvas', context, input).then(
+        enforceArcjet(limits, subject, context, input).then(
           () => null,
           (error: unknown) => error
         ),
@@ -198,10 +199,15 @@ function collaborationWithWorkspace() {
 export const arcjet = {
   read: security(300),
   write: security(40),
+  /** Runs `write` and `workspaceMember` in parallel, cutting one DB RTT off hot writes. */
+  writeWithWorkspace: withWorkspace(rateLimit(40, 'user'), 'user'),
   // Three tabs at 20 appends and 10 awareness updates per second use 5,400/minute.
   collaboration: security(2_400, 'canvas', 7_200),
   /** Runs `collaboration` and `workspaceMember` in parallel, cutting one DB RTT off hot canvas writes. */
-  collaborationWithWorkspace: collaborationWithWorkspace(),
+  collaborationWithWorkspace: withWorkspace(
+    [...rateLimit(2_400, 'canvas'), ...rateLimit(7_200, 'user')],
+    'canvas'
+  ),
   heavyWrite: security(5),
   /** Chain after `workspaceMember`. For work that spends a shared provider quota, so it limits the workspace, not the member. */
   heavyWriteByWorkspace: security(10, 'workspace'),

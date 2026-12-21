@@ -55,7 +55,7 @@ describe('queryFor', () => {
     expect(selected).not.toMatch(/title|description|body/);
   });
 
-  it('streams only ids and times of issue hits, gated by the viewer’s access', () => {
+  it('streams only ids and times of issue hits, gated by active workspace membership and channel access', () => {
     const { sql, parameters } = queryFor(
       { kind: 'issueHits', issueIds: ['i1', 'i2'] },
       viewer
@@ -63,6 +63,13 @@ describe('queryFor', () => {
     const selected = sql.slice('SELECT '.length, sql.indexOf('\nFROM'));
 
     expect(selected).toBe('i."id", i."updatedAt"::text AS "updatedAt"');
+    expect(sql).toContain(
+      'JOIN "Member" wm ON wm."organizationId" = $2 AND wm."userId" = $1'
+    );
+    expect(sql).toContain(
+      'LEFT JOIN "MemberDeactivation" md ON md."memberId" = wm."id"'
+    );
+    expect(sql).toContain('md."memberId" IS NULL');
     expect(sql).toContain('cm."userId" = $1');
     expect(sql).toContain(`c."visibility" = 'PUBLIC'`);
     expect(sql).toContain('i."deletedAt" IS NULL');

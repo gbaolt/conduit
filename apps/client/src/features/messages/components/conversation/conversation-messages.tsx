@@ -270,7 +270,7 @@ export function ConversationMessages({
                     fresh={entry.createdAt.getTime() > mountedAt}
                     focused={focusedId === entry.message.id}
                     editing={editingId === entry.message.id}
-                    onEdit={() => onEdit(entry.message.id)}
+                    onEdit={onEdit}
                     onStopEditing={onStopEditing}
                     inThread={Boolean(parentId)}
                   />

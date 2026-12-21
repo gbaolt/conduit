@@ -117,24 +117,65 @@ export function mapMessage(
 }
 
 /**
+ * Writes a batch of stored messages into the lists that show them, issuing one cache write per
+ * affected channel log or thread instead of one per message.
+ */
+export function cacheMessages(
+  queryClient: QueryClient,
+  messages: readonly Message[]
+) {
+  if (messages.length === 0) return;
+
+  const byRoom = new Map<string, Message[]>();
+  const byParent = new Map<string, Message[]>();
+  const roots = new Map<string, Message>();
+
+  for (const message of messages) {
+    if (!message.parentId || message.alsoSentToChannel) {
+      const list = byRoom.get(message.roomId);
+      if (list) list.push(message);
+      else byRoom.set(message.roomId, [message]);
+    }
+    if (message.parentId) {
+      const list = byParent.get(message.parentId);
+      if (list) list.push(message);
+      else byParent.set(message.parentId, [message]);
+    } else {
+      const existing = roots.get(message.id);
+      if (!existing || message.updatedAt >= existing.updatedAt) {
+        roots.set(message.id, message);
+      }
+    }
+  }
+
+  for (const [roomId, batch] of byRoom) {
+    queryClient.setQueryData(messagesQuery(roomId).queryKey, (data) =>
+      upsertMessages(data, batch)
+    );
+  }
+  for (const [parentId, batch] of byParent) {
+    queryClient.setQueryData(repliesQuery(parentId).queryKey, (data) =>
+      upsertMessages(data, batch)
+    );
+  }
+  if (byParent.size > 0) {
+    void queryClient.invalidateQueries({ queryKey: threadsQuery.queryKey });
+  }
+  for (const [messageId, message] of roots) {
+    const key = threadRootQuery(messageId).queryKey;
+    const root = queryClient.getQueryData(key);
+    if (root && message.updatedAt >= root.updatedAt) {
+      queryClient.setQueryData(key, message);
+    }
+  }
+}
+
+/**
  * Writes a stored message into the lists that show it: the channel log when it belongs there, its thread
  * when it is a reply, and the open thread panel's root when it is the root.
  */
 export function cacheMessage(queryClient: QueryClient, message: Message) {
-  const upsert = (data: MessagePages | undefined) =>
-    upsertMessages(data, [message]);
-
-  if (!message.parentId || message.alsoSentToChannel) {
-    queryClient.setQueryData(messagesQuery(message.roomId).queryKey, upsert);
-  }
-  if (message.parentId) {
-    queryClient.setQueryData(repliesQuery(message.parentId).queryKey, upsert);
-    void queryClient.invalidateQueries({ queryKey: threadsQuery.queryKey });
-  } else {
-    queryClient.setQueryData(threadRootQuery(message.id).queryKey, (root) =>
-      root && message.updatedAt >= root.updatedAt ? message : root
-    );
-  }
+  cacheMessages(queryClient, [message]);
 }
 
 /** Changes one message by id wherever it is cached: the channel log, every loaded thread, and a thread root. */
