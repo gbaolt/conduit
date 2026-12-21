@@ -10,8 +10,10 @@ import {
   type IssueChange,
   type IssueHistoryInput,
   type ListIssuesInput,
+  type PolicyChannel,
   type PreviewIssueInput,
   type UpdateIssueInput,
+  type WorkspaceRole,
 } from '@conduit/contract';
 import { Inject, Injectable } from '@nestjs/common';
 
@@ -67,6 +69,24 @@ export class IssuesService {
     return { ...viewer, workspaceRole };
   }
 
+  /** Throws unless the viewer may take `action` in the room this policy describes. */
+  private access(
+    workspaceRole: WorkspaceRole,
+    policy: PolicyChannel,
+    action: 'view' | 'post' | 'editTabs'
+  ) {
+    if (checkChannel('view', workspaceRole, policy))
+      throw issueError('NOT_FOUND');
+    if (policy.kind !== 'channel') throw issueError('FORBIDDEN');
+    const denial = checkChannel(
+      action === 'post' ? 'sendMessage' : action,
+      workspaceRole,
+      policy
+    );
+    if (denial)
+      throw issueError(denial === 'CHANNEL_ARCHIVED' ? denial : 'FORBIDDEN');
+  }
+
   private async room(
     tx: IssuesSession,
     viewer: RoomViewer,
@@ -74,54 +94,39 @@ export class IssuesService {
     action: 'view' | 'post' | 'editTabs' = 'view'
   ) {
     const room = await tx.room(viewer, roomId, action === 'editTabs');
-    if (!room || checkChannel('view', viewer.workspaceRole, room.policy))
-      throw issueError('NOT_FOUND');
-    if (room.policy.kind !== 'channel') throw issueError('FORBIDDEN');
-    const denial = checkChannel(
-      action === 'post' ? 'sendMessage' : action,
-      viewer.workspaceRole,
-      room.policy
-    );
-    if (denial)
-      throw issueError(denial === 'CHANNEL_ARCHIVED' ? denial : 'FORBIDDEN');
+    if (!room) throw issueError('NOT_FOUND');
+    this.access(viewer.workspaceRole, room.policy, action);
     return room;
   }
 
   private async load(
     tx: IssuesSession,
     viewer: RoomViewer,
-    input: GetIssueInput,
-    write = false
+    input: GetIssueInput
   ) {
-    if (write && 'id' in input && tx.loadForWrite) {
-      const loaded = await tx.loadForWrite(viewer, input.id);
-      if (!loaded) throw issueError('NOT_FOUND');
-      if (!loaded.workspaceRole) throw issueError('NOT_FOUND');
-      const activeViewer = { ...viewer, workspaceRole: loaded.workspaceRole };
-      if (checkChannel('view', activeViewer.workspaceRole, loaded.room.policy))
-        throw issueError('NOT_FOUND');
-      if (loaded.room.policy.kind !== 'channel') throw issueError('FORBIDDEN');
-      const denial = checkChannel(
-        'sendMessage',
-        activeViewer.workspaceRole,
-        loaded.room.policy
-      );
-      if (denial)
-        throw issueError(denial === 'CHANNEL_ARCHIVED' ? denial : 'FORBIDDEN');
-      if (loaded.stored.deletedAt) throw issueError('NOT_FOUND');
-      return { ...loaded.stored, room: loaded.room, viewer: activeViewer };
-    }
-    const stored = await tx.find(viewer, input, write);
+    const stored = await tx.find(viewer, input);
     if (!stored) throw issueError('NOT_FOUND');
     viewer = await this.viewer(tx, viewer);
-    const room = await this.room(
-      tx,
-      viewer,
-      stored.issue.roomId,
-      write ? 'post' : 'view'
-    );
+    const room = await this.room(tx, viewer, stored.issue.roomId);
     if (stored.deletedAt) throw issueError('NOT_FOUND');
     return { ...stored, room, viewer };
+  }
+
+  /** Locks the issue and reads it with the caller's room access in one round-trip, then checks posting rights. */
+  private async loadForWrite(
+    tx: IssuesSession,
+    viewer: RoomViewer,
+    id: string
+  ) {
+    const loaded = await tx.loadForWrite(viewer, id);
+    if (!loaded?.workspaceRole) throw issueError('NOT_FOUND');
+    this.access(loaded.workspaceRole, loaded.room.policy, 'post');
+    if (loaded.stored.deletedAt) throw issueError('NOT_FOUND');
+    return {
+      ...loaded.stored,
+      room: loaded.room,
+      viewer: { ...viewer, workspaceRole: loaded.workspaceRole },
+    };
   }
 
   private async redact(
@@ -289,7 +294,7 @@ export class IssuesService {
         issue,
         room,
         viewer: activeViewer,
-      } = await this.load(tx, viewer, { id: input.id }, true);
+      } = await this.loadForWrite(tx, viewer, input.id);
       if (issue.revision !== input.expectedRevision)
         throw issueError('ISSUE_CONFLICT', {
           current: await this.redact(tx, activeViewer, issue),
@@ -332,11 +337,10 @@ export class IssuesService {
 
   async delete(viewer: RoomViewer, input: DeleteIssueInput) {
     const issue = await this.issues.transaction(async (tx) => {
-      const { issue, viewer: activeViewer } = await this.load(
+      const { issue, viewer: activeViewer } = await this.loadForWrite(
         tx,
         viewer,
-        { id: input.id },
-        true
+        input.id
       );
       if (issue.revision !== input.expectedRevision)
         throw issueError('ISSUE_CONFLICT', {

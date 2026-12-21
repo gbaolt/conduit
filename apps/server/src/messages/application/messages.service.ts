@@ -176,10 +176,7 @@ export class MessagesService {
       alsoSentToChannel?: boolean;
     }
   ) {
-    const readChannel = () =>
-      this.channels.findForAccess
-        ? this.channels.findForAccess(viewer, input.roomId)
-        : this.channels.find(viewer, input.roomId);
+    const readChannel = () => this.channels.findForAccess(viewer, input.roomId);
     const [channel, parent] = input.parentId
       ? await Promise.all([readChannel(), this.messages.find(input.parentId)])
       : [await readChannel(), null];

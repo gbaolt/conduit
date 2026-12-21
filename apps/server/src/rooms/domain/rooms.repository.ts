@@ -31,7 +31,10 @@ export abstract class RoomsRepository {
   abstract find(scope: RoomScope, roomId: string): Promise<Room | null>;
 
   /** Single-query channel read for access checks (omits memberCount and archivedByName). */
-  findForAccess?(scope: RoomScope, roomId: string): Promise<Room | null>;
+  abstract findForAccess(
+    scope: RoomScope,
+    roomId: string
+  ): Promise<Room | null>;
 
   abstract findOrganizationId(roomId: string): Promise<string | null>;
 

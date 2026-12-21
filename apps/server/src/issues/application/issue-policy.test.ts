@@ -66,6 +66,16 @@ function fixture() {
       requestHash: 'hash',
       deletedAt: null,
     }),
+    // Built from the fakes above, so a test that swaps `find`, `room` or `role` changes writes too.
+    loadForWrite: async (scope, id) => {
+      const stored = await tx.find(scope, { id });
+      if (!stored) return null;
+      return {
+        stored,
+        room: (await tx.room(scope, stored.issue.roomId))!,
+        workspaceRole: await tx.role(scope),
+      };
+    },
     findRequest: async () => null,
     source: async () => ({ id: 'private', roomId: 'source', revision: '1' }),
     redactSources: async (_viewer, issues) =>

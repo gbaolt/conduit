@@ -2516,6 +2516,7 @@ describe('canvas issue references', () => {
           : null,
       redactSources: async (_viewer, issues) =>
         issues.map((issue) => ({ ...issue, sourceMessageId: null })),
+      loadForWrite: vi.fn(),
       findRequest: vi.fn(),
       source: vi.fn(),
       assignable: vi.fn(),

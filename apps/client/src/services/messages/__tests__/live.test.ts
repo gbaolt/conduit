@@ -63,7 +63,6 @@ describe('openRawLiveStream', () => {
   it.each([
     ['REALTIME_UNAVAILABLE', 'REALTIME_UNAVAILABLE'],
     ['NOT_FOUND', 'NOT_FOUND'],
-    ['FORBIDDEN', 'NOT_FOUND'],
   ])(
     'reports a seal refused with %s and stops asking',
     async (code, expectedRefusal) => {
@@ -93,7 +92,7 @@ describe('openRawLiveStream', () => {
     stop();
   });
 
-  it('stops permanently when capability refresh is refused with NOT_FOUND or FORBIDDEN', async () => {
+  it('stops permanently when capability refresh is refused with NOT_FOUND', async () => {
     const unsubscribe = vi.fn();
     subscribeMock.mockReturnValue({
       getState: () => ({ status: 'live', error: undefined }),
@@ -120,6 +119,16 @@ describe('openRawLiveStream', () => {
     expect(onRefused).toHaveBeenCalledExactlyOnceWith('NOT_FOUND');
     expect(unsubscribe).toHaveBeenCalledTimes(1);
     expect(onStatus).toHaveBeenLastCalledWith('offline');
+    stop();
+  });
+
+  it('retries a seal refused with FORBIDDEN instead of stopping', async () => {
+    sealMock.mockRejectedValue(new ORPCError('FORBIDDEN'));
+    const { onRefused, stop } = open();
+    await vi.advanceTimersByTimeAsync(1000 + 2000);
+
+    expect(sealMock).toHaveBeenCalledTimes(3);
+    expect(onRefused).not.toHaveBeenCalled();
     stop();
   });
 

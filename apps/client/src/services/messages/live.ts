@@ -84,13 +84,11 @@ type SealedStream = SealedLiveQuery<LiveRow> & { url: string };
 /** A seal refused for one of these codes fails the same way on every retry. */
 export type LiveStreamRefusal = keyof typeof realtimeErrors;
 
-const refusalOf = (error: unknown): LiveStreamRefusal | null => {
-  if (!(error instanceof ORPCError)) return null;
-  if (error.code === 'FORBIDDEN') return 'NOT_FOUND';
-  return Object.hasOwn(realtimeErrors, error.code)
+/** FORBIDDEN (an Arcjet denial, or no active workspace) is transient, so it is retried rather than refused. */
+const refusalOf = (error: unknown): LiveStreamRefusal | null =>
+  error instanceof ORPCError && Object.hasOwn(realtimeErrors, error.code)
     ? (error.code as LiveStreamRefusal)
     : null;
-};
 
 /**
  * The one place realtime enters the client. Seals the stream, subscribes, renews the capability

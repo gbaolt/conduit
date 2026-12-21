@@ -175,6 +175,8 @@ function setup(
 
   const channels = {
     find: async (scope: { userId: string }) => views[scope.userId] ?? null,
+    findForAccess: async (scope: { userId: string }) =>
+      views[scope.userId] ?? null,
     list: async (scope: { userId: string }, archived: boolean) => {
       const view = views[scope.userId];
       // The real list leaves DMs out.
@@ -244,47 +246,6 @@ describe('MessagesService.send', () => {
 
     expect(sent[0]).toMatchObject({ authorId: 'author', body: 'hello' });
     expect(recipientLookup).not.toHaveBeenCalled();
-  });
-
-  it('prefers findForAccess over find when RoomsRepository provides it', async () => {
-    const room = channelFor('member');
-    const find = vi.fn(async () => room);
-    const findForAccess = vi.fn(async () => room);
-    const send = vi.fn(
-      async (input: Parameters<MessagesRepository['send']>[0]) => ({
-        message: {
-          id: 'm1',
-          roomId: input.roomId,
-          authorId: input.authorId,
-          clientId: input.clientId,
-          parentId: input.parentId ?? null,
-          alsoSentToChannel: input.alsoSentToChannel ?? false,
-          body: input.body,
-          mentionedUserIds: input.mentions.userIds,
-          mentionsChannel: input.mentions.channel,
-          mentionsHere: input.mentions.here,
-          reactions: {},
-          pinnedAt: null,
-          pinnedById: null,
-          deletedAt: null,
-        } as unknown as Message,
-        txid: '1',
-      })
-    );
-
-    const service = new MessagesService(
-      { send } as Partial<MessagesRepository> as MessagesRepository,
-      { find, findForAccess } as Partial<RoomsRepository> as RoomsRepository,
-      {} as SavedMessagesRepository,
-      {} as DmsRepository,
-      {} as FeedRepository,
-      {} as ThreadsRepository
-    );
-
-    await sendAs(service, author, 'fast path');
-
-    expect(findForAccess).toHaveBeenCalledWith(author, 'c1');
-    expect(find).not.toHaveBeenCalled();
   });
 
   it('checks channel access before inspecting a reply parent', async () => {

@@ -364,7 +364,7 @@ class PrismaIssuesSession implements IssuesSession {
     };
   }
 
-  async find(scope: IssueScope, input: GetIssueInput, lock = false) {
+  async find(scope: IssueScope, input: GetIssueInput) {
     const where: Prisma.IssueWhereInput = {
       organizationId: scope.organizationId,
     };
@@ -374,35 +374,8 @@ class PrismaIssuesSession implements IssuesSession {
       where.number = Number(number);
       where.room = { issuePrefix: prefix };
     }
-    if (lock && 'id' in input) {
-      // Lock root Message before Issue in one statement to preserve lock ordering.
-      const locked = await this.tx.$queryRaw<{ id: string }[]>`
-        SELECT m."id"
-        FROM "Message" m
-        JOIN "Issue" i ON m."issueId" = i."id"
-        WHERE i."id" = ${input.id} AND i."organizationId" = ${scope.organizationId}
-        FOR UPDATE OF m, i
-      `;
-      if (locked.length === 0) return null;
-      const row = await this.tx.issue.findFirst({ where, include });
-      if (!row) return null;
-      return {
-        issue: toIssue(row),
-        requestHash: row.requestHash,
-        deletedAt: row.deletedAt,
-      };
-    }
-    let row = await this.tx.issue.findFirst({ where, include });
+    const row = await this.tx.issue.findFirst({ where, include });
     if (!row) return null;
-    if (lock) {
-      if (row.root)
-        await this.tx
-          .$queryRaw`SELECT "id" FROM "Message" WHERE "id" = ${row.root.id} FOR UPDATE`;
-      await this.tx
-        .$queryRaw`SELECT "id" FROM "Issue" WHERE "id" = ${row.id} FOR UPDATE`;
-      row = await this.tx.issue.findFirst({ where, include });
-      if (!row) return null;
-    }
     return {
       issue: toIssue(row),
       requestHash: row.requestHash,
@@ -758,7 +731,7 @@ class PrismaIssuesSession implements IssuesSession {
     if (patch.assigneeId !== undefined)
       sets.push(Prisma.sql`"assigneeId" = ${patch.assigneeId}`);
     if (dueDate !== undefined)
-      sets.push(Prisma.sql`"dueDate" = ${date(dueDate)}::date`);
+      sets.push(Prisma.sql`"dueDate" = ${dueDate}::date`);
 
     type UpdatedIssueRow = {
       id: string;
