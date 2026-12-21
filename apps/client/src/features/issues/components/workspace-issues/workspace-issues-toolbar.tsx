@@ -94,9 +94,8 @@ function WorkspaceIssuesSearch({
         maxLength={200}
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
-        onBlur={() => {
-          if (!query) setOpened(false);
-        }}
+        // A query keeps the field shown, so it folds back once a query cleared from elsewhere leaves it empty.
+        onBlur={() => setOpened(false)}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault();

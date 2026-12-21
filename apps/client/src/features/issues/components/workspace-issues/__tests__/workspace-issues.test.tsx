@@ -320,6 +320,33 @@ it('shows the filtered empty state when nothing matches, and Clear filters reset
   expect(screen.getByText('Ship docs')).toBeTruthy();
 });
 
+it('folds the search back to its icon when Clear filters empties it', async () => {
+  const { onUrlUpdate } = renderPage('?view=created');
+  expect(await screen.findByText('Rotate keys')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Search issues' }));
+  const field = screen.getByRole('searchbox', { name: 'Search issues' });
+  fireEvent.change(field, { target: { value: 'nothing' } });
+  expect(
+    await screen.findByText('No matching issues', undefined, { timeout: 3000 })
+  ).toBeTruthy();
+
+  // A click on Clear filters moves focus off the field first.
+  fireEvent.blur(field);
+  expect(screen.getByRole('searchbox', { name: 'Search issues' })).toBeTruthy();
+  const empty = screen
+    .getByText('No matching issues')
+    .closest('[data-slot="empty"]');
+  fireEvent.click(
+    within(empty as HTMLElement).getByRole('button', { name: 'Clear filters' })
+  );
+  await settle();
+
+  expect(lastUrl(onUrlUpdate)?.get('q')).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Search issues' })).toBeTruthy();
+});
+
 it('shows the keyboard shortcut hints', async () => {
   renderPage();
   expect(await screen.findByText('Fix login')).toBeTruthy();
