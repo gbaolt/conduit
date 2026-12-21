@@ -16,7 +16,10 @@ import { HealthController } from '@/health/presentation/health.controller';
 import { auth } from '@/infrastructure/auth/auth.config';
 import { DatabaseModule } from '@/infrastructure/database/database.module';
 import { createORPCContext } from '@/infrastructure/orpc/context';
-import { translateErrors } from '@/infrastructure/orpc/errors';
+import {
+  contractErrorStatusMap,
+  translateErrors,
+} from '@/infrastructure/orpc/errors';
 import { arcjetAuthMiddleware } from '@/infrastructure/security/auth-routes.middleware';
 import { IssuesModule } from '@/issues/issues.module';
 import { MessagesModule } from '@/messages/messages.module';
@@ -81,6 +84,7 @@ import { WorkspacesModule } from '@/workspaces/workspaces.module';
           }),
         ],
         clientInterceptors: [translateErrors],
+        errorStatusMap: contractErrorStatusMap,
         context: (executionContext: object) =>
           createORPCContext(executionContext, { arcjet, workspaceMembers }),
         plugins: [],
