@@ -93,6 +93,23 @@ function issueKeyOf(term: string) {
     : null;
 }
 
+// Cap distinct search terms per query so each list request builds a bounded WHERE clause.
+const ISSUE_SEARCH_TERMS_MAX = 8;
+
+function searchTerms(query: string): string[] {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  for (const raw of query.split(/\s+/)) {
+    if (!raw) continue;
+    const key = raw.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    terms.push(raw);
+    if (terms.length >= ISSUE_SEARCH_TERMS_MAX) break;
+  }
+  return terms;
+}
+
 function termWhere(term: string): Prisma.IssueWhereInput {
   const key = issueKeyOf(term);
   const contains = { contains: term, mode: 'insensitive' } as const;
@@ -571,7 +588,7 @@ class PrismaIssuesSession implements IssuesSession {
         ...(filters?.assigneeId !== undefined
           ? [{ assigneeId: filters.assigneeId }]
           : []),
-        ...(filters?.query?.split(/\s+/).filter(Boolean).map(termWhere) ?? []),
+        ...(filters?.query ? searchTerms(filters.query).map(termWhere) : []),
       ],
       status: filters?.status,
       priority: filters?.priority,

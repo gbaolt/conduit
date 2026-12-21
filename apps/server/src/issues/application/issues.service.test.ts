@@ -815,6 +815,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       }
     );
 
+    it('bounds search queries to 8 unique terms and deduplicates repeated words', async () => {
+      const roomId = await channel('QCAP');
+      const issue = await service.create(
+        alice,
+        request(roomId, {
+          title: 'alpha beta gamma delta',
+          description: 'epsilon zeta eta theta',
+        })
+      );
+      expect(
+        await listMatches(alice, roomId, 'created', {
+          query:
+            'alpha beta gamma delta epsilon zeta eta theta missingnine missingten',
+        })
+      ).toEqual([issue.id]);
+      expect(
+        await listMatches(alice, roomId, 'created', {
+          query: 'alpha ALPHA beta BETA gamma delta epsilon zeta eta theta',
+        })
+      ).toEqual([issue.id]);
+    });
+
     it('combines the search query with scope and every other filter', async () => {
       const roomId = await channel('QF');
       const target = {
