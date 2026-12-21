@@ -40,7 +40,7 @@ export function IssueDetailState({
           className="flex flex-col gap-3 p-4"
         >
           <Skeleton className="h-7 w-64 max-w-full" />
-          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-7 w-72 max-w-full" />
           <Skeleton className="h-9 w-full" />
         </div>
       )}

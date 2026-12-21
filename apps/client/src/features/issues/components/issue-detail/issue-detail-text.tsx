@@ -1,6 +1,8 @@
 import type { Issue } from '@conduit/contract';
+import { Button } from '@conduit/ui/components/button';
 import { Textarea } from '@conduit/ui/components/textarea';
 import { cn } from '@conduit/ui/lib/utils';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { useIssueDraft } from './use-issue-draft';
 import { useIssuePatch } from './use-issue-patch';
@@ -46,6 +48,7 @@ export function IssueDetailTitle({
   );
 }
 
+/** A long description shows three lines until Show more. Focus shows all of it for editing. */
 export function IssueDetailDescription({
   issue,
   canEdit,
@@ -54,19 +57,62 @@ export function IssueDetailDescription({
   canEdit: boolean;
 }) {
   const patch = useIssuePatch(issue);
-  const { save: _save, ...draft } = useIssueDraft({
+  const {
+    save: _save,
+    onBlur,
+    ...draft
+  } = useIssueDraft({
     revision: issue.revision,
     value: issue.description,
     onSave: (description, seen, done) => patch({ description }, seen, done),
   });
+  const id = useId();
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const clamped = !expanded && !focused;
+
+  // Only layout knows whether the text wraps past three lines.
+  useLayoutEffect(() => {
+    const textarea = ref.current;
+    if (clamped && textarea)
+      setOverflowing(textarea.scrollHeight > textarea.clientHeight + 1);
+  }, [clamped, draft.value]);
 
   return (
-    <Textarea
-      aria-label="Description"
-      placeholder={canEdit ? 'Add a description' : undefined}
-      readOnly={!canEdit}
-      className={quiet(canEdit)}
-      {...draft}
-    />
+    <div className="flex flex-col items-start">
+      <Textarea
+        ref={ref}
+        id={id}
+        rows={1}
+        aria-label="Description"
+        placeholder={canEdit ? 'Add a description' : undefined}
+        readOnly={!canEdit}
+        className={cn(
+          'min-h-0',
+          clamped && 'max-h-[calc(3lh+1rem)] overflow-hidden',
+          quiet(canEdit)
+        )}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          onBlur();
+        }}
+        {...draft}
+      />
+      {(expanded || (clamped && overflowing)) && (
+        <Button
+          variant="link"
+          size="xs"
+          aria-controls={id}
+          aria-expanded={expanded}
+          className="text-muted-foreground px-2.5"
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? 'Show less' : 'Show more'}
+        </Button>
+      )}
+    </div>
   );
 }

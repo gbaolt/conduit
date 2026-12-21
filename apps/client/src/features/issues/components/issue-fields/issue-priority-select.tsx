@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@conduit/ui/components/select';
+import { cn } from '@conduit/ui/lib/utils';
 
 import { issuePriorities, issuePriorityLabels } from '../../lib/issue-fields';
 import { IssuePriorityIcon } from '../issue-priority-icon';
@@ -17,11 +18,14 @@ export function IssuePrioritySelect({
   value,
   onValueChange,
   disabled,
+  className,
   'aria-label': label = 'Priority',
 }: {
   value: IssuePriority;
   onValueChange: (value: IssuePriority) => void;
   disabled?: boolean;
+  /** Merged into the trigger, such as a compact inline size. */
+  className?: string;
   'aria-label'?: string;
 }) {
   return (
@@ -33,7 +37,10 @@ export function IssuePrioritySelect({
         if (parsed.success) onValueChange(parsed.data);
       }}
     >
-      <SelectTrigger aria-label={label} className={issueSelectTriggerClass}>
+      <SelectTrigger
+        aria-label={label}
+        className={cn(issueSelectTriggerClass, className)}
+      >
         <IssuePriorityIcon priority={value} />
         <SelectValue />
       </SelectTrigger>

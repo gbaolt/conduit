@@ -10,6 +10,7 @@ import {
   ComboboxTrigger,
   ComboboxValue,
 } from '@conduit/ui/components/combobox';
+import { cn } from '@conduit/ui/lib/utils';
 import { IconUserCircle } from '@tabler/icons-react';
 import { useState } from 'react';
 
@@ -28,12 +29,15 @@ export function IssueAssigneeSelect({
   value,
   onValueChange,
   disabled,
+  className,
   'aria-label': label = 'Assignee',
 }: {
   roomId: string;
   value: string | null;
   onValueChange: (userId: string | null) => void;
   disabled?: boolean;
+  /** Merged into the trigger, such as a compact inline size. */
+  className?: string;
   'aria-label'?: string;
 }) {
   const members = useIssueMembers(roomId) ?? [];
@@ -62,7 +66,7 @@ export function IssueAssigneeSelect({
     >
       <ComboboxTrigger
         ref={setTrigger}
-        className={issueFieldTrigger}
+        className={cn(issueFieldTrigger, className)}
         aria-label={label}
       >
         {selected ? (

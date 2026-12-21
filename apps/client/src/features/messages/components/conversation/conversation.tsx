@@ -143,6 +143,7 @@ export function Conversation({
   parentId,
   start,
   autoFocus = Boolean(parentId),
+  issue,
 }: {
   roomId: string;
   parentId?: string;
@@ -150,6 +151,11 @@ export function Conversation({
   start: ReactNode;
   /** Focus the composer on mount. A thread does by default. */
   autoFocus?: boolean;
+  /**
+   * Set when the thread is an issue's. `leading` scrolls above the root, which then hides the issue's own card,
+   * the log opens at its start, and the composer stays one line until it is used.
+   */
+  issue?: { id: string; leading: ReactNode };
 }) {
   const isClient = useIsClient();
   const { data: channel } = useSuspenseQuery(roomQuery(roomId));
@@ -306,6 +312,8 @@ export function Conversation({
                   channel
                 )}
                 start={start}
+                leading={issue?.leading}
+                cardHiddenFor={issue?.id}
                 hasOlder={history.hasNextPage}
                 loadingOlder={history.isFetchingNextPage}
                 olderFailed={history.isFetchNextPageError}
@@ -330,7 +338,13 @@ export function Conversation({
                 onRead={markRead}
               />
             ) : (
-              <div className="flex min-h-0 flex-1 flex-col pb-(--composer-height,8rem)">
+              <div
+                className={cn(
+                  'flex min-h-0 flex-1 flex-col pb-(--composer-height,8rem)',
+                  issue && 'overflow-y-auto'
+                )}
+              >
+                {issue?.leading}
                 {isClient && logFailed ? (
                   <ConversationFailed
                     retrying={history.isFetching || rootQuery.isFetching}
@@ -384,6 +398,7 @@ export function Conversation({
                       : `Sends the message to ${title}`
                   }
                   autoFocus={autoFocus}
+                  collapsible={Boolean(issue)}
                   onSubmit={(body) => {
                     send(body, alsoSend, uploads.ready);
                     uploads.clear();

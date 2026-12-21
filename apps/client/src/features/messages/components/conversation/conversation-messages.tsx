@@ -44,6 +44,17 @@ function repliesLabel(count: number) {
   return count === 1 ? '1 reply' : `${count} replies`;
 }
 
+function OlderFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <p className="text-muted-foreground px-5 py-2 text-xs">
+      Couldn&apos;t load earlier messages.{' '}
+      <Button variant="link" size="xs" onClick={onRetry}>
+        Retry
+      </Button>
+    </p>
+  );
+}
+
 function ReplyDivider({ count }: { count: number }) {
   return (
     <div role="separator" className="flex items-center gap-3 px-5 pt-3 pb-1">
@@ -170,6 +181,8 @@ export function ConversationMessages({
   canPost,
   canModerate,
   start,
+  leading,
+  cardHiddenFor,
   hasOlder,
   loadingOlder,
   olderFailed,
@@ -196,6 +209,10 @@ export function ConversationMessages({
   canModerate: boolean;
   /** The conversation's opening block, shown once nothing older remains. */
   start: ReactNode;
+  /** Content above everything else in the scroll area, such as an issue's fields. The log then opens at its start. */
+  leading?: ReactNode;
+  /** An issue whose card the log hides, because `leading` already shows that issue. */
+  cardHiddenFor?: string;
   hasOlder: boolean;
   loadingOlder: boolean;
   olderFailed: boolean;
@@ -225,14 +242,16 @@ export function ConversationMessages({
   );
   const [mountedAt] = useState(() => Date.now());
   const viewer = authorOf(viewerId ?? '');
+  const scrollFrom = leading ? 'start' : 'end';
 
   return (
-    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+    <MessageScrollerProvider autoScroll defaultScrollPosition={scrollFrom}>
       <MessageScroller className="min-h-0 flex-1 pb-1">
         <MessageScrollerViewport
           aria-label="Messages"
           onKeyDown={(event) => {
-            if (event.key === 'Escape') onEscape();
+            // Issue fields and their nested pickers own Escape. Moving focus dismisses all open layers.
+            if (event.key === 'Escape' && !leading) onEscape();
             else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
               moveFocus(event);
             }
@@ -242,14 +261,8 @@ export function ConversationMessages({
             aria-live="polite"
             className="gap-0 pt-2 pb-[calc(var(--composer-height,8rem)+0.75rem)]"
           >
-            {olderFailed && (
-              <p className="text-muted-foreground px-5 py-2 text-xs">
-                Couldn&apos;t load earlier messages.{' '}
-                <Button variant="link" size="xs" onClick={onLoadOlder}>
-                  Retry
-                </Button>
-              </p>
-            )}
+            {leading}
+            {olderFailed && <OlderFailed onRetry={onLoadOlder} />}
             {!hasOlder && start}
             {entries.map((entry) => (
               <MessageScrollerItem
@@ -273,6 +286,7 @@ export function ConversationMessages({
                     onEdit={onEdit}
                     onStopEditing={onStopEditing}
                     inThread={Boolean(parentId)}
+                    cardHiddenFor={cardHiddenFor}
                   />
                 ) : (
                   <MessagePending

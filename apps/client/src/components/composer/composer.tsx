@@ -67,6 +67,7 @@ import {
 
 import { ComposerFrame } from './composer-frame';
 import { ComposerActionBar, ComposerFormattingBar } from './composer-toolbar';
+import { useFocusWithin } from './use-focus-within';
 
 export type ComposerProps = {
   placeholder: string;
@@ -75,6 +76,8 @@ export type ComposerProps = {
   /** `send` clears the composer after submitting. `save` is for editing a sent message in place. */
   mode?: 'send' | 'save';
   autoFocus?: boolean;
+  /** Shows only the text line while the composer is empty and unfocused. Focus, text or a file brings back the bars. */
+  collapsible?: boolean;
   onSubmit: (markdown: string) => void;
   /** Escape. Also adds a Cancel button when `mode` is `save`. */
   onCancel?: () => void;
@@ -143,6 +146,8 @@ function ComposerBehavior({
   placeholder,
   mode,
   autoFocus,
+  collapsible = false,
+  focused,
   isLinkEditMode,
   setIsLinkEditMode,
   initialMarkdown,
@@ -164,6 +169,7 @@ function ComposerBehavior({
   Pick<
     ComposerProps,
     | 'autoFocus'
+    | 'collapsible'
     | 'onSubmit'
     | 'onCancel'
     | 'onEditLast'
@@ -178,6 +184,8 @@ function ComposerBehavior({
     | 'submitConfirm'
   > & {
     menuOpen: RefObject<boolean>;
+    /** Focus is inside the composer or a popup it opened. */
+    focused: boolean;
     isLinkEditMode: boolean;
     setIsLinkEditMode: (editing: boolean) => void;
   }) {
@@ -195,6 +203,8 @@ function ComposerBehavior({
   const canSend = sendable(body);
   const limitId = useId();
   const overLimit = body.length > MESSAGE_BODY_MAX;
+  const collapsed =
+    collapsible && !focused && !body && !hasFiles && !sendBlocked;
 
   const handleChange = useEffectEvent((next: string) => onChange?.(next));
 
@@ -376,29 +386,33 @@ function ComposerBehavior({
         isLinkEditMode={isLinkEditMode}
         setIsLinkEditMode={setIsLinkEditMode}
       />
-      <ComposerFormattingBar
-        open={formattingOpen}
-        setIsLinkEditMode={setIsLinkEditMode}
-      />
+      {(!collapsible || (formattingOpen && !collapsed)) && (
+        <ComposerFormattingBar
+          open={formattingOpen}
+          setIsLinkEditMode={setIsLinkEditMode}
+        />
+      )}
       <ComposerEditable
         placeholder={placeholder}
         describedBy={overLimit ? limitId : undefined}
       />
-      <ComposerActionBar
-        length={body.length}
-        limitId={limitId}
-        canSend={canSend}
-        mode={mode}
-        formattingOpen={formattingOpen}
-        onToggleFormatting={() => setFormattingOpen((open) => !open)}
-        onSubmit={submit}
-        onCancel={onCancel}
-        attach={attach}
-        sendBlocked={sendBlocked}
-        confirm={submitConfirm}
-      >
-        {actions}
-      </ComposerActionBar>
+      {!collapsed && (
+        <ComposerActionBar
+          length={body.length}
+          limitId={limitId}
+          canSend={canSend}
+          mode={mode}
+          formattingOpen={formattingOpen}
+          onToggleFormatting={() => setFormattingOpen((open) => !open)}
+          onSubmit={submit}
+          onCancel={onCancel}
+          attach={attach}
+          sendBlocked={sendBlocked}
+          confirm={submitConfirm}
+        >
+          {actions}
+        </ComposerActionBar>
+      )}
     </ComposerFrame>
   );
 }
@@ -477,9 +491,13 @@ export function Composer({
 
   const { onChange } = behavior;
   const [isLinkEditMode, setIsLinkEditMode] = useState(false);
+  const { focused, ...focusHandlers } = useFocusWithin();
 
   return (
-    <div className="border-border bg-input/30 dark:bg-background rounded-2xl border p-1 shadow-sm not-dark:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,1),0_0_0_1px_rgba(0,0,0,0.04)]">
+    <div
+      {...focusHandlers}
+      className="border-border bg-input/30 dark:bg-background rounded-2xl border p-1 shadow-sm not-dark:shadow-[inset_0_1.5px_0_0_rgba(255,255,255,1),0_0_0_1px_rgba(0,0,0,0.04)]"
+    >
       <LexicalExtensionEditorComposer
         key={editor.getKey()}
         initialEditor={editor}
@@ -494,6 +512,7 @@ export function Composer({
           mode={mode}
           initialMarkdown={latest.current}
           menuOpen={menuOpen}
+          focused={focused}
           isLinkEditMode={isLinkEditMode}
           setIsLinkEditMode={setIsLinkEditMode}
         />

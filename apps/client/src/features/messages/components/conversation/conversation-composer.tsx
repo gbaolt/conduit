@@ -37,6 +37,7 @@ export function ConversationComposer({
   | 'onSubmit'
   | 'onEditLast'
   | 'autoFocus'
+  | 'collapsible'
   | 'actions'
   | 'submitConfirm'
 >) {

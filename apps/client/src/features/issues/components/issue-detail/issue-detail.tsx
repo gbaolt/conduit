@@ -1,7 +1,6 @@
 'use client';
 
 import type { Issue } from '@conduit/contract';
-import { Separator } from '@conduit/ui/components/separator';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 
@@ -15,6 +14,7 @@ import { IssueDetailHeader } from './issue-detail-header';
 import { IssueDetailState } from './issue-detail-state';
 import { IssueDetailDescription, IssueDetailTitle } from './issue-detail-text';
 import { IssueDetailThread } from './issue-detail-thread';
+import { IssueHistory } from './issue-history';
 import { IssueSource } from './issue-source';
 
 function IssueDetailBody({
@@ -26,28 +26,36 @@ function IssueDetailBody({
 }) {
   const { room, canEdit } = useIssueAccess(issue.roomId);
   const [deleting, setDeleting] = useState(false);
+  const [history, setHistory] = useState(false);
   const { data: root } = useQuery(threadRootQuery(issue.rootId));
 
   return (
     <>
       <IssueDetailHeader
         issueKey={issue.key}
+        history={{ open: history, onOpenChange: setHistory }}
         onClose={onClose}
         onDelete={canEdit ? () => setDeleting(true) : undefined}
       />
-      <div className="flex max-h-[55%] shrink-0 flex-col gap-3 overflow-y-auto p-4">
-        <IssueDetailTitle issue={issue} canEdit={canEdit} />
-        <IssueDetailDescription issue={issue} canEdit={canEdit} />
-        {issue.sourceMessageId && (
-          <IssueSource
-            roomId={issue.roomId}
-            messageId={issue.sourceMessageId}
-          />
-        )}
-        <Separator />
-        <IssueDetailFields issue={issue} canEdit={canEdit} />
-      </div>
-      <IssueDetailThread issue={issue} replyCount={root?.replyCount} />
+      {history ? (
+        <IssueHistory issue={issue} />
+      ) : (
+        <IssueDetailThread issue={issue}>
+          <div className="flex flex-col gap-1 border-b px-3 pt-3 pb-2">
+            <IssueDetailTitle issue={issue} canEdit={canEdit} />
+            <IssueDetailFields issue={issue} canEdit={canEdit} />
+            <IssueDetailDescription issue={issue} canEdit={canEdit} />
+            {issue.sourceMessageId && (
+              <div className="px-2.5">
+                <IssueSource
+                  roomId={issue.roomId}
+                  messageId={issue.sourceMessageId}
+                />
+              </div>
+            )}
+          </div>
+        </IssueDetailThread>
+      )}
       <IssueDeleteDialog
         issue={issue}
         roomName={room?.name ?? ''}
@@ -104,12 +112,13 @@ export function IssueDetail({
       aria-label={`Issue ${issueKey}`}
       className="flex h-full min-h-0 flex-col"
       onKeyDown={(event) => {
-        // An open select keeps focus on its trigger, and a popup's portal bubbles here through React only.
+        // Inside a sheet, popovers can mount within the panel instead of portaling outside it.
         const target = event.target as Element;
         if (
           event.key === 'Escape' &&
           !event.defaultPrevented &&
           event.currentTarget.contains(target) &&
+          !target.closest('[data-slot="popover-content"]') &&
           target.getAttribute('aria-expanded') !== 'true'
         )
           onClose();
