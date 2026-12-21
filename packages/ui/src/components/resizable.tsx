@@ -13,7 +13,8 @@ function ResizablePanelGroup({
   return (
     <ResizablePrimitive.Resizable
       className={cn(
-        'flex h-full w-full data-[orientation=vertical]:flex-col',
+        // A group nested in another group's panel would inherit that panel's size and lay out at it until it hydrates.
+        'flex h-full w-full [--resizable-panel-size:initial] data-[orientation=vertical]:flex-col',
         className
       )}
       {...props}
