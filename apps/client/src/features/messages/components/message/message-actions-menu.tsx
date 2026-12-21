@@ -41,8 +41,7 @@ import {
 import { use, useState } from 'react';
 
 import { StatusButton } from '@/components/async/status-button';
-import { IssueComposerDialog } from '@/features/issues/components/dialogs/issue-composer-dialog';
-import { useIssueFiling } from '@/features/issues/components/dialogs/issue-filing-store';
+import { useIssueFiling } from '@/features/issues/context/issue-filing-provider';
 import { useDeleteMessage, useTogglePin } from '@/services/messages/hooks';
 
 import { MentionNames } from '../../context/mention-names';
@@ -107,25 +106,10 @@ export function MessageActionsMenu({
 }) {
   const names = use(MentionNames);
   const [confirming, setConfirming] = useState(false);
-  const [filing, setFiling] = useIssueFiling(message.id);
+  const filing = useIssueFiling();
   const deleteMessage = useDeleteMessage(message.roomId);
   const togglePin = useTogglePin(message.roomId);
   const pinned = Boolean(message.pinnedAt);
-  const mentionNames = filing ? Object.fromEntries(names) : null;
-  const composerSource =
-    filing && !message.issueId && room && mentionNames
-      ? {
-          messageId: message.id,
-          roomId: message.roomId,
-          roomKind: room.kind,
-          roomName: room.name,
-          initialTitle: truncateUtf16(
-            plainText(message.body, mentionNames),
-            256
-          ),
-          initialDescription: formatMentions(message.body, mentionNames),
-        }
-      : undefined;
 
   return (
     <>
@@ -158,8 +142,26 @@ export function MessageActionsMenu({
               Copy link
             </DropdownMenuItem>
           )}
-          {!message.issueId && room && (
-            <DropdownMenuItem onClick={() => setFiling(true)}>
+          {filing && !message.issueId && room && (
+            <DropdownMenuItem
+              onClick={() => {
+                const mentionNames = Object.fromEntries(names);
+                filing.open({
+                  messageId: message.id,
+                  roomId: message.roomId,
+                  roomKind: room.kind,
+                  roomName: room.name,
+                  initialTitle: truncateUtf16(
+                    plainText(message.body, mentionNames),
+                    256
+                  ),
+                  initialDescription: formatMentions(
+                    message.body,
+                    mentionNames
+                  ),
+                });
+              }}
+            >
               <IconCircleDot data-slot="icon" />
               Create issue
             </DropdownMenuItem>
@@ -191,14 +193,6 @@ export function MessageActionsMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-
-      {!message.issueId && room && (
-        <IssueComposerDialog
-          open={filing}
-          onOpenChange={setFiling}
-          source={composerSource}
-        />
-      )}
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>

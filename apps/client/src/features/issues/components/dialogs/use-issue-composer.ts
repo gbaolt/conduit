@@ -14,10 +14,6 @@ import { useState } from 'react';
 import { useCreateIssue, usePreviewIssue } from '@/services/issues/hooks';
 
 import { useIssueDestinations } from './issue-destination-select';
-import {
-  useKeepIssueFilingDraft,
-  useSavedIssueFilingDraft,
-} from './issue-filing-store';
 
 /** The message an issue is filed from, with the text that prefills the draft. */
 export type IssueComposerSource = {
@@ -86,12 +82,9 @@ export function useIssueComposer({
   const create = useCreateIssue();
   const previewIssue = usePreviewIssue();
   const destinations = useIssueDestinations();
-  const saved = useSavedIssueFilingDraft(source?.messageId);
-  const [requestKey, setRequestKey] = useState(
-    () => saved?.requestKey ?? crypto.randomUUID()
-  );
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [chosenDestination, setChosenDestination] = useState<string | null>(
-    saved?.chosenDestination ?? null
+    null
   );
   const destination =
     chosenDestination ??
@@ -103,24 +96,13 @@ export function useIssueComposer({
   const destinationChannel = destinations.find(
     (channel) => channel.id === destination
   );
-  const [fields, setFields] = useState<IssueFields>(
-    () =>
-      saved?.fields ?? {
-        ...emptyFields,
-        status: status ?? emptyFields.status,
-        title: source?.initialTitle ?? '',
-        description: source?.initialDescription ?? '',
-      }
-  );
-  const [preview, setPreview] = useState<IssuePreview | null>(
-    saved?.preview ?? null
-  );
-  useKeepIssueFilingDraft(source?.messageId, {
-    fields,
-    chosenDestination,
-    preview,
-    requestKey,
-  });
+  const [fields, setFields] = useState<IssueFields>(() => ({
+    ...emptyFields,
+    status: status ?? emptyFields.status,
+    title: source?.initialTitle ?? '',
+    description: source?.initialDescription ?? '',
+  }));
+  const [preview, setPreview] = useState<IssuePreview | null>(null);
   const [titleMissing, setTitleMissing] = useState(false);
   const [channelMissing, setChannelMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);

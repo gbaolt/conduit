@@ -11,7 +11,6 @@ import {
   visibleEntries,
 } from '../../issue-fields/__tests__/render';
 import { IssueComposerDialog } from '../issue-composer-dialog';
-import { resetIssueFilingStore } from '../issue-filing-store';
 import type { IssueComposerSource } from '../use-issue-composer';
 
 const mutate = vi.fn();
@@ -136,10 +135,7 @@ beforeEach(() => {
   toastError.mockReset();
   onOpenChange.mockReset();
 });
-afterEach(() => {
-  cleanup();
-  resetIssueFilingStore();
-});
+afterEach(cleanup);
 
 test('an agent can find every control, fill them and create the issue', async () => {
   await open();
@@ -710,29 +706,4 @@ test('preview moves focus to the Channel preview group, not the Create button', 
   expect(document.activeElement).not.toBe(
     screen.getByRole('button', { name: 'Create in #operations' })
   );
-});
-
-test('preserves typed title and description across remount when filing from a message', async () => {
-  const replySource: IssueComposerSource = {
-    messageId: 'reply-remount-1',
-    roomId: 'eng',
-    roomKind: 'channel',
-    roomName: 'engineering',
-    initialTitle: 'Original reply',
-    initialDescription: 'Original body',
-  };
-  await openFrom(replySource);
-
-  await setValue('Title', 'Edited reply title');
-  await setValue('Description', 'Edited reply description');
-
-  cleanup();
-  await openFrom(replySource);
-
-  expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
-    'Edited reply title'
-  );
-  expect(
-    (screen.getByLabelText('Description') as HTMLTextAreaElement).value
-  ).toBe('Edited reply description');
 });

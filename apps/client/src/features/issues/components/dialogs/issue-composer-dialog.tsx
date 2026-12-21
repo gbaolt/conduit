@@ -17,12 +17,10 @@ import {
 } from '@conduit/ui/components/field';
 import { Input } from '@conduit/ui/components/input';
 import { Textarea } from '@conduit/ui/components/textarea';
-import { useEffect } from 'react';
 
 import { IssueComposerFields } from './issue-composer-fields';
 import { IssueComposerPreview } from './issue-composer-preview';
 import { IssueDestinationSelect } from './issue-destination-select';
-import { clearIssueFiling } from './issue-filing-store';
 import {
   type IssueComposerSource,
   useIssueComposer,
@@ -172,12 +170,6 @@ export function IssueComposerDialog({
   onOpenChange: (open: boolean) => void;
   onCreated?: (issue: Issue) => void;
 }) {
-  // A closed dialog discards the message's saved draft, so the next open starts from the message again.
-  const messageId = source?.messageId;
-  useEffect(() => {
-    if (!open && messageId) clearIssueFiling(messageId);
-  }, [open, messageId]);
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
