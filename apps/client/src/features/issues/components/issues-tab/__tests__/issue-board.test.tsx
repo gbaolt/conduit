@@ -198,6 +198,49 @@ describe('pointer drag', () => {
 
     expect(mutate).not.toHaveBeenCalled();
   });
+
+  test('a mouse press cancels pointerdown default so dragging never starts text selection, while touch does not', async () => {
+    await renderBoard();
+    const target = card('ENG-2');
+
+    const mouseDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 210,
+      clientY: 70,
+    });
+    target.dispatchEvent(mouseDown);
+    expect(mouseDown.defaultPrevented).toBe(true);
+    window.dispatchEvent(
+      new PointerEvent('pointerup', {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      })
+    );
+
+    const touchDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 210,
+      clientY: 70,
+    });
+    target.dispatchEvent(touchDown);
+    expect(touchDown.defaultPrevented).toBe(false);
+    window.dispatchEvent(
+      new PointerEvent('pointerup', {
+        bubbles: true,
+        pointerId: 2,
+        pointerType: 'touch',
+      })
+    );
+  });
 });
 
 describe('touch drag', () => {
