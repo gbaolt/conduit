@@ -1,7 +1,7 @@
 'use client';
 
 import type { IssueLabel, WorkspaceMember } from '@conduit/contract';
-import { Button, buttonVariants } from '@conduit/ui/components/button';
+import { Button } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -254,9 +254,7 @@ export function IssueFilterMenu({
         if (!next) setSubmenu(null);
       }}
     >
-      <DropdownMenuTrigger
-        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-      >
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
         <IconFilter data-icon="inline-start" />
         Filter
       </DropdownMenuTrigger>

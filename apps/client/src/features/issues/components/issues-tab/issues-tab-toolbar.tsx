@@ -28,7 +28,7 @@ export function IssuesTabToolbar({
   onNew: () => void;
 }) {
   return (
-    <div className="flex h-14 shrink-0 items-center gap-2 border-b px-4 sm:px-6">
+    <div className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
       {filter}
       <div className="ml-auto flex items-center gap-2">
         <ToggleGroup
@@ -54,7 +54,6 @@ export function IssuesTabToolbar({
         {canCreate && (
           <Button
             size="sm"
-            // The inline-start icon padding would push the lone icon off centre.
             className="max-sm:size-8 max-sm:gap-0 max-sm:px-0 max-sm:has-data-[icon=inline-start]:ps-0"
             onClick={onNew}
             aria-label="New issue"
