@@ -14,7 +14,8 @@ import {
   PopoverContent,
   PopoverTitle,
 } from '@conduit/ui/components/popover';
-import { IconUserCircle } from '@tabler/icons-react';
+import { cn } from '@conduit/ui/lib/utils';
+import { IconCheck, IconUserCircle } from '@tabler/icons-react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
 
@@ -184,6 +185,7 @@ export function IssueCommandMenu({
         </PopoverTitle>
         <Command onKeyDown={onKeyDown}>
           <CommandInput
+            autoFocus
             aria-label={`${titles[field]} for ${issue.key}`}
             placeholder={`${titles[field]}…`}
           />
@@ -200,7 +202,15 @@ export function IssueCommandMenu({
                 {option.icon}
                 {option.label}
                 {numbered(field) && (
-                  <CommandShortcut>{index + 1}</CommandShortcut>
+                  <span className="ml-auto flex items-center gap-1.5">
+                    <IconCheck
+                      aria-hidden
+                      className={cn('size-4', !option.checked && 'invisible')}
+                    />
+                    <CommandShortcut className="ml-0">
+                      {index + 1}
+                    </CommandShortcut>
+                  </span>
                 )}
               </CommandItem>
             ))}

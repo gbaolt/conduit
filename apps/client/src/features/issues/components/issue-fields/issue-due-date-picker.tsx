@@ -52,17 +52,19 @@ export function IssueDueDatePicker({
             setOpen(false);
           }}
         />
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!value}
-          onClick={() => {
-            onValueChange(null);
-            setOpen(false);
-          }}
-        >
-          Clear
-        </Button>
+        <div className="bg-muted/50 -mx-2 -mb-2 flex justify-end rounded-b-lg border-t p-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!value}
+            onClick={() => {
+              onValueChange(null);
+              setOpen(false);
+            }}
+          >
+            Clear
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );

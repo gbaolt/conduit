@@ -67,7 +67,6 @@ function CanvasIssueEmbedCard({ issue }: { issue: Issue }) {
       aria-label={`Issue ${issue.key}: ${issue.title}`}
     >
       <div className="flex items-center gap-2 px-3">
-        <IssueStatusIcon status={issue.status} />
         <span className="text-muted-foreground text-xs font-medium tabular-nums">
           {issue.key}
         </span>

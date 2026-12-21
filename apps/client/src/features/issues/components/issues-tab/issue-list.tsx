@@ -29,7 +29,7 @@ function IssueListGroup({
       <CollapsibleTrigger
         className={cn(
           buttonVariants({ variant: 'ghost' }),
-          'bg-muted/50 group/group focus-visible:ring-ring h-9 w-full justify-start gap-2 rounded-none border-b px-6 focus-visible:ring-2 focus-visible:ring-inset active:not-aria-[haspopup]:scale-none'
+          'bg-muted/50 group/group focus-visible:ring-ring h-9 w-full justify-start gap-2 rounded-none border-b px-4 focus-visible:ring-2 focus-visible:ring-inset active:not-aria-[haspopup]:scale-none sm:px-6'
         )}
       >
         <IconChevronDown

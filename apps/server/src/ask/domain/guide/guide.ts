@@ -7,6 +7,7 @@ import { channels } from './articles/channels';
 import { directMessages } from './articles/direct-messages';
 import { files } from './articles/files';
 import { invitations } from './articles/invitations';
+import { issues } from './articles/issues';
 import { membersAndRoles } from './articles/members-and-roles';
 import { messages } from './articles/messages';
 import { search } from './articles/search';
@@ -40,6 +41,7 @@ export const GUIDE: readonly GuideArticle[] = [
   directMessages,
   files,
   canvases,
+  issues,
   search,
   activityAndNotifications,
   smartActivityAndCatchUp,

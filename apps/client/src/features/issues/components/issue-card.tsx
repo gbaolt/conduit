@@ -31,7 +31,6 @@ export function IssueCard({
       aria-label={`Issue ${card.key}: ${card.title}`}
     >
       <div className="flex items-center gap-2 px-3">
-        <IssueStatusIcon status={card.status} />
         <span className="text-muted-foreground text-xs font-medium tabular-nums">
           {card.key}
         </span>

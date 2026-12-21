@@ -1,12 +1,15 @@
 import type { Issue } from '@conduit/contract';
-import { Input } from '@conduit/ui/components/input';
 import { Textarea } from '@conduit/ui/components/textarea';
+import { cn } from '@conduit/ui/lib/utils';
 
 import { useIssueDraft } from './use-issue-draft';
 import { useIssuePatch } from './use-issue-patch';
 
-const quiet =
-  'hover:border-input focus-visible:border-ring border-transparent bg-transparent dark:bg-transparent';
+const quiet = (canEdit: boolean) =>
+  cn(
+    'focus-visible:border-ring border-transparent bg-transparent dark:bg-transparent',
+    canEdit && 'hover:border-input'
+  );
 
 export function IssueDetailTitle({
   issue,
@@ -24,11 +27,20 @@ export function IssueDetailTitle({
   });
 
   return (
-    <Input
+    <Textarea
+      rows={1}
       aria-label="Title"
       readOnly={!canEdit}
-      className={`h-auto px-2 py-1 text-lg font-semibold md:text-lg ${quiet}`}
-      onKeyDown={(event) => event.key === 'Enter' && save()}
+      className={cn(
+        'field-sizing-content min-h-0 resize-none px-2 py-1 text-lg font-semibold md:text-lg',
+        quiet(canEdit)
+      )}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          save();
+        }
+      }}
       {...draft}
     />
   );
@@ -51,9 +63,9 @@ export function IssueDetailDescription({
   return (
     <Textarea
       aria-label="Description"
-      placeholder="Add a description"
+      placeholder={canEdit ? 'Add a description' : undefined}
       readOnly={!canEdit}
-      className={quiet}
+      className={quiet(canEdit)}
       {...draft}
     />
   );

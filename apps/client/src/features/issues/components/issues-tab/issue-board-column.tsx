@@ -43,7 +43,7 @@ export function IssueBoardColumn({
       aria-label={`${label}, ${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`}
       data-issue-column={status}
       data-over={over || undefined}
-      className="data-over:bg-primary/5 data-over:ring-primary/40 flex w-72 shrink-0 flex-col gap-2 rounded-lg p-2 data-over:ring-2 sm:w-auto sm:min-w-56 sm:flex-1"
+      className="data-over:bg-primary/5 data-over:ring-primary/40 flex w-72 shrink-0 flex-col gap-2 rounded-lg p-2 data-over:ring-2 sm:w-auto sm:min-w-48 sm:flex-1"
     >
       <span
         aria-hidden

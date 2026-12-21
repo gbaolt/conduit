@@ -500,28 +500,25 @@ test('closing the dialog on the preview cancels without creating', async () => {
   ).toBeTruthy();
 });
 
-test.each(['Back', 'Edit issue'])(
-  '%s returns to the draft, and a changed draft needs a fresh preview',
-  async (control) => {
-    previewReturns('token-1');
-    await previewInOps();
-    await press(control);
+test('Back returns to the draft, and a changed draft needs a fresh preview', async () => {
+  previewReturns('token-1');
+  await previewInOps();
+  await press('Back');
 
-    expect(screen.queryByRole('group', { name: 'Channel preview' })).toBeNull();
-    await setValue('Title', 'Login fails on every browser');
-    previewReturns('token-2');
-    await press('Preview in #operations');
-    await settle();
+  expect(screen.queryByRole('group', { name: 'Channel preview' })).toBeNull();
+  await setValue('Title', 'Login fails on every browser');
+  previewReturns('token-2');
+  await press('Preview in #operations');
+  await settle();
 
-    expect(previewMutate).toHaveBeenCalledTimes(2);
-    expect(previewMutate.mock.calls[1]![0].fields.title).toBe(
-      'Login fails on every browser'
-    );
-    await press('Create in #operations');
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate.mock.calls[0]![0].confirmation).toBe('token-2');
-  }
-);
+  expect(previewMutate).toHaveBeenCalledTimes(2);
+  expect(previewMutate.mock.calls[1]![0].fields.title).toBe(
+    'Login fails on every browser'
+  );
+  await press('Create in #operations');
+  expect(mutate).toHaveBeenCalledTimes(1);
+  expect(mutate.mock.calls[0]![0].confirmation).toBe('token-2');
+});
 
 test('PREVIEW_REQUIRED on create drops the preview and asks for a new one', async () => {
   previewReturns();

@@ -19,7 +19,6 @@ import {
 import { Input } from '@conduit/ui/components/input';
 import { toast } from '@conduit/ui/components/toast';
 import { isDefinedError } from '@orpc/client';
-import { IconCheck } from '@tabler/icons-react';
 import { useState } from 'react';
 
 import { useEnableIssues } from '@/services/issues/hooks';
@@ -81,30 +80,23 @@ function EnableIssuesForm({
     >
       <Field invalid={error ? true : undefined}>
         <FieldLabel>Issue prefix</FieldLabel>
-        <div className="relative">
-          <Input
-            autoFocus
-            autoComplete="off"
-            className="pr-8 uppercase"
-            value={input}
-            onValueChange={(next) => {
-              setTaken(false);
-              setInput(next);
-            }}
-          />
-          {prefix && !taken && (
-            <IconCheck
-              aria-hidden
-              className="text-muted-foreground absolute top-1/2 right-2.5 size-4 -translate-y-1/2"
-            />
-          )}
-        </div>
+        <Input
+          autoFocus
+          autoComplete="off"
+          className="uppercase"
+          value={input}
+          onValueChange={(next) => {
+            setTaken(false);
+            setInput(next);
+          }}
+        />
         {error ? (
           <FieldError match>{error}</FieldError>
         ) : (
           prefix && (
             <FieldDescription>
-              {prefix} is available. You can&apos;t change it later.
+              Issues will be numbered {prefix}-1, {prefix}-2, and so on. You
+              can&apos;t change the prefix later.
             </FieldDescription>
           )
         )}

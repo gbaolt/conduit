@@ -20,7 +20,7 @@ import { isShownEvent, IssueHistoryItem } from './issue-history-item';
 export function IssueHistory({ issue }: { issue: Issue }) {
   const query = useInfiniteQuery(issueHistoryQuery(issue.id));
 
-  if (query.isError && !query.isFetchNextPageError) {
+  if (query.isError && !query.data) {
     return (
       <Empty role="alert">
         <EmptyHeader>
