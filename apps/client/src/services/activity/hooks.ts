@@ -177,11 +177,16 @@ export function useMarkRead(roomId: string) {
  * It is read once, because the composer takes it as its starting text and must not restart on a refetch.
  */
 export function useDraft(roomId: string, parentId?: string) {
-  const { data, isError } = useQuery(draftQuery(roomId, parentId));
+  const { data, isError, dataUpdatedAt } = useQuery(
+    draftQuery(roomId, parentId)
+  );
   // A draft that fails to load starts the composer from this tab's copy, or empty.
   const loaded = data ?? (isError ? NO_DRAFT : undefined);
+  // A remounted composer can read a draft cached before this tab's last edit, so the read's time goes along.
   const start = () =>
-    loaded ? startingDraftFor(roomId, parentId, loaded) : undefined;
+    loaded
+      ? startingDraftFor(roomId, parentId, loaded, data && dataUpdatedAt)
+      : undefined;
   const [initial, setInitial] = useState(start);
 
   if (initial === undefined && loaded !== undefined) setInitial(start());

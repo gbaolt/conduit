@@ -132,6 +132,8 @@ export function saveDraft(
  *
  * - A server draft from this device at the copy's revision or later is current.
  * - From this device but older, the read raced the save: the copy is current, and is resent unless confirmed.
+ * - A read that finished before the copy's edit, as a cached read is when a composer remounts, cannot have seen
+ *   that edit: the copy is current, whichever device wrote the draft the read returned.
  * - From another device, a confirmed copy is older than it. An unconfirmed copy may still be on its way, so it
  *   wins only for a short while, after which the other device's draft does.
  */
@@ -139,7 +141,8 @@ export function startingDraft(
   server: Draft,
   copy: DraftCopy,
   device: string,
-  now: number
+  now: number,
+  readAt?: number
 ): { body: string; resend: DraftCopy | undefined } {
   if (server.deviceId === device) {
     return server.revision >= copy.revision
@@ -148,6 +151,9 @@ export function startingDraft(
   }
   // A clock that stepped back makes the age negative, which says nothing about how fresh the copy is.
   const age = now - copy.revision;
+  if (readAt !== undefined && age >= 0 && readAt < copy.revision) {
+    return { body: copy.body, resend: copy.confirmed ? undefined : copy };
+  }
   if (copy.confirmed || age < 0 || age >= UNCONFIRMED_COPY_TTL_MS) {
     return { body: server.body, resend: undefined };
   }
@@ -158,10 +164,11 @@ export function startingDraft(
 export function startingDraftFor(
   roomId: string,
   parentId: string | undefined,
-  server: Draft
+  server: Draft,
+  readAt?: number
 ) {
   const copy = readCopy(copyKey(roomId, parentId));
   return copy
-    ? startingDraft(server, copy, draftDeviceId(), Date.now())
+    ? startingDraft(server, copy, draftDeviceId(), Date.now(), readAt)
     : { body: server.body, resend: undefined };
 }
