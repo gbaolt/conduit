@@ -22,16 +22,13 @@ export function IssueFilingProvider({ children }: { children: ReactNode }) {
   return (
     <IssueFilingContext.Provider value={value}>
       {children}
-      {source && (
-        <IssueComposerDialog
-          key={source.messageId}
-          open
-          onOpenChange={(open) => {
-            if (!open) setSource(null);
-          }}
-          source={source}
-        />
-      )}
+      <IssueComposerDialog
+        open={source !== null}
+        onOpenChange={(open) => {
+          if (!open) setSource(null);
+        }}
+        source={source ?? undefined}
+      />
     </IssueFilingContext.Provider>
   );
 }

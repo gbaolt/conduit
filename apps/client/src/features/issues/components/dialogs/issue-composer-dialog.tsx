@@ -178,6 +178,7 @@ export function IssueComposerDialog({
         </DialogHeader>
         {open && (
           <IssueComposerForm
+            key={source?.messageId}
             roomId={roomId}
             source={source}
             status={status}
