@@ -137,8 +137,8 @@ describe('useCreateIssue', () => {
     const { result, queryClient, unmount } = renderMutation(useCreateIssue);
     const queries = [
       roomIssuesQuery('room'),
-      ...(['assigned', 'created', 'unassigned'] as const).map(
-        workspaceIssuesQuery
+      ...(['assigned', 'created', 'unassigned'] as const).map((scope) =>
+        workspaceIssuesQuery(scope)
       ),
     ];
     let created = false;

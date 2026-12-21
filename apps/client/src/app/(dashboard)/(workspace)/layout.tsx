@@ -10,6 +10,7 @@ import {
   DmListSkeleton,
 } from '@/features/dms/components/dm-list/dm-list';
 import { DmDialogsProvider } from '@/features/dms/context/dm-dialogs-provider';
+import { IssueFilingProvider } from '@/features/issues/context/issue-filing-provider';
 import { NewMessagePane } from '@/features/messages/components/new-message/new-message-pane';
 import { RoomPageSkeleton } from '@/features/rooms/components/room-skeletons';
 import {
@@ -43,37 +44,39 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   return (
     <ChannelDialogsProvider>
       <DmDialogsProvider>
-        <DmList>
-          <Suspense
-            fallback={
-              <WorkspaceSidebar defaultLayout={undefined}>
-                <WorkspaceSidebarPanel>
-                  <WorkspaceSidebarRooms
-                    channels={
-                      <WorkspaceSidebarNav aria-label="Channels and direct messages">
-                        <WorkspaceHeader />
-                        <WorkspaceNav />
-                        <WorkspaceRoomsSkeleton />
-                      </WorkspaceSidebarNav>
-                    }
-                    dms={
-                      <WorkspaceSidebarNav aria-label="Direct messages">
-                        <DmListHeader />
-                        <DmListSearch />
-                        <DmListSkeleton />
-                      </WorkspaceSidebarNav>
-                    }
-                  />
-                </WorkspaceSidebarPanel>
-                <WorkspaceSidebarMain>
-                  <RoomPageSkeleton />
-                </WorkspaceSidebarMain>
-              </WorkspaceSidebar>
-            }
-          >
-            <WorkspacePanel>{children}</WorkspacePanel>
-          </Suspense>
-        </DmList>
+        <IssueFilingProvider>
+          <DmList>
+            <Suspense
+              fallback={
+                <WorkspaceSidebar defaultLayout={undefined}>
+                  <WorkspaceSidebarPanel>
+                    <WorkspaceSidebarRooms
+                      channels={
+                        <WorkspaceSidebarNav aria-label="Channels and direct messages">
+                          <WorkspaceHeader />
+                          <WorkspaceNav />
+                          <WorkspaceRoomsSkeleton />
+                        </WorkspaceSidebarNav>
+                      }
+                      dms={
+                        <WorkspaceSidebarNav aria-label="Direct messages">
+                          <DmListHeader />
+                          <DmListSearch />
+                          <DmListSkeleton />
+                        </WorkspaceSidebarNav>
+                      }
+                    />
+                  </WorkspaceSidebarPanel>
+                  <WorkspaceSidebarMain>
+                    <RoomPageSkeleton />
+                  </WorkspaceSidebarMain>
+                </WorkspaceSidebar>
+              }
+            >
+              <WorkspacePanel>{children}</WorkspacePanel>
+            </Suspense>
+          </DmList>
+        </IssueFilingProvider>
       </DmDialogsProvider>
     </ChannelDialogsProvider>
   );

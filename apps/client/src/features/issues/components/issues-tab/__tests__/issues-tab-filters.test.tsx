@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
@@ -251,4 +251,59 @@ test('after a view switch, closing focuses the card with the same key', async ()
   expect(document.activeElement?.getAttribute('aria-label')).toBe(
     'Open ENG-1 Fix login'
   );
+});
+
+test('on narrow viewports, Assignee and Due date filters drill down in place inside one menu', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const { onUrlUpdate } = await renderTab();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+  await settle();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Assignee' }));
+  await settle();
+
+  expect(screen.getByRole('menuitem', { name: /Back/ })).toBeTruthy();
+  expect(screen.getAllByRole('menu')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Maya Chen/ }));
+  await settle();
+  expect(lastUrl(onUrlUpdate).get('assignee')).toBe('user-2');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+  await settle();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Due date' }));
+  await settle();
+  expect(screen.getByRole('menuitem', { name: /Back/ })).toBeTruthy();
+  expect(screen.getAllByRole('menu')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Overdue' }));
+  await settle();
+  expect(lastUrl(onUrlUpdate).get('due')).toBe('overdue');
+});
+
+test('on narrow viewports, drilling into a filter and pressing ArrowLeft moves focus to the first item', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  await renderTab();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+  await settle();
+  const assignee = screen.getByRole('menuitem', { name: 'Assignee' });
+  assignee.focus();
+  fireEvent.keyDown(assignee, { key: 'Enter' });
+  await settle();
+
+  const back = await screen.findByRole('menuitem', { name: /Back/ });
+  await waitFor(() => expect(document.activeElement).toBe(back));
+
+  fireEvent.keyDown(back, { key: 'ArrowLeft' });
+  const first = await screen.findByRole('menuitem', { name: 'Status' });
+  await waitFor(() => expect(document.activeElement).toBe(first));
 });

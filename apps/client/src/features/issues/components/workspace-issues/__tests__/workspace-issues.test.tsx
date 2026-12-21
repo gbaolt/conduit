@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import type { Issue } from '@conduit/contract';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { NuqsTestingAdapter, type UrlUpdateEvent } from 'nuqs/adapters/testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -9,12 +17,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { issue } from '../../issues-tab/__tests__/fixtures';
 import { WorkspaceIssues } from '../workspace-issues';
 
+type Filters = { status?: string; query?: string } | undefined;
+
 const state = vi.hoisted(() => ({
   views: { assigned: [], created: [], unassigned: [] } as Record<
     string,
     Issue[]
   >,
   failing: false,
+  calls: [] as { scope: string; filters: Filters }[],
 }));
 const push = vi.hoisted(() => vi.fn());
 
@@ -23,11 +34,18 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/issues',
 }));
 vi.mock('@/services/issues/queries', () => ({
-  workspaceIssuesQuery: (scope: string) => ({
-    queryKey: ['issues', scope],
+  workspaceIssuesQuery: (scope: string, filters?: Filters) => ({
+    queryKey: ['issues', scope, filters ?? null],
     queryFn: async () => {
+      state.calls.push({ scope, filters });
       if (state.failing) throw new Error('offline');
-      return { issues: state.views[scope], nextCursor: null };
+      const issues = (state.views[scope] ?? []).filter(
+        (each) =>
+          (!filters?.status || each.status === filters.status) &&
+          (!filters?.query ||
+            each.title.toLowerCase().includes(filters.query.toLowerCase()))
+      );
+      return { issues, nextCursor: null };
     },
     initialPageParam: undefined,
     getNextPageParam: () => undefined,
@@ -35,7 +53,16 @@ vi.mock('@/services/issues/queries', () => ({
   flattenIssues: (data?: { pages: { issues: unknown[] }[] }) =>
     data?.pages.flatMap((page) => page.issues) ?? [],
 }));
-vi.mock('../../issues-tab/use-issue-member', () => ({
+vi.mock('@/services/workspaces/queries', () => ({
+  membersQuery: {
+    queryKey: ['members'],
+    queryFn: async () => [
+      { userId: 'user-2', name: 'Maya Chen', image: null, status: 'active' },
+    ],
+  },
+}));
+vi.mock('../../issues-tab/use-issue-member', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useIssueMember: () => undefined,
 }));
 vi.mock('../../dialogs/issue-composer-dialog', () => ({
@@ -50,17 +77,35 @@ vi.mock('../../dialogs/issue-composer-dialog', () => ({
 beforeEach(() => {
   push.mockReset();
   state.failing = false;
+  state.calls = [];
+  Element.prototype.scrollIntoView ??= () => {};
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
   state.views = {
     assigned: [issue({ id: 'a', key: 'ENG-1', title: 'Fix login' })],
     created: [
       issue({ id: 'c', key: 'OPS-4', title: 'Rotate keys', roomId: 'ops' }),
+      issue({
+        id: 'd',
+        key: 'OPS-5',
+        title: 'Ship docs',
+        roomId: 'ops',
+        status: 'DONE',
+      }),
     ],
     unassigned: [
       issue({ id: 'u', key: 'ENG-9', title: 'Triage', assigneeId: null }),
     ],
   };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function renderPage(search = '') {
   const onUrlUpdate = vi.fn<(event: UrlUpdateEvent) => void>();
@@ -169,4 +214,145 @@ it('New issue opens the composer without a fixed channel', async () => {
 
   const dialog = await screen.findByRole('dialog', { name: 'New issue' });
   expect(dialog.textContent).toBe('no room');
+});
+
+const settle = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+const lastUrl = (onUrlUpdate: { mock: { lastCall?: [UrlUpdateEvent] } }) =>
+  onUrlUpdate.mock.lastCall?.[0].searchParams;
+const filteredCalls = () =>
+  state.calls.filter((call) => call.filters).map((call) => call.filters);
+
+it('applies a Status filter from the Filter menu without clobbering ?view=', async () => {
+  const { onUrlUpdate } = renderPage('?view=created');
+  expect(await screen.findByText('Ship docs')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+  await settle();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Status' }));
+  await settle();
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Done' }));
+  await settle();
+
+  await waitFor(() => expect(screen.queryByText('Rotate keys')).toBeNull());
+  expect(screen.getByText('Ship docs')).toBeTruthy();
+  expect(filteredCalls()).toContainEqual({ status: 'DONE' });
+  expect(state.calls.at(-1)?.scope).toBe('created');
+  expect(
+    screen.getByRole('button', { name: 'Remove Status filter: Done' })
+  ).toBeTruthy();
+  const params = lastUrl(onUrlUpdate);
+  expect(params?.get('status')).toBe('DONE');
+  expect(params?.get('view')).toBe('created');
+});
+
+it('opens the search from its icon, sends the query, and Clear search folds it back', async () => {
+  const { onUrlUpdate } = renderPage('?view=created');
+  expect(await screen.findByText('Rotate keys')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Search issues' }));
+  const field = screen.getByRole('searchbox', { name: 'Search issues' });
+  expect(document.activeElement).toBe(field);
+
+  fireEvent.change(field, { target: { value: 'ship' } });
+  // The search debounce runs on the real clock, so a loaded runner gets more than the default 1 s.
+  await waitFor(() => expect(lastUrl(onUrlUpdate)?.get('q')).toBe('ship'), {
+    timeout: 3000,
+  });
+  await waitFor(() => expect(screen.queryByText('Rotate keys')).toBeNull());
+  expect(screen.getByText('Ship docs')).toBeTruthy();
+  expect(filteredCalls()).toContainEqual({ query: 'ship' });
+  expect(lastUrl(onUrlUpdate)?.get('view')).toBe('created');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+  await settle();
+  expect(lastUrl(onUrlUpdate)?.get('q')).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Search issues' })).toBeTruthy();
+  expect(await screen.findByText('Rotate keys')).toBeTruthy();
+});
+
+it('Escape clears the search and returns focus to the search icon', async () => {
+  const { onUrlUpdate } = renderPage('?q=fix');
+  expect(await screen.findByText('Fix login')).toBeTruthy();
+  expect(filteredCalls()).toContainEqual({ query: 'fix' });
+
+  const field = screen.getByRole('searchbox', { name: 'Search issues' });
+  expect((field as HTMLInputElement).value).toBe('fix');
+  fireEvent.keyDown(field, { key: 'Escape' });
+  await settle();
+
+  expect(lastUrl(onUrlUpdate)?.get('q')).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Search issues' })
+  );
+});
+
+it('combines the filters and the search in one request', async () => {
+  renderPage('?view=created&status=DONE&q=ship');
+
+  expect(await screen.findByText('Ship docs')).toBeTruthy();
+  expect(filteredCalls()).toContainEqual({ status: 'DONE', query: 'ship' });
+  // The search applies with the filter from the first request, never after it.
+  expect(filteredCalls()).not.toContainEqual({ status: 'DONE' });
+});
+
+it('shows the filtered empty state when nothing matches, and Clear filters resets filters and search', async () => {
+  const { onUrlUpdate } = renderPage('?view=created&status=TODO&q=nothing');
+
+  expect(await screen.findByText('No matching issues')).toBeTruthy();
+  expect(screen.queryByText('You have not created any issues')).toBeNull();
+
+  const empty = screen
+    .getByText('No matching issues')
+    .closest('[data-slot="empty"]');
+  fireEvent.click(
+    within(empty as HTMLElement).getByRole('button', { name: 'Clear filters' })
+  );
+  await settle();
+
+  const params = lastUrl(onUrlUpdate);
+  expect(params?.get('status')).toBeNull();
+  expect(params?.get('q')).toBeNull();
+  expect(params?.get('view')).toBe('created');
+  expect(await screen.findByText('Rotate keys')).toBeTruthy();
+  expect(screen.getByText('Ship docs')).toBeTruthy();
+});
+
+it('folds the search back to its icon when Clear filters empties it', async () => {
+  const { onUrlUpdate } = renderPage('?view=created');
+  expect(await screen.findByText('Rotate keys')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Search issues' }));
+  const field = screen.getByRole('searchbox', { name: 'Search issues' });
+  fireEvent.change(field, { target: { value: 'nothing' } });
+  expect(
+    await screen.findByText('No matching issues', undefined, { timeout: 3000 })
+  ).toBeTruthy();
+
+  // A click on Clear filters moves focus off the field first.
+  fireEvent.blur(field);
+  expect(screen.getByRole('searchbox', { name: 'Search issues' })).toBeTruthy();
+  const empty = screen
+    .getByText('No matching issues')
+    .closest('[data-slot="empty"]');
+  fireEvent.click(
+    within(empty as HTMLElement).getByRole('button', { name: 'Clear filters' })
+  );
+  await settle();
+
+  expect(lastUrl(onUrlUpdate)?.get('q')).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Search issues' })).toBeTruthy();
+});
+
+it('shows the keyboard shortcut hints', async () => {
+  renderPage();
+  expect(await screen.findByText('Fix login')).toBeTruthy();
+
+  for (const label of ['Move', 'Status', 'Priority', 'Assignee', 'Labels'])
+    expect(screen.getByText(label)).toBeTruthy();
+  for (const key of ['J', 'K', 'S', 'P', 'A', 'L'])
+    expect(screen.getByText(key, { selector: 'kbd' })).toBeTruthy();
 });

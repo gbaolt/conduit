@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
+import { IssueFilingProvider } from '@/features/issues/context/issue-filing-provider';
+
 import { MentionNames } from '../../../context/mention-names';
 import { MessageActions } from '../message-actions';
 
@@ -67,19 +69,21 @@ function renderActions(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
+  return render(
     <QueryClientProvider client={client}>
-      <MentionNames value={names}>
-        <MessageActions
-          message={message(props)}
-          viewerId="me"
-          canPost
-          canEdit={false}
-          canDelete={false}
-          canReplyInThread={false}
-          onEdit={vi.fn()}
-        />
-      </MentionNames>
+      <IssueFilingProvider>
+        <MentionNames value={names}>
+          <MessageActions
+            message={message(props)}
+            viewerId="me"
+            canPost
+            canEdit={false}
+            canDelete={false}
+            canReplyInThread={false}
+            onEdit={vi.fn()}
+          />
+        </MentionNames>
+      </IssueFilingProvider>
     </QueryClientProvider>
   );
 }
@@ -154,4 +158,81 @@ it('truncates title at 256 UTF-16 units without leaving a lone surrogate', async
   expect(source.initialTitle).toBe('a'.repeat(255));
   expect(source.initialTitle.length).toBeLessThanOrEqual(256);
   expect(/[\uD800-\uDFFF]/.test(source.initialTitle)).toBe(false);
+});
+
+it('keeps the Create issue dialog open when a thread reply row unmounts while the provider stays mounted', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const reply = message({ id: 'reply-99', parentId: 'root-1' });
+  const view = (showRow: boolean) => (
+    <QueryClientProvider client={client}>
+      <IssueFilingProvider>
+        <MentionNames value={new Map()}>
+          {showRow && (
+            <MessageActions
+              message={reply}
+              viewerId="me"
+              canPost
+              canEdit={false}
+              canDelete={false}
+              canReplyInThread={false}
+              onEdit={vi.fn()}
+            />
+          )}
+        </MentionNames>
+      </IssueFilingProvider>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(true));
+
+  await openMenu();
+  screen.getByRole('menuitem', { name: 'Create issue' }).click();
+  const opened = await screen.findByRole('dialog', { name: 'New issue' });
+  const initialSource = JSON.parse(opened.textContent ?? '');
+
+  rerender(view(false));
+
+  const stillOpen = screen.getByRole('dialog', { name: 'New issue' });
+  expect(JSON.parse(stillOpen.textContent ?? '')).toEqual(initialSource);
+});
+
+it('renders one Create issue dialog when the same message appears twice under one provider', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const shared = message({ id: 'root-1' });
+  render(
+    <QueryClientProvider client={client}>
+      <IssueFilingProvider>
+        <MentionNames value={new Map()}>
+          <MessageActions
+            message={shared}
+            viewerId="me"
+            canPost
+            canEdit={false}
+            canDelete={false}
+            canReplyInThread={false}
+            onEdit={vi.fn()}
+          />
+          <MessageActions
+            message={shared}
+            viewerId="me"
+            canPost
+            canEdit={false}
+            canDelete={false}
+            canReplyInThread={false}
+            onEdit={vi.fn()}
+          />
+        </MentionNames>
+      </IssueFilingProvider>
+    </QueryClientProvider>
+  );
+
+  screen.getAllByRole('button', { name: 'More actions' })[0]!.click();
+  await screen.findByRole('menuitem', { name: 'Copy link' });
+  screen.getByRole('menuitem', { name: 'Create issue' }).click();
+
+  await screen.findByRole('dialog', { name: 'New issue' });
+  expect(screen.getAllByRole('dialog', { name: 'New issue' })).toHaveLength(1);
 });

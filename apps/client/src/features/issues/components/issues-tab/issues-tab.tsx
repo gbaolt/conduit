@@ -88,7 +88,7 @@ export function IssuesTab({ roomId }: { roomId: string }) {
               roomId={roomId}
               roomName={room?.name ?? ''}
               view={filters.view}
-              filters={filters.filters}
+              filters={filters.listFilters}
               onClearFilters={filters.clear}
               selectedKey={issueKey}
               onOpen={open}

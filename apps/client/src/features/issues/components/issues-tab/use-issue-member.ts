@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { roomMembersQuery, roomQuery } from '@/services/rooms/queries';
 import { membersQuery } from '@/services/workspaces/queries';
 
-const activeMembers = (members: WorkspaceMember[]) =>
+export const activeMembers = (members: WorkspaceMember[]) =>
   members.filter((member) => member.status === 'active');
 
 export function useIssueMembers(roomId: string) {

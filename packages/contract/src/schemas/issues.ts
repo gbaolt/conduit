@@ -122,6 +122,7 @@ export const ListIssuesInputSchema = z
         labelId: id.optional(),
         dueFrom: z.iso.date().optional(),
         dueTo: z.iso.date().optional(),
+        query: z.string().trim().min(1).max(200).optional(),
       })
       .optional(),
     cursor: id.optional(),

@@ -12,9 +12,17 @@ export type IssuePages = InfiniteData<IssuePage, string | undefined>;
 
 export type WorkspaceIssuesScope = 'assigned' | 'created' | 'unassigned';
 
-export const workspaceIssuesQuery = (scope: WorkspaceIssuesScope) =>
+export const workspaceIssuesQuery = (
+  scope: WorkspaceIssuesScope,
+  filters?: ListIssuesInput['filters']
+) =>
   orpc.issues.list.infiniteOptions({
-    input: (cursor: string | undefined) => ({ scope, cursor, limit: 100 }),
+    input: (cursor: string | undefined) => ({
+      scope,
+      ...(filters && { filters }),
+      cursor,
+      limit: 100,
+    }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
