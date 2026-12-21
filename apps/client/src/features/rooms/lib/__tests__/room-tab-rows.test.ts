@@ -122,3 +122,36 @@ describe('roomTabCan', () => {
     expect(roomTabCan.delete(row('canvas:theirs'))).toBe(false);
   });
 });
+
+describe('roomTabRows with Issues', () => {
+  const state = tabsState({
+    issuePrefix: 'ENG',
+    layout: { order: ['messages', 'issues', 'files'], hidden: [] },
+  });
+
+  it('shows Issues in a channel with a prefix, in its saved place', () => {
+    const rows = roomTabRows(state, [], 'channel');
+
+    expect(rows.map((row) => row.key)).toEqual(['messages', 'issues', 'files']);
+    expect(rows[1]).toMatchObject({ kind: 'issues', prefix: 'ENG' });
+    expect(roomTabTitle(rows[1]!)).toBe('Issues');
+    expect(roomTabCan.move(rows[1]!)).toBe(true);
+    expect(roomTabCan.delete(rows[1]!)).toBe(false);
+  });
+
+  it('leaves Issues out of a DM, a room whose kind is unknown, and a channel without a prefix', () => {
+    expect(roomTabRows(state, [], 'dm').map((row) => row.key)).toEqual([
+      'messages',
+      'files',
+    ]);
+    expect(roomTabRows(state, []).map((row) => row.key)).toEqual([
+      'messages',
+      'files',
+    ]);
+    expect(
+      roomTabRows({ ...state, issuePrefix: null }, [], 'channel').map(
+        (row) => row.key
+      )
+    ).toEqual(['messages', 'files']);
+  });
+});

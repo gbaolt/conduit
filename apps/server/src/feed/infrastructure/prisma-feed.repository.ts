@@ -12,19 +12,33 @@ import type {
   FeedRepository,
   UnrankedItem,
 } from '@/feed/domain/feed.repository';
+import {
+  type AssignedIssue,
+  issueAssignmentItemFor,
+} from '@/feed/domain/feed-recipients';
 import { PrismaService } from '@/infrastructure/database/prisma.service';
 
 import {
+  createActivityItems,
   fromPrismaKind,
   fromPrismaUrgency,
   PRISMA_KINDS,
   PRISMA_URGENCY,
 } from './activity-items';
 
-/** An item in a room the caller left stays in the table but is hidden, as in the `feed` stream. */
+/**
+ * An item in a room the caller left stays in the table but is hidden, as in the `feed` stream.
+ * An assignment in a public channel shows without joining, since anyone in the workspace can be assigned there.
+ */
 const stillIn = (userId: string) =>
   ({
-    room: { members: { some: { userId } } },
+    OR: [
+      { room: { members: { some: { userId } } } },
+      {
+        kind: 'ISSUE_ASSIGNED',
+        room: { kind: 'CHANNEL', visibility: 'PUBLIC' },
+      },
+    ],
   }) satisfies Prisma.ActivityItemWhereInput;
 
 /** An item matches if any source does. No sources matches every item. */
@@ -49,6 +63,31 @@ function matching(q: string): Prisma.ActivityItemWhereInput {
       { actor: { name: contains } },
       { room: { kind: 'CHANNEL', name: contains } },
     ],
+  };
+}
+
+/** The issue an assignment item points at, as it is now. Other items, and a deleted issue, have none. */
+function assignedIssueOf(row: {
+  kind: string;
+  message: {
+    issue: {
+      id: string;
+      number: number;
+      title: string;
+      status: NonNullable<FeedEntry['issue']>['status'];
+      deletedAt: Date | null;
+      room: { issuePrefix: string | null };
+    } | null;
+  } | null;
+}): FeedEntry['issue'] {
+  const issue = row.message?.issue;
+  if (row.kind !== PRISMA_KINDS.issue_assigned || !issue) return undefined;
+  if (issue.deletedAt || !issue.room.issuePrefix) return undefined;
+  return {
+    id: issue.id,
+    key: `${issue.room.issuePrefix}-${issue.number}`,
+    title: issue.title,
+    status: issue.status,
   };
 }
 
@@ -139,7 +178,22 @@ export class PrismaFeedRepository implements FeedRepository {
         room: { select: { id: true, name: true, kind: true } },
         actor: { select: { id: true, name: true, image: true } },
         message: {
-          select: { id: true, parentId: true, body: true, deletedAt: true },
+          select: {
+            id: true,
+            parentId: true,
+            body: true,
+            deletedAt: true,
+            issue: {
+              select: {
+                id: true,
+                number: true,
+                title: true,
+                status: true,
+                deletedAt: true,
+                room: { select: { issuePrefix: true } },
+              },
+            },
+          },
         },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -157,7 +211,15 @@ export class PrismaFeedRepository implements FeedRepository {
           kind: row.room.kind === 'DM' ? 'dm' : 'channel',
         },
         actor: row.actor,
-        message: row.message ?? undefined,
+        message: row.message
+          ? {
+              id: row.message.id,
+              parentId: row.message.parentId,
+              body: row.message.body,
+              deletedAt: row.message.deletedAt,
+            }
+          : undefined,
+        issue: assignedIssueOf(row),
         emoji: row.emoji ?? undefined,
         urgency: row.urgency ? fromPrismaUrgency(row.urgency) : undefined,
         urgencyReason: row.urgencyReason ?? undefined,
@@ -263,6 +325,33 @@ export class PrismaFeedRepository implements FeedRepository {
         })
       )
     );
+  }
+
+  async recordIssueAssignment(change: {
+    issueId: string;
+    revision: number;
+    assigneeId: string;
+  }) {
+    return this.db.$transaction(async (tx) => {
+      // Locks the card, then the issue, the order issue update and delete take,
+      // so the two cannot deadlock. A deletion in flight is waited for and seen.
+      const [card] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "Message"
+        WHERE "issueId" = ${change.issueId} AND "deletedAt" IS NULL
+        FOR KEY SHARE`;
+      if (!card) return false;
+      const [issue] = await tx.$queryRaw<Omit<AssignedIssue, 'rootId'>[]>`
+        SELECT i."organizationId", i."channelId" AS "roomId", e."actorId"
+        FROM "Issue" i
+        JOIN "IssueEvent" e ON e."issueId" = i."id" AND e."revision" = ${change.revision}
+        WHERE i."id" = ${change.issueId} AND i."deletedAt" IS NULL
+        FOR SHARE OF i`;
+      const item =
+        issue && issueAssignmentItemFor({ ...issue, rootId: card.id }, change);
+      if (!item) return false;
+      const { count } = await createActivityItems(tx, [item]);
+      return count > 0;
+    });
   }
 
   async userNames(userIds: string[]) {

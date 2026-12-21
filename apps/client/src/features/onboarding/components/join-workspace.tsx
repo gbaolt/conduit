@@ -5,13 +5,14 @@ import { Skeleton } from '@conduit/ui/components/skeleton';
 import { useQuery } from '@tanstack/react-query';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { StatusButton } from '@/components/async/status-button';
 import { withCallbackURL } from '@/lib/callback-url';
 import { useJoinWithLink } from '@/services/workspaces/hooks';
 import { joinLinkPreviewQuery } from '@/services/workspaces/queries';
+
+import { enterWorkspace } from '../lib/enter-workspace';
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -29,7 +30,6 @@ export function JoinWorkspace({
   token: string;
   signedIn: boolean;
 }) {
-  const router = useRouter();
   const preview = useQuery(joinLinkPreviewQuery(token));
   const join = useJoinWithLink();
   const returnTo = `/join/${encodeURIComponent(token)}`;
@@ -84,9 +84,7 @@ export function JoinWorkspace({
       </p>
       <StatusButton
         status={join.isPending || join.isSuccess ? 'loading' : 'idle'}
-        onClick={() =>
-          join.mutate({ token }, { onSuccess: () => router.push('/') })
-        }
+        onClick={() => join.mutate({ token }, { onSuccess: enterWorkspace })}
       >
         Join
       </StatusButton>

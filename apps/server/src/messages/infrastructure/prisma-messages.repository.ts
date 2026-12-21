@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type {
   LinkPreview,
   Message,
@@ -10,6 +12,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { NewActivityItem } from '@/feed/domain/feed.repository';
 import { createActivityItems } from '@/feed/infrastructure/activity-items';
 import { PrismaService } from '@/infrastructure/database/prisma.service';
+import { messageError } from '@/messages/domain/message-errors';
 import { messageLinksIn } from '@/messages/domain/message-links';
 import type {
   MessageMentions,
@@ -18,6 +21,7 @@ import type {
 import { markForSearch } from '@/search/infrastructure/mark-for-search';
 
 import { attachFiles } from './attach-files';
+import { softDeleteMessages } from './soft-delete-messages';
 
 type MessageRow = Prisma.MessageGetPayload<object>;
 
@@ -28,6 +32,7 @@ export function toMessage(row: MessageRow): Message {
     authorId: row.authorId,
     clientId: row.clientId,
     parentId: row.parentId,
+    issueId: row.issueId,
     alsoSentToChannel: row.alsoSentToChannel,
     body: row.body,
     mentionedUserIds: row.mentionedUserIds,
@@ -264,27 +269,163 @@ export class PrismaMessagesRepository implements MessagesRepository {
         clientId: input.clientId,
       },
     };
+    const id = randomUUID();
+    const now = new Date();
+    const fileIds = input.fileIds ?? [];
+    const links = messageLinksIn(input.body);
+    const alsoSentToChannel = input.alsoSentToChannel ?? false;
+    const provisional: Message = {
+      id,
+      roomId: input.roomId,
+      authorId: input.authorId,
+      clientId: input.clientId,
+      parentId: input.parentId ?? null,
+      issueId: null,
+      alsoSentToChannel,
+      body: input.body,
+      mentionedUserIds: input.mentions.userIds,
+      mentionsChannel: input.mentions.channel,
+      mentionsHere: input.mentions.here,
+      reactions: {},
+      replyCount: 0,
+      lastReplyAt: null,
+      linkPreview: null,
+      files: [],
+      pinnedAt: null,
+      pinnedById: null,
+      editedAt: null,
+      deletedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const activityItems = input.items(provisional);
+
+    // Plain top-level message: one atomic SQL CTE without an interactive transaction.
+    if (
+      !input.parentId &&
+      fileIds.length === 0 &&
+      links.length === 0 &&
+      activityItems.length === 0
+    ) {
+      const rows = await this.db.$queryRaw<(MessageRow & { txid: string })[]>`
+        WITH inserted AS (
+          INSERT INTO "Message" (
+            "id", "channelId", "authorId", "clientId", "body",
+            "alsoSentToChannel", "mentionedUserIds", "mentionsChannel", "mentionsHere",
+            "createdAt", "updatedAt"
+          )
+          VALUES (
+            ${id}, ${input.roomId}, ${input.authorId}, ${input.clientId}, ${input.body},
+            ${alsoSentToChannel}, ${input.mentions.userIds}::text[], ${input.mentions.channel}, ${input.mentions.here},
+            ${now}, ${now}
+          )
+          ON CONFLICT ("authorId", "clientId") DO NOTHING
+          RETURNING
+            "id",
+            "channelId" AS "roomId",
+            "authorId",
+            "clientId",
+            "parentId",
+            "issueId",
+            "alsoSentToChannel",
+            "body",
+            "mentionedUserIds",
+            "mentionsChannel",
+            "mentionsHere",
+            "reactions",
+            "replyCount",
+            "lastReplyAt",
+            "linkPreview",
+            "files",
+            "pinnedAt",
+            "pinnedById",
+            "editedAt",
+            "deletedAt",
+            "createdAt",
+            "updatedAt"
+        ),
+        room_upd AS (
+          UPDATE "Channel"
+          SET "lastMessageAt" = GREATEST(COALESCE("lastMessageAt", inserted."createdAt"), inserted."createdAt")
+          FROM inserted
+          WHERE "Channel"."id" = inserted."roomId"
+        ),
+        search_upd AS (
+          INSERT INTO "SearchSync" ("kind", "targetId", "organizationId", "dueAt", "attempts")
+          SELECT 'MESSAGE'::"SearchSyncKind", inserted."id", c."organizationId", now(), 0
+          FROM inserted
+          JOIN "Channel" c ON c."id" = inserted."roomId"
+          ON CONFLICT ("kind", "targetId")
+          DO UPDATE SET "dueAt" = now(), "attempts" = 0, "lastError" = NULL
+        )
+        SELECT inserted.*, pg_current_xact_id()::text AS "txid"
+        FROM inserted
+      `;
+      if (rows.length === 0) {
+        const existing = await this.db.message.findUniqueOrThrow({
+          where: key,
+        });
+        return { message: toMessage(existing), txid: null };
+      }
+      const { txid, ...row } = rows[0]!;
+      return { message: toMessage(row), txid };
+    }
 
     return this.db.$transaction(async (tx) => {
-      // skipDuplicates keeps a retried send from aborting the transaction on the unique key.
-      const { count } = await tx.message.createMany({
-        data: {
-          roomId: input.roomId,
-          authorId: input.authorId,
-          clientId: input.clientId,
-          body: input.body,
-          parentId: input.parentId,
-          alsoSentToChannel: input.alsoSentToChannel ?? false,
-          ...mentionColumns(input.mentions),
-        },
-        skipDuplicates: true,
-      });
-      const inserted = await tx.message.findUniqueOrThrow({ where: key });
-      if (count === 0) {
-        return { message: toMessage(inserted), txid: null };
+      if (input.parentId) {
+        // Issue deletion takes the same root lock before deleting its replies.
+        const [root] = await tx.$queryRaw<{ deletedAt: Date | null }[]>`
+          SELECT "deletedAt" FROM "Message"
+          WHERE "id" = ${input.parentId} AND "issueId" IS NOT NULL
+          FOR UPDATE
+        `;
+        if (root?.deletedAt) throw messageError('NOT_FOUND');
       }
+      const insertedRows = await tx.$queryRaw<MessageRow[]>`
+        INSERT INTO "Message" (
+          "id", "channelId", "authorId", "clientId", "body",
+          "parentId", "alsoSentToChannel",
+          "mentionedUserIds", "mentionsChannel", "mentionsHere",
+          "createdAt", "updatedAt"
+        )
+        VALUES (
+          ${id}, ${input.roomId}, ${input.authorId}, ${input.clientId}, ${input.body},
+          ${input.parentId ?? null}, ${alsoSentToChannel},
+          ${input.mentions.userIds}::text[], ${input.mentions.channel}, ${input.mentions.here},
+          ${now}, ${now}
+        )
+        ON CONFLICT ("authorId", "clientId") DO NOTHING
+        RETURNING
+          "id",
+          "channelId" AS "roomId",
+          "authorId",
+          "clientId",
+          "parentId",
+          "issueId",
+          "alsoSentToChannel",
+          "body",
+          "mentionedUserIds",
+          "mentionsChannel",
+          "mentionsHere",
+          "reactions",
+          "replyCount",
+          "lastReplyAt",
+          "linkPreview",
+          "files",
+          "pinnedAt",
+          "pinnedById",
+          "editedAt",
+          "deletedAt",
+          "createdAt",
+          "updatedAt"
+      `;
+      if (insertedRows.length === 0) {
+        const existing = await tx.message.findUniqueOrThrow({ where: key });
+        return { message: toMessage(existing), txid: null };
+      }
+      const inserted = insertedRows[0]!;
       const files = await attachFiles(tx, {
-        fileIds: input.fileIds ?? [],
+        fileIds,
         messageId: inserted.id,
         roomId: input.roomId,
         authorId: input.authorId,
@@ -354,40 +495,16 @@ export class PrismaMessagesRepository implements MessagesRepository {
 
   async markDeleted(messageId: string) {
     await this.db.$transaction(async (tx) => {
-      // A second delete at once matches nothing, so it cannot take a reply off the root twice.
-      const { count } = await tx.message.updateMany({
-        where: { id: messageId, deletedAt: null },
-        data: {
-          body: '',
-          deletedAt: new Date(),
-          mentionedUserIds: [],
-          mentionsChannel: false,
-          mentionsHere: false,
-          linkPreview: Prisma.DbNull,
-          files: [],
-        },
-      });
-      if (count === 0) return;
-
-      await tx.activityItem.deleteMany({ where: { messageId } });
-      await tx.messageLink.deleteMany({ where: { messageId } });
-      // The cleanup sweep removes the objects. Until then the bytes still count toward the cap.
-      const removed = await tx.file.updateManyAndReturn({
-        where: { messageId, deletedAt: null },
-        data: { deletedAt: new Date() },
-        select: { id: true },
-      });
       const { parentId, roomId } = await tx.message.findUniqueOrThrow({
         where: { id: messageId },
         select: { parentId: true, roomId: true },
       });
-      await markForSearch(tx, roomId, [
-        { kind: 'message', targetId: messageId },
-        ...removed.map((file) => ({
-          kind: 'file' as const,
-          targetId: file.id,
-        })),
-      ]);
+      if (parentId) {
+        // Issue deletion also locks the card before any reply.
+        await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${parentId} AND "issueId" IS NOT NULL FOR UPDATE`;
+      }
+      const deleted = await softDeleteMessages(tx, roomId, messageId, 'single');
+      if (!deleted) return;
       if (parentId) {
         await tx.message.updateMany({
           where: { id: parentId, replyCount: { gt: 0 } },

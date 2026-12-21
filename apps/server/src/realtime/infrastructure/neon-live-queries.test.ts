@@ -52,4 +52,24 @@ describe('NeonLiveQueries', () => {
     expect(second.queryFingerprint).toBe(first.queryFingerprint);
     expect(second.capability).not.toBe(first.capability);
   });
+
+  it('seals a text array, so different id lists give different queries', async () => {
+    vi.stubEnv('NEON_REALTIME_URL', 'wss://live.example/ws');
+    vi.stubEnv('NEON_REALTIME_SECRET', secret);
+    vi.stubEnv('DATABASE_URL', 'postgres://u:p@host.neon.tech/neondb');
+    const ids = (issueIds: string[]) => ({
+      sql: 'SELECT "id" FROM "Issue" WHERE "id" = ANY($1)',
+      parameters: [issueIds],
+    });
+
+    const live = new NeonLiveQueries();
+    const [one, same, other] = await Promise.all([
+      live.seal(ids(['i1', 'i2'])),
+      live.seal(ids(['i1', 'i2'])),
+      live.seal(ids(['i1'])),
+    ]);
+
+    expect(same.queryFingerprint).toBe(one.queryFingerprint);
+    expect(other.queryFingerprint).not.toBe(one.queryFingerprint);
+  });
 });

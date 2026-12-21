@@ -20,9 +20,17 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { useQueryState } from 'nuqs';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { useRoomName } from '@/features/messages/hooks/use-room-name';
+import { useIsClient } from '@/hooks/use-is-client';
 import { sessionQuery } from '@/services/auth/queries';
 import { useJoinChannel } from '@/services/channels/hooks';
 import { roomUploads, useFileUploads } from '@/services/files/upload';
@@ -43,7 +51,6 @@ import {
   MentionViewer,
 } from '../../context/mention-names';
 import { useAuthors } from '../../hooks/use-authors';
-import { useIsClient } from '../../hooks/use-is-client';
 import { useNewMarker } from '../../hooks/use-new-marker';
 import { SummaryDialog } from '../summary/summary-dialog';
 import { ConversationComposer } from './conversation-composer';
@@ -135,11 +142,14 @@ export function Conversation({
   roomId,
   parentId,
   start,
+  autoFocus = Boolean(parentId),
 }: {
   roomId: string;
   parentId?: string;
   /** The opening block, shown once the log reaches its first message. */
   start: ReactNode;
+  /** Focus the composer on mount. A thread does by default. */
+  autoFocus?: boolean;
 }) {
   const isClient = useIsClient();
   const { data: channel } = useSuspenseQuery(roomQuery(roomId));
@@ -159,6 +169,7 @@ export function Conversation({
   const liveStatus = useLiveStream(roomId, parentId);
   const { send, retry, discard } = useSendMessage(roomId, parentId);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const stopEditing = useCallback(() => setEditingId(null), []);
   const [alsoSend, setAlsoSend] = useState(false);
   const uploads = useFileUploads(useMemo(() => roomUploads(roomId), [roomId]));
   const composerRef = useRef<HTMLDivElement>(null);
@@ -301,7 +312,7 @@ export function Conversation({
                 onLoadOlder={() => void history.fetchNextPage()}
                 editingId={editingId}
                 onEdit={setEditingId}
-                onStopEditing={() => setEditingId(null)}
+                onStopEditing={stopEditing}
                 onEscape={() =>
                   composerRef.current
                     ?.querySelector<HTMLElement>('[contenteditable="true"]')
@@ -372,7 +383,7 @@ export function Conversation({
                       ? `Sends the reply to the thread in ${title}`
                       : `Sends the message to ${title}`
                   }
-                  autoFocus={Boolean(parentId)}
+                  autoFocus={autoFocus}
                   onSubmit={(body) => {
                     send(body, alsoSend, uploads.ready);
                     uploads.clear();

@@ -58,6 +58,10 @@ import { MarkdownShortcutsExtension } from '@/components/editor/extensions/markd
 import { CalloutNode } from '@/components/editor/nodes/callout-node';
 import { CodeBlockNode } from '@/components/editor/nodes/code-block-node';
 import {
+  $isIssueEmbedNode,
+  IssueEmbedNode,
+} from '@/components/editor/nodes/issue-embed-node';
+import {
   $isLayoutContainerNode,
   LayoutContainerNode,
 } from '@/components/editor/nodes/layout-container-node';
@@ -191,6 +195,15 @@ function createMessageEmbedTransformer(
   };
 }
 
+/** An embedded issue exports as plain words: its key, title and link stay with each viewer's own access. */
+const ISSUE_EMBED: ElementTransformer = {
+  dependencies: [IssueEmbedNode],
+  type: 'element',
+  export: (node) => ($isIssueEmbedNode(node) ? 'Embedded issue' : null),
+  regExp: /(?!)/,
+  replace: () => false,
+};
+
 function transformersWith(names: ReadonlyMap<string, string>) {
   // CALLOUT comes before QUOTE, or `> 💡 Note` would read as a quote.
   const inline = [
@@ -215,6 +228,7 @@ function userExportTransformers(
     createToggleTransformer(() => all),
     createColumnsTransformer(() => all),
     createMessageEmbedTransformer(resolveMessageUrl),
+    ISSUE_EMBED,
     ...inline,
     createTableTransformer(inline),
   ];
@@ -339,6 +353,7 @@ export function createCanvasExtension(
       LayoutContainerNode,
       LayoutItemNode,
       MessageEmbedNode,
+      IssueEmbedNode,
       CalloutNode,
       ToggleNode,
       ToggleTitleNode,

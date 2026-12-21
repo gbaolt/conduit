@@ -1,16 +1,28 @@
 'use client';
 
-import type { ChannelHit, MessageHit, PersonHit } from '@conduit/contract';
+import type {
+  ChannelHit,
+  IssueHit,
+  MessageHit,
+  PersonHit,
+} from '@conduit/contract';
 import { Badge } from '@conduit/ui/components/badge';
 import { Button } from '@conduit/ui/components/button';
 import { Skeleton } from '@conduit/ui/components/skeleton';
 import { toast } from '@conduit/ui/components/toast';
-import { IconHash, IconLock, IconMessage } from '@tabler/icons-react';
+import {
+  IconCircleDot,
+  IconHash,
+  IconLock,
+  IconMessage,
+} from '@tabler/icons-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { UserAvatar } from '@/components/user-avatar';
+import { issueStatusLabels } from '@/features/issues/lib/issue-fields';
+import { issueHref } from '@/features/issues/lib/issue-href';
 import { MessageExcerpt } from '@/features/messages/components/message/message-excerpt';
 import { useRoomName } from '@/features/messages/hooks/use-room-name';
 import { useOpenDm } from '@/services/dms/hooks';
@@ -90,6 +102,42 @@ export function SearchHitChannel({ channel }: { channel: ChannelHit }) {
         </span>
       </span>
     </Link>
+  );
+}
+
+export function SearchHitIssue({ issue }: { issue: IssueHit }) {
+  return (
+    <Button
+      {...hit}
+      render={
+        <Link href={issueHref({ roomId: issue.room.id, key: issue.key })} />
+      }
+      variant="ghost"
+      aria-label={`Open ${issue.key} ${issue.title}`}
+      className="h-auto min-h-14 w-full justify-start gap-3 rounded-lg px-4 py-2 text-left font-normal whitespace-normal"
+    >
+      <IconCircleDot
+        className="text-muted-foreground size-4 shrink-0"
+        aria-hidden
+      />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="text-muted-foreground shrink-0 text-xs font-medium tabular-nums">
+            {issue.key}
+          </span>
+          <span className="truncate font-medium">{issue.title}</span>
+        </span>
+        <span className="text-muted-foreground truncate text-xs">
+          #{issue.room.name}
+          {issue.assignee
+            ? `, assigned to ${issue.assignee.name}`
+            : ', unassigned'}
+        </span>
+      </span>
+      <Badge variant="outline" className="shrink-0">
+        {issueStatusLabels[issue.status]}
+      </Badge>
+    </Button>
   );
 }
 

@@ -102,6 +102,17 @@ export abstract class FeedRepository {
     ratings: { id: string; urgency: ActivityUrgency; reason: string }[]
   ): Promise<void>;
 
+  /**
+   * Writes the item for the member an issue was assigned to at `revision`. Writes nothing when the issue is
+   * deleted, the assignee made the change, or the item exists. A deletion running at the same time finishes
+   * first, so no item outlives the issue's card. Returns whether it wrote an item.
+   */
+  abstract recordIssueAssignment(change: {
+    issueId: string;
+    revision: number;
+    assigneeId: string;
+  }): Promise<boolean>;
+
   /** Display names by user id. A user who no longer exists has no entry. */
   abstract userNames(userIds: string[]): Promise<Map<string, string>>;
 }

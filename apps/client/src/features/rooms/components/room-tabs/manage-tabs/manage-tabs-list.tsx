@@ -14,6 +14,7 @@ import {
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { cn } from '@conduit/ui/lib/utils';
 import {
+  IconCircleDot,
   IconEye,
   IconEyeOff,
   IconFiles,
@@ -41,6 +42,7 @@ function ManageTabsIcon({ row }: { row: RoomTabRow }) {
   const Icon = {
     messages: IconMessageCircle,
     files: IconFiles,
+    issues: IconCircleDot,
     canvas: IconLayoutBoard,
     folder: IconFolder,
     link: IconLink,

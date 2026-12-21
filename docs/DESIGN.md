@@ -2,9 +2,22 @@
 
 UI taste for Conduit, written from corrections the owner made. Every rule here is a rule, not a suggestion. When you build or change UI in `apps/client` or `packages/ui`, follow all of them.
 
+## Workflow
+
+**Start with the running app.** Design new pages, page sections, and large components in Doop before you write code. Large components include composers, side panels, and settings forms. Skip Doop for small changes such as a spacing fix, a single toolbar button, or a copy edit.
+
+1. **Capture the closest existing screen.** Reuse a running preview or run `pnpm start` from the repository root if the build is current. For a development build or a signed-in test account, follow [verify-conduit](../.agents/skills/verify-conduit/SKILL.md). Open the screen at the target viewport and theme. Use the [ui-sdk agent bridge](../apps/client/src/components/agent-bridge.tsx) to open the relevant menus and dialogs. If the browser lacks WebMCP, use Playwright. Take a screenshot of each state you need.
+2. **Match the existing layout.** Check the [app shell](../apps/client/src/components/app-shell.tsx) and the rendered screen before you draw the first frame. On desktop, the navigation rail sits outside the rounded workspace inset. The workspace sidebar and channel content share that inset. Preserve the search bar, active channel, header, and tabs when you add a feature.
+3. **Match the controls.** Check the component's `variant` and `size` where the app uses it. Read the matching [shadcn component](../packages/ui/src/components/) and [theme tokens](../packages/ui/src/styles/globals.css). For example, match the [button](../packages/ui/src/components/button.tsx) height, padding, icon gap, radius, and inset shadows. Conduit uses the [`ui-sdk-nova` style](../packages/ui/components.json).
+4. **Design in Doop.** If the PRD links to a canvas, use that canvas. Inspect its tokens and components through the Doop MCP. If they differ from the running app, correct the shared styles before you reuse them across frames.
+5. **Compare before requesting approval.** Use `get_frame_screenshot` to compare the frame with the app at the same viewport and theme. Fix unintended differences in the layout and controls. Show the owner the revised screenshot. Wait for the owner to approve the frame in Doop. Never set the approval status yourself.
+6. **Build the approved layout** with `@conduit/ui/components/*`. The frame defines the layout and hierarchy. The components provide the theme, keyboard behavior, and focus handling. Never paste the frame's HTML into `apps/client`.
+
+<!-- 2026-12-19: "use doop mcp to design new UI first (only large UI like new pages, large components, UI sections,...), then use shadcn/ui + ui-sdk to build the components." -->
+
 ## Components
 
-- **Just use shadcn. Every control, form, table, menu, dialog, empty state and loading state is built from `@conduit/ui/components/*`.** Never hand-roll one with raw HTML elements and Tailwind. Before writing markup, open `packages/ui/src/components/` and find the part. When it is missing, add the shadcn component to `packages/ui` first, then use it. This includes `Field` for forms, `Empty` for empty states, and `Skeleton` for loading states.
+- **Just use shadcn. Every control, form, table, menu, dialog, empty state and loading state is built from `@conduit/ui/components/*`.** Never hand-roll one with raw HTML elements and Tailwind. Before writing markup, open `packages/ui/src/components/` and find the part. When it is missing, add the shadcn component to `packages/ui` first, then use it. This includes `Field` for forms, `Empty` for empty states, and `Skeleton` for loading states. When shadcn has no such component, build it in `packages/ui` from `@ui-sdk/react` primitives, following the `ui-sdk` skill.
   Why: hand-built controls drift from the kit's spacing, focus and theme, and the owner had to point out `field.tsx`, `empty.tsx` and `skeleton.tsx` one by one. `apps/client/eslint.config.mjs` blocks the raw elements in feature code.
   <!-- 2026-11-13: "Why not use field.tsx components"; "just fucking use shadcn" -->
 

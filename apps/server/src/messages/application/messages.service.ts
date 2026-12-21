@@ -176,12 +176,18 @@ export class MessagesService {
       alsoSentToChannel?: boolean;
     }
   ) {
-    const channel = await this.find(viewer, input.roomId);
+    const readChannel = () => this.channels.findForAccess(viewer, input.roomId);
+    const [channel, parent] = input.parentId
+      ? await Promise.all([readChannel(), this.messages.find(input.parentId)])
+      : [await readChannel(), null];
+    if (!channel || checkChannel('view', viewer.workspaceRole, channel)) {
+      throw messageError('NOT_FOUND', 'Channel not found.');
+    }
     this.authorize(viewer, channel, input.parentId ? 'reply' : 'sendMessage');
 
     let root: Message | null = null;
     if (input.parentId) {
-      root = await this.messages.find(input.parentId);
+      root = parent;
       if (!root || root.roomId !== channel.id || root.deletedAt) {
         throw messageError('NOT_FOUND');
       }
@@ -193,13 +199,20 @@ export class MessagesService {
     const body = input.body.trim();
     const mentions = await this.mentionsIn(viewer, channel.id, body);
     this.authorizeMentions(viewer, channel, mentions);
-    const lookup = await this.feed.recipientLookup({
-      organizationId: viewer.organizationId,
-      roomId: channel.id,
-      parentId: input.parentId,
-      here: mentions.here,
-      now: new Date(),
-    });
+    const needsRecipients =
+      Boolean(input.parentId) ||
+      mentions.userIds.length > 0 ||
+      mentions.channel ||
+      mentions.here;
+    const lookup = needsRecipients
+      ? await this.feed.recipientLookup({
+          organizationId: viewer.organizationId,
+          roomId: channel.id,
+          parentId: input.parentId,
+          here: mentions.here,
+          now: new Date(),
+        })
+      : null;
     return this.messages.send({
       roomId: channel.id,
       authorId: viewer.userId,
@@ -209,17 +222,22 @@ export class MessagesService {
       fileIds: [...new Set(input.fileIds ?? [])],
       parentId: input.parentId,
       alsoSentToChannel: Boolean(input.parentId && input.alsoSentToChannel),
-      items: (message) =>
-        feedItemsFor(message, {
-          ...lookup,
-          organizationId: viewer.organizationId,
-          rootAuthorId: root?.authorId ?? null,
-        }),
+      items: lookup
+        ? (message) =>
+            feedItemsFor(message, {
+              ...lookup,
+              organizationId: viewer.organizationId,
+              rootAuthorId: root?.authorId ?? null,
+            })
+        : () => [],
     });
   }
 
   async edit(viewer: MessageViewer, messageId: string, body: string) {
     const { message, channel } = await this.findLive(viewer, messageId);
+    if (message.issueId) {
+      throw messageError('FORBIDDEN', 'Edit the issue instead of its message.');
+    }
     if (message.authorId !== viewer.userId) {
       throw messageError('FORBIDDEN', 'Only the author can edit a message.');
     }
@@ -257,6 +275,12 @@ export class MessagesService {
       throw messageError('NOT_FOUND');
     }
     const channel = await this.find(viewer, message.roomId);
+    if (message.issueId) {
+      throw messageError(
+        'FORBIDDEN',
+        'Delete the issue instead of its message.'
+      );
+    }
     if (message.deletedAt) {
       return;
     }

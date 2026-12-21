@@ -3,6 +3,7 @@
 import {
   FEED_PAGE_MAX,
   type FeedEntry,
+  type FeedStreamRow,
   FeedStreamRowSchema,
 } from '@conduit/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,32 +14,40 @@ import { useLiveRows } from '@/services/messages/live';
 
 import { type FeedPages, feedUnreadQuery, setEntriesRead } from './queries';
 
-const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
-  a.size === b.size && [...a].every((id) => b.has(id));
+/** What an open Activity shows for a row: whether it exists, is read, and which revision of its issue. */
+const fingerprint = (rows: readonly FeedStreamRow[]) =>
+  rows
+    .map((row) => `${row.id}:${row.readAt ? 1 : 0}:${row.issueRevision ?? ''}`)
+    .sort()
+    .join(',');
 
 /**
- * Opens the `feed` stream and keeps its rows in the cache. When the set of unread items changes after the
- * first result, the loaded pages of the feed refetch. Mount it once per workspace.
+ * Opens the `feed` stream and keeps its rows in the cache. When a row comes, goes, is read or unread, or its
+ * assigned issue changes after the first result, the loaded pages of the feed refetch. Each (re)connection
+ * delivers the full rows, so a change missed while offline refetches too. Mount it once per workspace.
  */
 export function useFeedStream() {
   const queryClient = useQueryClient();
-  const known = useRef<ReadonlySet<string> | null>(null);
+  const known = useRef<string | null>(null);
 
   return useLiveRows({ kind: 'feed' }, FeedStreamRowSchema, (rows) => {
     queryClient.setQueryData(feedUnreadQuery.queryKey, rows);
 
-    const ids = new Set(rows.map((row) => row.id));
-    if (known.current && !sameIds(known.current, ids)) {
+    const next = fingerprint(rows);
+    if (known.current !== null && known.current !== next) {
       void queryClient.invalidateQueries({ queryKey: orpc.feed.list.key() });
     }
-    known.current = ids;
+    known.current = next;
   });
 }
 
 /** How many Activity items the viewer has not read, or 0 until the stream delivers. */
 export function useFeedUnreadCount() {
   return (
-    useQuery({ ...feedUnreadQuery, select: (rows) => rows.length }).data ?? 0
+    useQuery({
+      ...feedUnreadQuery,
+      select: (rows) => rows.filter((row) => !row.readAt).length,
+    }).data ?? 0
   );
 }
 

@@ -8,6 +8,7 @@ export const PRISMA_KINDS = {
   thread_reply: 'THREAD_REPLY',
   reaction: 'REACTION',
   room_add: 'ROOM_ADD',
+  issue_assigned: 'ISSUE_ASSIGNED',
 } as const satisfies Record<ActivityKind, string>;
 
 export const fromPrismaKind = (kind: (typeof PRISMA_KINDS)[ActivityKind]) =>
@@ -29,10 +30,11 @@ export const fromPrismaUrgency = (
   )!;
 
 /** Inserts the items inside the transaction of the change that caused them. A key that exists is skipped, so a repeated write is one row. */
-export function createActivityItems(
+export async function createActivityItems(
   tx: Prisma.TransactionClient,
   items: NewActivityItem[]
 ) {
+  if (items.length === 0) return { count: 0 };
   return tx.activityItem.createMany({
     data: items.map((item) => ({ ...item, kind: PRISMA_KINDS[item.kind] })),
     skipDuplicates: true,

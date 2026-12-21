@@ -7,6 +7,8 @@ import type {
 
 export type RoomTabsSnapshot = {
   layout: RoomTabLayout;
+  roomKind: 'channel' | 'dm';
+  issuePrefix: string | null;
   folders: RoomFolder[];
   bookmarks: RoomBookmark[];
   /** Ids of the room's canvases that are not deleted. */

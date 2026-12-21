@@ -9,6 +9,7 @@ import {
 import { TabsTrigger } from '@conduit/ui/components/tabs';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import {
+  IconCircleDot,
   IconLayoutBoard,
   IconMessageCircle,
   IconPaperclip,
@@ -117,6 +118,13 @@ function roomTabElement(
           Files &amp; links
         </TabsTrigger>
       );
+    case 'issues':
+      return (
+        <TabsTrigger value="issues" className={TRIGGER_CLASS} {...nav}>
+          <IconCircleDot />
+          Issues
+        </TabsTrigger>
+      );
     case 'canvas': {
       const { canvas } = row;
       return (
@@ -174,7 +182,11 @@ export function RoomTabStrip({
   const { data: room } = useQuery(roomQuery(roomId));
   const workspaceRole = useWorkspaceRole();
   const setLayout = useSetRoomTabLayout();
-  const rows = roomTabRows(savedTabs.data ?? NO_SAVED_TABS, canvases ?? []);
+  const rows = roomTabRows(
+    savedTabs.data ?? NO_SAVED_TABS,
+    canvases ?? [],
+    room?.kind
+  );
   const shown = rows.filter((row) => !row.hidden);
   const movable =
     savedTabs.data &&

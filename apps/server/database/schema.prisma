@@ -57,6 +57,7 @@ model User {
   canvasAwareness       CanvasAwareness[]
   roomFoldersCreated    RoomFolder[]           @relation("RoomFolderCreatedBy")
   roomBookmarksCreated  RoomBookmark[]         @relation("RoomBookmarkCreatedBy")
+  assignedIssues        Issue[]
 }
 
 model Session {
@@ -254,6 +255,10 @@ model Room {
   mentionEveryoneAudience  ChannelAudience   @default(EVERYONE) // who can use @channel and @here
   tabAudience              ChannelAudience   @default(EVERYONE) // who can add, remove, hide, and reorder tabs
   tabLayout                Json              @default("{\"order\":[],\"hidden\":[]}")
+  issuePrefix              String?
+  issueCounter             Int               @default(0)
+  issues                   Issue[]
+  issueLabels              IssueLabel[]
   defaultForOrganizationId String?           @unique // set only on the workspace's default channel
   createdById              String?
   createdBy                User?             @relation("ChannelCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -276,6 +281,8 @@ model Room {
   messageLinks             MessageLink[]
 
   @@unique([organizationId, name])
+  @@unique([organizationId, issuePrefix])
+  @@unique([id, organizationId])
   @@map("Channel")
 }
 
@@ -325,6 +332,9 @@ model Message {
   clientId          String
   parentId          String?
   parent            Message?       @relation("MessageReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  issueId           String?        @unique
+  issue             Issue?         @relation("IssueRoot", fields: [issueId], references: [id], onDelete: Cascade)
+  sourcedIssues     Issue[]        @relation("IssueSource")
   replies           Message[]      @relation("MessageReplies")
   savedBy           SavedMessage[]
   activityItems     ActivityItem[]
@@ -353,6 +363,92 @@ model Message {
   @@unique([authorId, clientId])
   @@index([roomId, parentId, createdAt, id])
   @@index([roomId, updatedAt])
+}
+
+enum IssueStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELED
+}
+
+enum IssuePriority {
+  NONE
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model Issue {
+  id              String           @id @default(cuid())
+  organizationId  String
+  roomId          String           @map("channelId")
+  room            Room             @relation(fields: [roomId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  number          Int
+  creatorId       String
+  requestKey      String
+  requestHash     String
+  title           String
+  description     String           @default("")
+  status          IssueStatus      @default(BACKLOG)
+  priority        IssuePriority    @default(NONE)
+  assigneeId      String?
+  assignee        User?            @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  dueDate         DateTime?        @db.Date
+  revision        Int              @default(1)
+  root            Message?         @relation("IssueRoot")
+  sourceMessageId String?
+  sourceMessage   Message?         @relation("IssueSource", fields: [sourceMessageId], references: [id], onDelete: SetNull)
+  labels          IssueLabelLink[]
+  events          IssueEvent[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  deletedAt       DateTime?
+
+  @@unique([roomId, number])
+  @@unique([id, roomId])
+  @@unique([organizationId, creatorId, requestKey])
+  @@index([roomId, status, createdAt, id])
+  @@index([organizationId, assigneeId, createdAt, id])
+  @@index([organizationId, creatorId, createdAt, id])
+  @@index([sourceMessageId])
+}
+
+model IssueLabel {
+  id             String           @id @default(cuid())
+  roomId         String           @map("channelId")
+  room           Room             @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  name           String
+  normalizedName String
+  color          String
+  issues         IssueLabelLink[]
+
+  @@unique([id, roomId])
+  @@unique([roomId, normalizedName])
+}
+
+model IssueLabelLink {
+  roomId  String     @map("channelId")
+  issueId String
+  labelId String
+  issue   Issue      @relation(fields: [issueId, roomId], references: [id, roomId], onDelete: Cascade)
+  label   IssueLabel @relation(fields: [labelId, roomId], references: [id, roomId], onDelete: Cascade)
+
+  @@id([issueId, labelId])
+  @@index([labelId])
+}
+
+model IssueEvent {
+  issueId   String
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  revision  Int
+  actorId   String
+  changes   Json
+  createdAt DateTime @default(now())
+
+  @@id([issueId, revision])
 }
 
 enum FileStatus {
@@ -404,6 +500,7 @@ enum ActivityKind {
   THREAD_REPLY
   REACTION
   ROOM_ADD
+  ISSUE_ASSIGNED
 }
 
 enum ActivityUrgency {
@@ -422,10 +519,11 @@ model ActivityItem {
   roomId         String           @map("channelId")
   room           Room             @relation(fields: [roomId], references: [id], onDelete: Cascade)
   kind           ActivityKind
-  /// Built by the server, so a retried write is one row: `message:<id>`, `reaction:<id>:<actorId>:<emoji>`, or `room-add:<roomId>:<joinedAt ms>`.
+  /// Built by the server, so a retried write is one row: `message:<id>`, `reaction:<id>:<actorId>:<emoji>`, `room-add:<roomId>:<joinedAt ms>`, or `issue-assigned:<issueId>:<revision>`.
   key            String
   actorId        String
   actor          User             @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Cascade)
+  /// An issue assignment points at the issue's card, so deleting the issue removes the item with the card.
   messageId      String?
   message        Message?         @relation(fields: [messageId], references: [id], onDelete: Cascade)
   emoji          String?

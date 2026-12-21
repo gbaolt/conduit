@@ -10,7 +10,6 @@ import { FieldGroup } from '@conduit/ui/components/field';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { isDefinedError } from '@orpc/client';
 import { IconAlertCircle } from '@tabler/icons-react';
-import { useRouter } from 'next/navigation';
 import { type SyntheticEvent, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
@@ -19,10 +18,11 @@ import { buttonStatus, StatusButton } from '@/components/async/status-button';
 import { FormInput } from '@/components/form/form-input';
 import { useCreateWorkspace } from '@/services/workspaces/hooks';
 
+import { enterWorkspace } from '../lib/enter-workspace';
+
 type CreateWorkspaceValues = z.infer<typeof CreateOrganizationInputSchema>;
 
 export function CreateWorkspaceForm() {
-  const router = useRouter();
   const [slugEdited, setSlugEdited] = useState(false);
   const createWorkspace = useCreateWorkspace();
 
@@ -35,7 +35,7 @@ export function CreateWorkspaceForm() {
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) =>
     handleSubmit((values) => {
       createWorkspace.mutate(values, {
-        onSuccess: () => router.push('/'),
+        onSuccess: enterWorkspace,
         onError: (error) => {
           if (isDefinedError(error) && error.code === 'SLUG_TAKEN') {
             setError('slug', { message: error.message });

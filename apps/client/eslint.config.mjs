@@ -10,18 +10,21 @@ const featureDeps = {
   auth: [],
   onboarding: ['auth'],
   workspace: ['rooms', 'channels', 'dms'],
-  rooms: ['workspace', 'messages', 'canvases'],
+  rooms: ['workspace', 'messages', 'canvases', 'issues'],
   channels: ['rooms'],
   dms: ['rooms'],
-  messages: ['rooms', 'channels', 'dms'],
-  feed: ['rooms', 'messages'],
+  messages: ['rooms', 'channels', 'dms', 'issues'],
+  // Issues show in a room's tab, as message cards, in search and in Activity, and later on the Issues page.
+  issues: ['rooms', 'messages'],
+  feed: ['rooms', 'messages', 'issues'],
   threads: ['rooms', 'messages'],
   directories: ['workspace', 'channels'],
   files: ['rooms', 'messages'],
   saved: ['messages'],
-  search: ['rooms', 'messages', 'files', 'ask'],
+  search: ['rooms', 'messages', 'files', 'ask', 'issues'],
   ask: ['rooms', 'messages'],
-  canvases: ['rooms', 'workspace', 'messages'],
+  // A canvas embeds issues by id, loaded with each viewer's own access.
+  canvases: ['rooms', 'workspace', 'messages', 'issues'],
 };
 
 const services = [
@@ -33,6 +36,7 @@ const services = [
   'dms',
   'feed',
   'files',
+  'issues',
   'messages',
   'notifications',
   'room-library',

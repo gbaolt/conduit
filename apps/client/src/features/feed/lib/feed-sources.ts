@@ -1,6 +1,7 @@
 import type { FeedSource } from '@conduit/contract';
 import {
   IconAt,
+  IconCircleDot,
   IconHash,
   IconMessageCircle,
   IconMessages,
@@ -18,4 +19,5 @@ export const FEED_SOURCE_META: Record<
   thread_reply: { label: 'Threads', Icon: IconMessages },
   reaction: { label: 'Reactions', Icon: IconMoodSmile },
   room_add: { label: 'Added to channels', Icon: IconHash },
+  issue_assigned: { label: 'Assigned issues', Icon: IconCircleDot },
 };

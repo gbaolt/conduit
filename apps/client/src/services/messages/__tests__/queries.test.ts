@@ -1,9 +1,10 @@
 import type { Message } from '@conduit/contract';
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   cacheMessage,
+  cacheMessages,
   flattenMessages,
   mapMessage,
   type MessagePages,
@@ -228,6 +229,19 @@ describe('cacheMessage and patchCachedMessage', () => {
     expect(client.getQueryData(threadRootQuery('root').queryKey)?.body).toBe(
       'marked'
     );
+  });
+
+  it('batches multiple incoming messages for one room into a single setQueryData write', () => {
+    const client = seeded();
+    const setQueryData = vi.spyOn(client, 'setQueryData');
+    const m1 = message({ id: 'm1', roomId: 'c1' });
+    const m2 = message({ id: 'm2', roomId: 'c1' });
+    const m3 = message({ id: 'm3', roomId: 'c1' });
+
+    cacheMessages(client, [m1, m2, m3]);
+
+    expect(setQueryData).toHaveBeenCalledTimes(1);
+    expect(roomIds(client)).toEqual(['root', 'm1', 'm2', 'm3']);
   });
 });
 

@@ -4,6 +4,8 @@ import {
   type CanvasRole,
   contract,
   cursorColorOf,
+  IssueFieldsSchema,
+  IssueSchema,
   type Room,
 } from '@conduit/contract';
 import { createProcedureClient, implement, os } from '@orpc/server';
@@ -37,6 +39,9 @@ import { PrismaCanvasesRepository } from '@/canvases/infrastructure/prisma-canva
 import { FakeCanvasVersionsRepository } from '@/canvases/testing/fake-canvas-versions.repository';
 import { prisma } from '@/infrastructure/database/prisma.service';
 import { arcjet } from '@/infrastructure/security/procedure.middleware';
+import { IssueEventsService } from '@/issues/application/issue-events.service';
+import { IssuesService } from '@/issues/application/issues.service';
+import type { IssuesSession } from '@/issues/domain/issues.repository';
 import { queryFor } from '@/realtime/application/live-streams';
 import type { RoomsRepository } from '@/rooms/domain/rooms.repository';
 import { PrismaRoomsRepository } from '@/rooms/infrastructure/prisma-rooms.repository';
@@ -44,7 +49,12 @@ import type { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-m
 import { PrismaWorkspaceMembersRepository } from '@/workspaces/infrastructure/prisma-workspace-members.repository';
 
 import { CanvasCommentsService } from './canvas-comments.service';
-import { CanvasesService, type CanvasViewerScope } from './canvases.service';
+import { CanvasVersionsService } from './canvas-versions.service';
+import {
+  CanvasesService,
+  type CanvasViewerScope,
+  contentHashOf,
+} from './canvases.service';
 
 vi.hoisted(() => {
   // The prisma singleton reads DATABASE_URL on import; never let tests reach the shared database.
@@ -2444,5 +2454,192 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     expect(
       await prisma.canvas.findUnique({ where: { id: canvas.id } })
     ).toBeNull();
+  });
+});
+
+describe('canvas issue references', () => {
+  const embed = {
+    type: 'issue-embed',
+    version: 1,
+    format: '',
+    issueId: 'issue',
+  };
+  const snapshotJson = { root: { children: [embed] } };
+  const markdown = '[Issue](conduit-issue:issue)';
+
+  function resolver() {
+    const state = {
+      issue: IssueSchema.parse({
+        ...IssueFieldsSchema.parse({ title: 'Private issue' }),
+        id: embed.issueId,
+        key: 'ENG-1',
+        number: 1,
+        roomId: 'issue-room',
+        rootId: 'issue-thread',
+        creatorId: alice.userId,
+        sourceMessageId: 'private-source',
+        revision: 1,
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      }),
+      deletedAt: null as Date | null,
+      readers: new Set(['alice', 'bob']),
+      workspaceMembers: new Set(['alice', 'bob', 'carol']),
+    };
+    const tx: IssuesSession = {
+      role: async (viewer) =>
+        viewer.organizationId === organizationId &&
+        state.workspaceMembers.has(viewer.userId)
+          ? 'member'
+          : null,
+      room: async (viewer) => ({
+        id: state.issue.roomId,
+        prefix: 'ENG',
+        layout: { order: [], hidden: [] },
+        policy: roomFor({
+          id: state.issue.roomId,
+          visibility: 'private',
+          membership: state.readers.has(viewer.userId)
+            ? roomFor().membership
+            : null,
+        }),
+      }),
+      find: async (viewer, input) =>
+        viewer.organizationId === organizationId &&
+        'id' in input &&
+        input.id === state.issue.id
+          ? {
+              issue: state.issue,
+              requestHash: 'hash',
+              deletedAt: state.deletedAt,
+            }
+          : null,
+      redactSources: async (_viewer, issues) =>
+        issues.map((issue) => ({ ...issue, sourceMessageId: null })),
+      loadForWrite: vi.fn(),
+      findRequest: vi.fn(),
+      source: vi.fn(),
+      assignable: vi.fn(),
+      enable: vi.fn(),
+      list: vi.fn(),
+      history: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    };
+    return {
+      state,
+      issues: new IssuesService(
+        { transaction: (work) => work(tx) },
+        new IssueEventsService(),
+        'canvas-unit-test-secret'
+      ),
+    };
+  }
+
+  it('does not grant issue access to an outsider who can read the shared standalone canvas', async () => {
+    const { service } = setup();
+    const { issues } = resolver();
+    const canvas = await service.create(alice, { snapshotJson, markdown });
+    await service.share(alice, {
+      canvasId: canvas.id,
+      userIds: [carol.userId],
+      role: 'viewer',
+    });
+    expect(await service.get(carol, canvas.id)).toMatchObject({
+      roomId: null,
+      snapshotJson,
+      markdown,
+    });
+    await expect(
+      issues.get(carol, { id: embed.issueId })
+    ).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(await issues.get(alice, { id: embed.issueId })).toMatchObject({
+      title: 'Private issue',
+      sourceMessageId: null,
+    });
+  });
+
+  it('resolves current fields and rechecks channel access, deletion and workspace membership on every read', async () => {
+    const { state, issues } = resolver();
+    const read = () => issues.get(bob, { id: embed.issueId });
+    expect((await read()).title).toBe('Private issue');
+    state.issue = {
+      ...state.issue,
+      title: 'Current title',
+      status: 'DONE',
+      priority: 'HIGH',
+      assigneeId: 'alice',
+      labels: [{ id: 'l1', name: 'Current label', color: '#123456' }],
+      revision: 2,
+    };
+    expect(await read()).toEqual({ ...state.issue, sourceMessageId: null });
+    state.readers.delete(bob.userId);
+    await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    state.readers.add(bob.userId);
+    state.deletedAt = new Date();
+    await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    state.deletedAt = null;
+    state.workspaceMembers.delete(bob.userId);
+    await expect(read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(
+      issues.get(
+        { ...alice, organizationId: 'another-org' },
+        { id: embed.issueId }
+      )
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('reloads, saves and restores history with only an issue ID, without frozen issue fields', async () => {
+    const { service, versions } = setup();
+    const canvas = await service.create(alice, {});
+    await service.saveSnapshot(alice, {
+      canvasId: canvas.id,
+      snapshotJson,
+      markdown,
+      contentHash: contentHashOf(snapshotJson),
+    });
+    expect(await service.get(alice, canvas.id)).toMatchObject({
+      snapshotJson,
+      markdown,
+    });
+    const history = new CanvasVersionsService(service, versions);
+    const version = await history.create(alice, {
+      canvasId: canvas.id,
+      snapshotJson,
+      markdown,
+    });
+    await service.share(alice, {
+      canvasId: canvas.id,
+      userIds: [carol.userId],
+      role: 'viewer',
+    });
+    const loaded = await history.get(carol, {
+      canvasId: canvas.id,
+      versionId: version.id,
+    });
+    expect(loaded.snapshotJson).toEqual(snapshotJson);
+    expect(loaded.markdown).toBe(markdown);
+    const restored = await history.restore(alice, {
+      canvasId: canvas.id,
+      versionId: version.id,
+      currentSnapshotJson: { root: { children: [] } },
+      currentMarkdown: '',
+    });
+    expect(
+      versions.rows.find((row) => row.id === restored.restoredVersion.id)
+    ).toMatchObject({ snapshotJson, markdown });
+    expect(
+      versions.rows.find((row) => row.id === restored.safetyVersion?.id)
+        ?.snapshotJson
+    ).toEqual({
+      root: { children: [] },
+    });
+    const { issues } = resolver();
+    await expect(
+      issues.get(carol, { id: embed.issueId })
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

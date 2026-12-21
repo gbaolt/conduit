@@ -10,12 +10,13 @@ describe('queryFor', () => {
     { kind: 'conversation', roomId: 'r1', since },
     { kind: 'thread', roomId: 'r1', parentId: 'm1', since },
   ] as const)(
-    'reads the $kind room from its database column and names it roomId',
+    'projects roomId and the issue card reference for $kind messages',
     (stream) => {
       const { sql } = queryFor(stream, viewer);
       const selected = sql.slice('SELECT '.length, sql.indexOf(' FROM'));
 
       expect(selected).toContain('"channelId" AS "roomId"');
+      expect(selected.split(', ')).toContain('"issueId"');
       expect(selected.split(', ')).not.toContain('"roomId"');
     }
   );
@@ -39,8 +40,39 @@ describe('queryFor', () => {
     const { sql, parameters } = queryFor({ kind: 'feed' }, viewer);
 
     expect(sql).toContain('"channelId" AS "roomId"');
-    expect(sql).toContain('JOIN "ChannelMember" cm');
-    expect(sql).toContain('a."readAt" IS NULL');
+    expect(sql).toContain('LEFT JOIN "ChannelMember" cm');
+    expect(sql).toContain(
+      `(a."readAt" IS NULL OR a."kind" = 'ISSUE_ASSIGNED')`
+    );
     expect(parameters).toEqual(['u1', 'org']);
+  });
+
+  it('carries only the assigned issue’s revision, never its content', () => {
+    const { sql } = queryFor({ kind: 'feed' }, viewer);
+    const selected = sql.slice('SELECT '.length, sql.indexOf('\nFROM'));
+
+    expect(selected).toContain('i."revision" AS "issueRevision"');
+    expect(selected).not.toMatch(/title|description|body/);
+  });
+
+  it('streams only ids and times of issue hits, gated by active workspace membership and channel access', () => {
+    const { sql, parameters } = queryFor(
+      { kind: 'issueHits', issueIds: ['i1', 'i2'] },
+      viewer
+    );
+    const selected = sql.slice('SELECT '.length, sql.indexOf('\nFROM'));
+
+    expect(selected).toBe('i."id", i."updatedAt"::text AS "updatedAt"');
+    expect(sql).toContain(
+      'JOIN "Member" wm ON wm."organizationId" = $2 AND wm."userId" = $1'
+    );
+    expect(sql).toContain(
+      'LEFT JOIN "MemberDeactivation" md ON md."memberId" = wm."id"'
+    );
+    expect(sql).toContain('md."memberId" IS NULL');
+    expect(sql).toContain('cm."userId" = $1');
+    expect(sql).toContain(`c."visibility" = 'PUBLIC'`);
+    expect(sql).toContain('i."deletedAt" IS NULL');
+    expect(parameters).toEqual(['u1', 'org', ['i1', 'i2']]);
   });
 });

@@ -34,6 +34,9 @@ Preconditions:
 
 ## Gotchas
 
+- Every summary dialog has two buttons named `Close`: the dialog's own X, and the footer button once streaming ends. Scope a click on the footer button to the dialog's footer, or use `.last`.
+- `Catch me up` is also disabled while a catch-up streams.
+- As of commit `5fe800a`, `seed` signs in straight into the seeded workspace. Since the sign-in routing change in `0e04194`, a user in several workspaces with no last-used workspace stored in a fresh browser lands on `/onboarding`, and `sign_in_seeded` has no picker fallback. If `seed` times out waiting for the sidebar on "Choose a workspace", that is the cause.
 - The channel header and the sidebar each have a button named `Actions for #<channel>`. Only the header's menu has `Summarize channel`, so use `.last`.
 - A channel summary's sources are `button "Source N"`. A catch-up's sources are labelled `Source N in #room`, and they show a bare number until the cited message loads, a second or more after the dialog finishes. Wait for the label with `get_by_label`. `get_by_role("link")` finds nothing.
 - The seeded messages date from 2026-11-14. Once they are more than 7 days old, `Last 7 days` has nothing to summarize, so pick dates or post new messages.

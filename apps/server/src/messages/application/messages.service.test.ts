@@ -6,7 +6,7 @@ import {
   type RoomMember,
   type SavedMessage,
 } from '@conduit/contract';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { DmsRepository } from '@/dms/domain/dms.repository';
 import type {
@@ -175,6 +175,8 @@ function setup(
 
   const channels = {
     find: async (scope: { userId: string }) => views[scope.userId] ?? null,
+    findForAccess: async (scope: { userId: string }) =>
+      views[scope.userId] ?? null,
     list: async (scope: { userId: string }, archived: boolean) => {
       const view = views[scope.userId];
       // The real list leaves DMs out.
@@ -200,13 +202,14 @@ function setup(
     list: async () => dmIds.map((id) => ({ id }) as Dm),
   } as Partial<DmsRepository> as DmsRepository;
 
+  const recipientLookup = vi.fn(async () => ({
+    memberIds,
+    onlineIds: [],
+    repliers: [],
+    ...lookup,
+  }));
   const feed = {
-    recipientLookup: async () => ({
-      memberIds,
-      onlineIds: [],
-      repliers: [],
-      ...lookup,
-    }),
+    recipientLookup,
   } as Partial<FeedRepository> as FeedRepository;
 
   return {
@@ -223,6 +226,7 @@ function setup(
     sent,
     edited,
     reacted,
+    recipientLookup,
   };
 }
 
@@ -233,12 +237,40 @@ const sendAs = (
 ) => service.send(viewer, { roomId: 'c1', clientId: 'k1', body });
 
 describe('MessagesService.send', () => {
-  it('stores the trimmed body for a channel member', async () => {
-    const { service, sent } = setup({ author: channelFor('member') });
+  it('stores the trimmed body for a channel member and skips recipientLookup for plain messages', async () => {
+    const { service, sent, recipientLookup } = setup({
+      author: channelFor('member'),
+    });
 
     await sendAs(service, author, '  hello  \n');
 
     expect(sent[0]).toMatchObject({ authorId: 'author', body: 'hello' });
+    expect(recipientLookup).not.toHaveBeenCalled();
+  });
+
+  it('checks channel access before inspecting a reply parent', async () => {
+    const { service, stored } = setup({
+      author: channelFor('member', { visibility: 'private' }),
+      outsider: channelFor(null, { visibility: 'private' }),
+    });
+    const { message: root } = await sendAs(service, author, 'root');
+    const { message: reply } = await service.send(author, {
+      roomId: 'c1',
+      clientId: 'r1',
+      body: 'reply',
+      parentId: root.id,
+    });
+    expect(stored.get(reply.id)?.parentId).toBe(root.id);
+
+    // Outsider replying to a reply in a private channel must see NOT_FOUND, never REPLY_TO_REPLY.
+    await expect(
+      service.send(outsider, {
+        roomId: 'c1',
+        clientId: 'r2',
+        body: 'probe',
+        parentId: reply.id,
+      })
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('refuses a send to an archived channel', async () => {
@@ -623,6 +655,84 @@ describe('MessagesService in a DM', () => {
       code: 'FORBIDDEN',
     });
     await expect(service.delete(author, message.id)).resolves.toBeUndefined();
+  });
+});
+
+describe('MessagesService issue threads', () => {
+  const views = {
+    author: channelFor('member'),
+    other: channelFor('manager'),
+    admin: channelFor(null),
+  };
+
+  it('exposes the issue id when fetching its root', async () => {
+    const { service, stored } = setup(views);
+    const { message } = await sendAs(service, author);
+    stored.set(message.id, { ...message, issueId: 'issue-1' });
+
+    await expect(service.get(author, message.id)).resolves.toMatchObject({
+      issueId: 'issue-1',
+    });
+  });
+
+  it('refuses root edits and deletion for the author, manager, and admin', async () => {
+    const { service, stored, edited } = setup(views);
+    const { message } = await sendAs(service, author);
+    stored.set(message.id, { ...message, issueId: 'issue-1' });
+
+    for (const viewer of [author, other, admin]) {
+      await expect(
+        service.edit(viewer, message.id, 'changed')
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(service.delete(viewer, message.id)).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    }
+    expect(edited).toHaveLength(0);
+    expect(stored.get(message.id)).toMatchObject({
+      body: 'hello',
+      deletedAt: null,
+    });
+  });
+
+  it('keeps ordinary editing and deletion for replies to an issue', async () => {
+    const { service, stored } = setup(views);
+    const { message: root } = await sendAs(service, author);
+    stored.set(root.id, { ...root, issueId: 'issue-1' });
+    const { message: reply } = await service.send(author, {
+      roomId: 'c1',
+      clientId: 'reply',
+      body: 'reply',
+      parentId: root.id,
+    });
+
+    await expect(
+      service.edit(author, reply.id, 'changed')
+    ).resolves.toMatchObject({ body: 'changed' });
+    await service.delete(other, reply.id);
+    expect(stored.get(reply.id)?.deletedAt).toBeInstanceOf(Date);
+    expect(stored.get(root.id)?.deletedAt).toBeNull();
+  });
+
+  it('still applies the channel reply permission to issue replies', async () => {
+    const { service, stored, sent } = setup({
+      author: channelFor('manager'),
+      other: channelFor('member', {
+        permissions: { ...channelFor(null).permissions, reply: 'managers' },
+      }),
+    });
+    const { message } = await sendAs(service, author);
+    stored.set(message.id, { ...message, issueId: 'issue-1' });
+
+    await expect(
+      service.send(other, {
+        roomId: 'c1',
+        clientId: 'reply',
+        body: 'reply',
+        parentId: message.id,
+      })
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(sent).toHaveLength(1);
   });
 });
 

@@ -66,6 +66,7 @@ export class RoomTabsService {
     const state = await this.tabs.getState(roomId);
     return {
       layout: normalizeLayout(state.layout, state),
+      issuePrefix: state.roomKind === 'channel' ? state.issuePrefix : null,
       folders: state.folders,
       bookmarks: state.bookmarks,
     };

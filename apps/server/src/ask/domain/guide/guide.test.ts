@@ -8,7 +8,7 @@ import { GUIDE, NOT_IN_GUIDE } from './guide';
 
 const articlesDir = new URL('./articles/', import.meta.url);
 const prd = readFileSync(
-  new URL('../../../../../../PRD.md', import.meta.url),
+  new URL('../../../../../../docs/PRD.md', import.meta.url),
   'utf8'
 );
 

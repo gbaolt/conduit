@@ -1,0 +1,306 @@
+// @vitest-environment jsdom
+import type { IssueEvent } from '@conduit/contract';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import {
+  agent,
+  issue,
+  queriesMock,
+  remove,
+  resetState,
+  servicesMock,
+  settle,
+  state,
+  update,
+} from '../../issues-tab/__tests__/fixtures';
+import { renderTab } from '../../issues-tab/__tests__/render-tab';
+
+vi.mock('@/services/issues/queries', () => queriesMock());
+vi.mock('@/services/issues/hooks', () => servicesMock.hooks());
+vi.mock('@/services/rooms/queries', () => servicesMock.rooms());
+vi.mock('@/services/room-tabs/queries', () => servicesMock.tabs());
+vi.mock('@/services/messages/queries', () => servicesMock.messages());
+vi.mock('@/services/workspaces/queries', () => ({
+  membersQuery: {
+    queryKey: ['workspace'],
+    queryFn: async () =>
+      state.members.map((member) => ({ ...member, status: 'active' })),
+  },
+}));
+vi.mock('@/services/workspaces/hooks', () => ({
+  useWorkspaceRole: () => 'member',
+}));
+vi.mock('../../dialogs/issue-composer-dialog', () => ({
+  IssueComposerDialog: () => null,
+}));
+vi.mock('@/features/messages/components/conversation/conversation', () => ({
+  Conversation: ({ autoFocus }: { autoFocus?: boolean }) => (
+    <div data-autofocus={String(autoFocus)}>Conversation</div>
+  ),
+}));
+
+const event = (
+  revision: number,
+  changes: IssueEvent['changes']
+): IssueEvent => ({
+  issueId: 'id-1',
+  revision,
+  actorId: 'user-2',
+  createdAt: new Date('2026-12-18T10:32:00Z'),
+  changes,
+});
+
+beforeEach(() => {
+  resetState();
+  Element.prototype.scrollIntoView = () => {};
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
+afterEach(cleanup);
+
+test('the panel shows the issue, its thread count and the thread', async () => {
+  await renderTab('?issue=ENG-1');
+
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Title').value).toBe(
+    'Fix login'
+  );
+  expect(screen.getByLabelText('Description')).toBeTruthy();
+  // Opening an issue must not pull focus into the reply box.
+  expect(screen.getByText('Conversation').dataset.autofocus).toBe('false');
+  expect(screen.getByRole('heading', { name: 'Thread 4' })).toBeTruthy();
+});
+
+test('an agent changing Status patches only status against the revision', async () => {
+  const { client } = await renderTab('?issue=ENG-1');
+  update.mockImplementation(({ patch }: { patch: object }) =>
+    client.setQueryData(['issue', 'ENG-1'], { ...state.issues[0], ...patch })
+  );
+
+  const result = await agent.act({
+    steps: [{ ref: 'Status', action: 'setValue', args: ['Done'] }],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
+  expect(update).toHaveBeenCalledExactlyOnceWith({
+    id: 'id-1',
+    expectedRevision: 3,
+    patch: { status: 'DONE' },
+  });
+});
+
+test('a title an agent sets saves at once, and a person saves on blur', async () => {
+  await renderTab('?issue=ENG-1');
+
+  const set = await agent.act({
+    steps: [{ ref: 'Title', action: 'setValue', args: ['Fix sign in'] }],
+  });
+  expect(set.ok, set.error?.message).toBe(true);
+  expect(update).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: 'id-1',
+      expectedRevision: 3,
+      patch: { title: 'Fix sign in' },
+    },
+    { onSettled: expect.any(Function) }
+  );
+
+  update.mockClear();
+  const description = screen.getByLabelText<HTMLTextAreaElement>('Description');
+  description.focus();
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value'
+    )!.set!;
+    setter.call(description, 'Steps to reproduce');
+    description.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(update).not.toHaveBeenCalled();
+  await act(async () => description.blur());
+  expect(update).toHaveBeenCalledExactlyOnceWith(
+    {
+      id: 'id-1',
+      expectedRevision: 3,
+      patch: { description: 'Steps to reproduce' },
+    },
+    { onSettled: expect.any(Function) }
+  );
+});
+
+test('a live edit preserves a dirty draft and its original revision', async () => {
+  const { client } = await renderTab('?issue=ENG-1');
+  const title = screen.getByLabelText<HTMLTextAreaElement>('Title');
+  title.focus();
+  fireEvent.input(title, { target: { value: 'My draft' } });
+  await act(async () => {
+    client.setQueryData(
+      ['issue', 'ENG-1'],
+      issue({ revision: 4, title: 'Remote' })
+    );
+  });
+  await settle();
+  expect(title.value).toBe('My draft');
+  await act(async () => title.blur());
+  expect(update).toHaveBeenCalledExactlyOnceWith(
+    { id: 'id-1', expectedRevision: 3, patch: { title: 'My draft' } },
+    { onSettled: expect.any(Function) }
+  );
+});
+
+test('opening a docked issue moves focus inside so Escape works immediately', async () => {
+  const { onUrlUpdate } = await renderTab('?issue=ENG-1');
+  expect(document.activeElement).toBe(
+    screen.getByRole('region', { name: 'Issue ENG-1' })
+  );
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  await settle();
+  expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.has('issue')).toBe(
+    false
+  );
+});
+
+test('a valid key in another channel is unavailable', async () => {
+  state.issues = [issue({ roomId: 'elsewhere' })];
+  await renderTab('?issue=ENG-1');
+  expect(screen.getByText("This issue isn't available")).toBeTruthy();
+});
+
+test('Escape closes the panel', async () => {
+  const { onUrlUpdate } = await renderTab('?issue=ENG-1');
+  fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Escape' });
+  await settle();
+
+  expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.has('issue')).toBe(
+    false
+  );
+});
+
+test('Escape on an open Status select closes only the select', async () => {
+  const { onUrlUpdate } = await renderTab('?issue=ENG-1');
+  const trigger = screen.getByRole('combobox', { name: 'Status' });
+  fireEvent.click(trigger);
+  await settle();
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  onUrlUpdate.mockClear();
+
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  await settle();
+
+  expect(onUrlUpdate).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Title')).toBeTruthy();
+});
+
+test('a deleted issue stops rendering after a failed refetch', async () => {
+  const { client } = await renderTab('?issue=ENG-1');
+  expect(screen.getByLabelText('Title')).toBeTruthy();
+  state.issues = [];
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['issue', 'ENG-1'] });
+  });
+  await settle();
+  expect(screen.queryByLabelText('Title')).toBeNull();
+  expect(screen.getByText("This issue isn't available")).toBeTruthy();
+});
+
+test('an issue that is not readable shows an unavailable state', async () => {
+  await renderTab('?issue=ENG-9');
+
+  expect(screen.getByText("This issue isn't available")).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Close issue' })).toBeTruthy();
+});
+
+test('a source reply links to its own DM and thread', async () => {
+  state.issues = [issue({ sourceMessageId: 'msg-1' })];
+  await renderTab('?issue=ENG-1');
+  const source = await screen.findByRole('link', {
+    name: 'View original message',
+  });
+  expect(source.getAttribute('href')).toBe(
+    '/dms/dm-1?thread=parent-1&message=msg-1'
+  );
+});
+
+test('history reads old to new, names the creator step, and hides a deletion', async () => {
+  state.issues = [issue({ sourceMessageId: 'msg-1' })];
+  state.history = [
+    event(3, { status: { before: 'IN_PROGRESS', after: 'DONE' } }),
+    event(4, { deleted: { before: false, after: true } }),
+    event(1, { status: { before: null, after: 'IN_PROGRESS' } }),
+  ];
+  await renderTab('?issue=ENG-1');
+  screen.getByRole('button', { name: 'History' }).click();
+  await settle();
+
+  const item = screen.getByText('→').closest('li')!;
+  expect(item.textContent).toBe('StatusIn progress→Done');
+  expect(screen.getByText('Created the issue from a message')).toBeTruthy();
+  expect(screen.getAllByText(/^Dec 18, /)).toHaveLength(2);
+  expect(screen.queryByText('Conversation')).toBeNull();
+});
+
+test('deleting needs the confirm button, and Cancel deletes nothing', async () => {
+  await renderTab('?issue=ENG-1');
+
+  const open = await agent.act({
+    steps: [
+      {
+        ref: 'More actions for ENG-1',
+        action: 'press',
+        args: ['Delete issue'],
+      },
+    ],
+  });
+  expect(open.ok, open.error?.message).toBe(true);
+  await settle();
+  expect(screen.getByText('Delete ENG-1?')).toBeTruthy();
+  expect(
+    screen.getByText(
+      /This permanently deletes “Fix login”, its card in #engineering, and all 4 replies in its thread\./
+    )
+  ).toBeTruthy();
+
+  screen.getByRole('button', { name: 'Cancel' }).click();
+  await settle();
+  expect(screen.queryByText('Delete ENG-1?')).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+});
+
+test('an agent refused the confirmation does not delete; a person confirming does, and the panel closes', async () => {
+  const { onUrlUpdate } = await renderTab('?issue=ENG-1');
+  screen.getByRole('button', { name: 'More actions for ENG-1' }).click();
+  await settle();
+  screen.getByRole('menuitem', { name: 'Delete issue' }).click();
+  await settle();
+
+  const refusing = (await import('@ui-sdk/react/agent')).createAgent({
+    allow: (step) => !step.confirm,
+  });
+  const refused = await refusing.act({
+    steps: [{ ref: 'Delete issue', action: 'press' }],
+  });
+  expect(refused.ok).toBe(false);
+  expect(remove).not.toHaveBeenCalled();
+
+  remove.mockImplementation(
+    (_input: unknown, options: { onSuccess: () => void }) => options.onSuccess()
+  );
+  const confirm = screen
+    .getAllByRole('button', { name: 'Delete issue' })
+    .at(-1)!;
+  expect(confirm.getAttribute('data-agent-confirm')).toBe(
+    'Deletes ENG-1, its card and every reply in its thread'
+  );
+  confirm.click();
+  await settle();
+  expect(remove.mock.calls[0]![0]).toEqual({
+    id: 'id-1',
+    expectedRevision: 3,
+  });
+  expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.has('issue')).toBe(
+    false
+  );
+});

@@ -85,3 +85,41 @@ describe('startingDraft', () => {
     });
   });
 });
+
+describe('startingDraft with the time the read finished', () => {
+  it('takes a confirmed copy edited after the read, even over another device’s draft', () => {
+    expect(
+      startingDraft(
+        server('older, from another browser', 'phone', 1),
+        copy('typed here after the read', now - 10, true),
+        here,
+        now,
+        now - 1000
+      )
+    ).toEqual({ body: 'typed here after the read', resend: undefined });
+  });
+
+  it('takes another device’s draft when the read finished after the copy was edited', () => {
+    expect(
+      startingDraft(
+        server('from the phone', 'phone', 1),
+        copy('from here', now - 1000, true),
+        here,
+        now,
+        now - 10
+      )
+    ).toEqual({ body: 'from the phone', resend: undefined });
+  });
+
+  it('ignores the read time when the clock stepped back past the copy', () => {
+    expect(
+      startingDraft(
+        server('from the phone', 'phone', 1),
+        copy('from here', now + 60_000, true),
+        here,
+        now,
+        now - 1000
+      )
+    ).toEqual({ body: 'from the phone', resend: undefined });
+  });
+});

@@ -47,10 +47,18 @@ export function holdToDrag(
   function begin() {
     stopWaiting();
     const block = (event: Event) => event.preventDefault();
-    const stopBlocking = listen(
+    const blockWindow = listen(
       { touchmove: block, contextmenu: block },
       { passive: false }
     );
+    // Touch events stay with the pressed element after it leaves the page, as a card does when a drag moves
+    // it to another list, and from there they never reach the window, so the browser would scroll instead.
+    const pressed = down.target as Node;
+    pressed.addEventListener('touchmove', block, { passive: false });
+    const stopBlocking = () => {
+      blockWindow();
+      pressed.removeEventListener('touchmove', block);
+    };
     const release = listen({
       pointerup: (event) => ours(event) && end(),
       pointercancel: (event) => ours(event) && end(),

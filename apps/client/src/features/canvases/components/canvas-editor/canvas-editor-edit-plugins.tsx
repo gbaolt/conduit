@@ -4,10 +4,11 @@ import type { CanvasDocument } from '@conduit/contract';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $insertNodeToNearestRoot } from '@lexical/utils';
 import { useQuery } from '@tanstack/react-query';
-import { $getRoot, $getSelection } from 'lexical';
+import { $getRoot, $getSelection, type LexicalNode } from 'lexical';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
+import { $createIssueEmbedNode } from '@/components/editor/nodes/issue-embed-node';
 import { $createMessageEmbedNode } from '@/components/editor/nodes/message-embed-node';
 import { ComponentPickerMenuPlugin } from '@/components/editor/plugins/component-picker-menu-plugin';
 import { DraggableBlockPlugin } from '@/components/editor/plugins/draggable-block-plugin';
@@ -32,6 +33,7 @@ import { CodePickerPlugin } from '@/components/editor/plugins/picker/code-picker
 import { ColumnsLayoutPickerPlugin } from '@/components/editor/plugins/picker/columns-layout-picker-plugin';
 import { DividerPickerPlugin } from '@/components/editor/plugins/picker/divider-picker-plugin';
 import { HeadingPickerPlugin } from '@/components/editor/plugins/picker/heading-picker-plugin';
+import { IssueEmbedPickerPlugin } from '@/components/editor/plugins/picker/issue-embed-picker-plugin';
 import { MessageEmbedPickerPlugin } from '@/components/editor/plugins/picker/message-embed-picker-plugin';
 import { NumberedListPickerPlugin } from '@/components/editor/plugins/picker/numbered-list-picker-plugin';
 import { ParagraphPickerPlugin } from '@/components/editor/plugins/picker/paragraph-picker-plugin';
@@ -55,8 +57,16 @@ const CanvasMessagePickerDialog = dynamic(
   { ssr: false }
 );
 
+const CanvasIssuePickerDialog = dynamic(
+  () =>
+    import('../canvas-issue-picker-dialog').then(
+      (module) => module.CanvasIssuePickerDialog
+    ),
+  { ssr: false }
+);
+
 /** The `/` menu, in the order a document is usually built. */
-function canvasBlockOptions(pickMessage: () => void) {
+function canvasBlockOptions(pickMessage: () => void, pickIssue: () => void) {
   return [
     ParagraphPickerPlugin(),
     HeadingPickerPlugin({ n: 1 }),
@@ -73,13 +83,14 @@ function canvasBlockOptions(pickMessage: () => void) {
     TablePickerPlugin(),
     ColumnsLayoutPickerPlugin(),
     MessageEmbedPickerPlugin({ onSelect: pickMessage }),
+    IssueEmbedPickerPlugin({ onSelect: pickIssue }),
   ];
 }
 
-function $insertMessageEmbed(messageId: string) {
+function $insertEmbed(embed: LexicalNode) {
   // Closing a dialog leaves the editor blurred with no active selection.
   if (!$getSelection()) $getRoot().selectEnd();
-  $insertNodeToNearestRoot($createMessageEmbedNode(messageId));
+  $insertNodeToNearestRoot(embed);
 }
 
 const INSERT_BAR_QUICK = ['Check List', 'Table', 'Columns Layout'];
@@ -98,10 +109,16 @@ export function CanvasEditorEditPlugins({
   const [isLinkEditMode, setIsLinkEditMode] = useState(false);
   const [pickingMessage, setPickingMessage] = useState(false);
   const pickerOpened = useOpenedOnce(pickingMessage);
+  const [pickingIssue, setPickingIssue] = useState(false);
+  const issuePickerOpened = useOpenedOnce(pickingIssue);
   const { data: session } = useQuery(sessionQuery);
   const { data: workspaceMembers } = useWorkspaceMembers();
   const blockOptions = useMemo(
-    () => canvasBlockOptions(() => setPickingMessage(true)),
+    () =>
+      canvasBlockOptions(
+        () => setPickingMessage(true),
+        () => setPickingIssue(true)
+      ),
     []
   );
   const viewerId = session?.user.id;
@@ -166,7 +183,18 @@ export function CanvasEditorEditPlugins({
           open={pickingMessage}
           onOpenChange={setPickingMessage}
           onPick={(messageId) =>
-            editor.update(() => $insertMessageEmbed(messageId))
+            editor.update(() =>
+              $insertEmbed($createMessageEmbedNode(messageId))
+            )
+          }
+        />
+      )}
+      {issuePickerOpened && (
+        <CanvasIssuePickerDialog
+          open={pickingIssue}
+          onOpenChange={setPickingIssue}
+          onPick={(issueId) =>
+            editor.update(() => $insertEmbed($createIssueEmbedNode(issueId)))
           }
         />
       )}

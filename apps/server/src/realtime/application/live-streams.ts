@@ -9,6 +9,7 @@ const MESSAGE_COLUMNS = [
   'authorId',
   'clientId',
   'parentId',
+  'issueId',
   'alsoSentToChannel',
   'body',
   'mentionedUserIds',
@@ -88,13 +89,34 @@ WHERE cm."userId" = $1 AND c."organizationId" = $2`,
         parameters: [viewer.userId, viewer.organizationId],
       };
     case 'feed':
-      // The join leaves out items in rooms the viewer left. The row count is the rail's badge.
+      // Leaves out items in rooms the viewer left, except assignments in public channels, as the feed list
+      // does. The unread rows are the rail's badge. Assignments stay after they are read, with only the issue's
+      // revision, so an open Activity refetches when one is edited, deleted or no longer visible.
       return {
-        sql: `SELECT a."id", a."kind", a."channelId" AS "roomId", a."readAt", a."createdAt", a."updatedAt"
+        sql: `SELECT a."id", a."kind", a."channelId" AS "roomId", a."readAt", a."createdAt", a."updatedAt", i."revision" AS "issueRevision"
 FROM "ActivityItem" a
-JOIN "ChannelMember" cm ON cm."channelId" = a."channelId" AND cm."userId" = a."userId"
-WHERE a."userId" = $1 AND a."organizationId" = $2 AND a."readAt" IS NULL`,
+JOIN "Channel" c ON c."id" = a."channelId"
+LEFT JOIN "ChannelMember" cm ON cm."channelId" = a."channelId" AND cm."userId" = a."userId"
+LEFT JOIN "Message" m ON a."kind" = 'ISSUE_ASSIGNED' AND m."id" = a."messageId"
+LEFT JOIN "Issue" i ON i."id" = m."issueId"
+WHERE a."userId" = $1 AND a."organizationId" = $2
+  AND (a."readAt" IS NULL OR a."kind" = 'ISSUE_ASSIGNED')
+  AND (cm."userId" IS NOT NULL OR (a."kind" = 'ISSUE_ASSIGNED' AND c."kind" = 'CHANNEL' AND c."visibility" = 'PUBLIC'))`,
         parameters: [viewer.userId, viewer.organizationId],
+      };
+    case 'issueHits':
+      // The same rule as `accessibleRoomWhere`, checked as each change arrives. Only ids and times leave.
+      return {
+        sql: `SELECT i."id", i."updatedAt"::text AS "updatedAt"
+FROM "Issue" i
+JOIN "Channel" c ON c."id" = i."channelId"
+JOIN "Member" wm ON wm."organizationId" = $2 AND wm."userId" = $1
+LEFT JOIN "MemberDeactivation" md ON md."memberId" = wm."id"
+LEFT JOIN "ChannelMember" cm ON cm."channelId" = c."id" AND cm."userId" = $1
+WHERE i."id" = ANY($3) AND i."organizationId" = $2 AND c."organizationId" = $2 AND i."deletedAt" IS NULL AND c."issuePrefix" IS NOT NULL
+  AND md."memberId" IS NULL
+  AND ((c."kind" = 'CHANNEL' AND c."visibility" = 'PUBLIC') OR cm."userId" IS NOT NULL)`,
+        parameters: [viewer.userId, viewer.organizationId, stream.issueIds],
       };
     case 'presence':
       return {

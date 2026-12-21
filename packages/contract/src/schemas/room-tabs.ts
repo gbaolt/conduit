@@ -14,11 +14,13 @@ export const ROOM_BOOKMARK_URL_MAX = 2048;
 export type RoomTabKey =
   | 'messages'
   | 'files'
+  | 'issues'
   | `canvas:${string}`
   | `folder:${string}`
   | `link:${string}`;
 
-const ROOM_TAB_KEY_PATTERN = /^(?:messages|files|(?:canvas|folder|link):.+)$/;
+const ROOM_TAB_KEY_PATTERN =
+  /^(?:messages|files|issues|(?:canvas|folder|link):.+)$/;
 
 export function isRoomTabKey(value: string): value is RoomTabKey {
   return ROOM_TAB_KEY_PATTERN.test(value);
@@ -67,6 +69,7 @@ export const RoomFolderSchema = z.object({
 export type RoomFolder = z.infer<typeof RoomFolderSchema>;
 
 export const RoomTabsStateSchema = z.object({
+  issuePrefix: z.string().nullable().optional(),
   layout: RoomTabLayoutSchema,
   folders: z.array(RoomFolderSchema),
   bookmarks: z.array(RoomBookmarkSchema),

@@ -136,8 +136,10 @@ function setup({
     },
   } as Partial<MessagesRepository> as MessagesRepository;
 
+  const find = async (scope: { userId: string }) => views[scope.userId] ?? null;
   const channels = {
-    find: async (scope: { userId: string }) => views[scope.userId] ?? null,
+    find,
+    findForAccess: find,
   } as Partial<RoomsRepository> as RoomsRepository;
 
   const rows = new Map<string, StoredSummary>();

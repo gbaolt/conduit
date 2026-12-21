@@ -71,6 +71,7 @@ describe('normalizeSources', () => {
   it('treats every source as no filter', () => {
     expect(
       normalizeSources([
+        'issue_assigned',
         'room_add',
         'reaction',
         'thread_reply',

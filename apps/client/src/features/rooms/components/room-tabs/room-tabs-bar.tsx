@@ -11,10 +11,13 @@ import { readTabStripOverflow, tabStripScrollDelta } from '../../lib/room-tab';
 export function RoomTabsBar({
   children,
   end,
+  label = 'Conversation views',
 }: {
   /** The tabs. */
   children: ReactNode;
-  end: ReactNode;
+  end?: ReactNode;
+  /** Accessible name for the tab list. */
+  label?: string;
 }) {
   const scrollViewport = useRef<HTMLDivElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
@@ -51,7 +54,7 @@ export function RoomTabsBar({
     const observer = new ResizeObserver((entries) => {
       if (bar && entries.some((entry) => entry.target === bar)) {
         list
-          .querySelector('[data-active]')
+          .querySelector('[data-active], [data-selected]')
           ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
       sync();
@@ -96,7 +99,7 @@ export function RoomTabsBar({
           <TabsList
             ref={tabList}
             variant="line"
-            aria-label="Conversation views"
+            aria-label={label}
             className="h-full"
           >
             {children}

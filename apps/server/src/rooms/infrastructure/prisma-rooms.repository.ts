@@ -8,7 +8,11 @@ import type {
 } from '@conduit/contract';
 import {
   type ChannelAudience as ChannelAudienceRow,
+  type ChannelVisibility as ChannelVisibilityRow,
+  type NotifyLevel as NotifyLevelRow,
   Prisma,
+  type RoomKind as RoomKindRow,
+  type RoomRole as RoomRoleRow,
 } from '@generated/prisma/client';
 import { Inject, Injectable } from '@nestjs/common';
 
@@ -99,6 +103,7 @@ export function toChannel(row: ChannelRow): Room {
     createdAt: row.createdAt,
     membership: membership ? toMembership(membership) : null,
     archivedByName: row.archivedBy?.name ?? null,
+    issuePrefix: row.issuePrefix,
   };
 }
 
@@ -118,6 +123,19 @@ function stillInWorkspace(scope: RoomScope) {
     user: { members: { some: { organizationId: scope.organizationId } } },
   } satisfies Prisma.RoomMemberWhereInput;
 }
+
+/**
+ * The rooms `scope` reads now, as `channelPolicy.view` decides: public channels, and rooms the user is in.
+ * A query that filters by it rechecks access in the same statement that reads the rows.
+ */
+export const accessibleRoomWhere = (scope: RoomScope) =>
+  ({
+    organizationId: scope.organizationId,
+    OR: [
+      { kind: 'CHANNEL', visibility: 'PUBLIC' },
+      { members: { some: { userId: scope.userId } } },
+    ],
+  }) satisfies Prisma.RoomWhereInput;
 
 /** Room and room-member rows. Returns contract types, so no Prisma row leaves this file. */
 @Injectable()
@@ -145,13 +163,7 @@ export class PrismaRoomsRepository implements RoomsRepository {
   /** Matches `channelPolicy.view`: public, or the user is in it. A DM is always private. */
   async accessibleRoomIds(scope: RoomScope) {
     const rows = await this.db.room.findMany({
-      where: {
-        organizationId: scope.organizationId,
-        OR: [
-          { kind: 'CHANNEL', visibility: 'PUBLIC' },
-          { members: { some: { userId: scope.userId } } },
-        ],
-      },
+      where: accessibleRoomWhere(scope),
       select: { id: true },
     });
     return rows.map((row) => row.id);
@@ -164,6 +176,100 @@ export class PrismaRoomsRepository implements RoomsRepository {
       include: include(scope),
     });
     return row && toChannel(row);
+  }
+
+  /** Single-query channel read for access checks (omits memberCount and archivedByName). */
+  async findForAccess(scope: RoomScope, roomId: string): Promise<Room | null> {
+    type AccessRoomRow = {
+      id: string;
+      organizationId: string;
+      kind: RoomKindRow;
+      name: string;
+      topic: string | null;
+      description: string | null;
+      visibility: ChannelVisibilityRow;
+      postAudience: ChannelAudienceRow;
+      replyAudience: ChannelAudienceRow;
+      mentionEveryoneAudience: ChannelAudienceRow;
+      tabAudience: ChannelAudienceRow;
+      defaultForOrganizationId: string | null;
+      archivedAt: Date | null;
+      createdById: string | null;
+      createdAt: Date;
+      issuePrefix: string | null;
+      memberRole: RoomRoleRow | null;
+      memberStarredAt: Date | null;
+      memberSectionId: string | null;
+      memberNotify: NotifyLevelRow | null;
+      memberMutedAt: Date | null;
+      memberClosedAt: Date | null;
+    };
+
+    const rows = await this.db.$queryRaw<AccessRoomRow[]>`
+      SELECT
+        c."id",
+        c."organizationId",
+        c."kind",
+        c."name",
+        c."topic",
+        c."description",
+        c."visibility",
+        c."postAudience",
+        c."replyAudience",
+        c."mentionEveryoneAudience",
+        c."tabAudience",
+        c."defaultForOrganizationId",
+        c."archivedAt",
+        c."createdById",
+        c."createdAt",
+        c."issuePrefix",
+        cm."role" AS "memberRole",
+        cm."starredAt" AS "memberStarredAt",
+        cm."sectionId" AS "memberSectionId",
+        cm."notify" AS "memberNotify",
+        cm."mutedAt" AS "memberMutedAt",
+        cm."closedAt" AS "memberClosedAt"
+      FROM "Channel" c
+      LEFT JOIN "ChannelMember" cm
+        ON cm."channelId" = c."id" AND cm."userId" = ${scope.userId}
+      WHERE c."id" = ${roomId} AND c."organizationId" = ${scope.organizationId}
+      LIMIT 1
+    `;
+    const row = rows[0];
+    if (!row) return null;
+
+    return {
+      id: row.id,
+      organizationId: row.organizationId,
+      kind: row.kind === 'DM' ? 'dm' : 'channel',
+      name: row.kind === 'DM' ? '' : row.name,
+      topic: row.topic,
+      description: row.description,
+      visibility: row.visibility === 'PRIVATE' ? 'private' : 'public',
+      permissions: {
+        post: toAudience(row.postAudience),
+        reply: toAudience(row.replyAudience),
+        mentionEveryone: toAudience(row.mentionEveryoneAudience),
+        tabs: toAudience(row.tabAudience),
+      },
+      isDefault: row.defaultForOrganizationId !== null,
+      archivedAt: row.archivedAt,
+      memberCount: 0,
+      createdById: row.createdById,
+      createdAt: row.createdAt,
+      membership: row.memberRole
+        ? toMembership({
+            role: row.memberRole,
+            starredAt: row.memberStarredAt,
+            sectionId: row.memberSectionId,
+            notify: row.memberNotify,
+            mutedAt: row.memberMutedAt,
+            closedAt: row.memberClosedAt,
+          })
+        : null,
+      archivedByName: null,
+      issuePrefix: row.issuePrefix,
+    };
   }
 
   async findOrganizationId(roomId: string) {
