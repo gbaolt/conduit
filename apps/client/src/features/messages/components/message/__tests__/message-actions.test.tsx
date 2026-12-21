@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
-import { clearIssueFiling } from '@/features/issues/components/dialogs/issue-filing-store';
+import {
+  REMOUNT_GRACE_MS,
+  resetIssueFilingStore,
+} from '@/features/issues/components/dialogs/issue-filing-store';
 
 import { MentionNames } from '../../../context/mention-names';
 import { MessageActions } from '../message-actions';
@@ -51,7 +54,7 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
-  clearIssueFiling();
+  resetIssueFilingStore();
 });
 
 const message = (patch: Record<string, unknown> = {}) => ({
@@ -170,4 +173,32 @@ it('keeps the Create issue dialog open when a thread reply row remounts across a
   cleanup();
   renderActions({ id: 'reply-99', parentId: 'root-1' });
   expect(await screen.findByRole('dialog', { name: 'New issue' })).toBeTruthy();
+});
+
+async function openFilingThenUnmountFor(ms: number) {
+  renderActions({ id: 'reply-7', parentId: 'root-1' });
+  await openMenu();
+  screen.getByRole('menuitem', { name: 'Create issue' }).click();
+  expect(await screen.findByRole('dialog', { name: 'New issue' })).toBeTruthy();
+  vi.useFakeTimers();
+  try {
+    cleanup();
+    vi.advanceTimersByTime(ms);
+  } finally {
+    vi.useRealTimers();
+  }
+  renderActions({ id: 'reply-7', parentId: 'root-1' });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
+it('reopens the Create issue dialog when the reply row comes back within the grace period', async () => {
+  await openFilingThenUnmountFor(REMOUNT_GRACE_MS - 1);
+  expect(screen.getByRole('dialog', { name: 'New issue' })).toBeTruthy();
+});
+
+it('drops the Create issue dialog once the reply row has been gone for the grace period', async () => {
+  await openFilingThenUnmountFor(REMOUNT_GRACE_MS);
+  expect(screen.queryByRole('dialog', { name: 'New issue' })).toBeNull();
+  // The row itself is back, so the dialog's absence is not just a missing render.
+  expect(screen.getByRole('button', { name: /more actions/i })).toBeTruthy();
 });

@@ -1,6 +1,5 @@
 'use client';
 
-import type { WorkspaceMember } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import { Input } from '@conduit/ui/components/input';
 import { Kbd } from '@conduit/ui/components/kbd';
@@ -15,24 +14,15 @@ import {
 } from '@/services/issues/queries';
 import { membersQuery } from '@/services/workspaces/queries';
 
-import {
-  IssueFilterChips,
-  type IssueFilterLabel,
-  IssueFilterMenu,
-} from '../issue-filters';
+import { uniqueLabels } from '../../lib/issue-filters';
+import { IssueFilterChips, IssueFilterMenu } from '../issue-filters';
+import { activeMembers } from '../issues-tab/use-issue-member';
 import type { WorkspaceIssueFilters } from './use-workspace-issue-filters';
-
-const activeMembers = (members: WorkspaceMember[]) =>
-  members.filter((member) => member.status === 'active');
 
 /** The view's labels with ids, from the unfiltered list so a filter never hides the other choices. */
 function useViewLabels(view: WorkspaceIssuesScope) {
   const { data } = useInfiniteQuery(workspaceIssuesQuery(view));
-  const labels = new Map<string, IssueFilterLabel>();
-  for (const issue of flattenIssues(data))
-    for (const label of issue.labels)
-      if (!labels.has(label.id)) labels.set(label.id, label);
-  return [...labels.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return uniqueLabels(flattenIssues(data));
 }
 
 const shortcuts = [

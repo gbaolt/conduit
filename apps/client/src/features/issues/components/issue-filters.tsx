@@ -1,5 +1,6 @@
 'use client';
 
+import type { IssueLabel, WorkspaceMember } from '@conduit/contract';
 import { Button, buttonVariants } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
@@ -38,28 +39,18 @@ import {
   issueStatuses,
   issueStatusLabels,
 } from '../lib/issue-fields';
-import { IssueLabelDot } from './issue-fields/issue-label-dot';
-import { IssuePriorityIcon } from './issue-priority-icon';
-import { IssueStatusIcon } from './issue-status-icon';
 import {
   ISSUE_DUE_RANGES,
   issueDueRangeLabels,
+  type IssueFilterControls,
   type IssueFilterKey,
-  type IssueFilters,
   UNASSIGNED,
-} from './issues-tab/use-issue-filters';
+} from '../lib/issue-filters';
+import { IssueLabelDot } from './issue-fields/issue-label-dot';
+import { IssuePriorityIcon } from './issue-priority-icon';
+import { IssueStatusIcon } from './issue-status-icon';
 
-export type IssueFilterMember = {
-  userId: string;
-  name: string;
-  image: string | null;
-};
-
-export type IssueFilterLabel = {
-  id: string;
-  name: string;
-  color: string;
-};
+type IssueFilterMember = Pick<WorkspaceMember, 'userId' | 'name' | 'image'>;
 
 const filterNames: Record<IssueFilterKey, string> = {
   status: 'Status',
@@ -84,15 +75,15 @@ type FilterSection = {
 
 function buildFilterSections(
   members: readonly IssueFilterMember[],
-  labels: readonly IssueFilterLabel[],
-  filters: Pick<IssueFilters, 'values' | 'setFilter'>
+  labels: readonly IssueLabel[],
+  filters: IssueFilterControls
 ): FilterSection[] {
   const { values, setFilter } = filters;
   return [
     {
       key: 'status',
       icon: <IconCircleDot data-slot="icon" />,
-      label: 'Status',
+      label: filterNames.status,
       value: values.status,
       contentClassName: 'w-48 max-w-[calc(100vw-1rem)]',
       options: issueStatuses.map((status) => ({
@@ -112,7 +103,7 @@ function buildFilterSections(
     {
       key: 'assignee',
       icon: <IconUser data-slot="icon" />,
-      label: 'Assignee',
+      label: filterNames.assignee,
       value: values.assignee,
       contentClassName:
         'max-h-80 w-56 max-w-[calc(100vw-1rem)] overflow-y-auto',
@@ -145,7 +136,7 @@ function buildFilterSections(
     {
       key: 'label',
       icon: <IconTag data-slot="icon" />,
-      label: 'Label',
+      label: filterNames.label,
       value: values.label,
       contentClassName:
         'max-h-80 w-52 max-w-[calc(100vw-1rem)] overflow-y-auto',
@@ -164,7 +155,7 @@ function buildFilterSections(
     {
       key: 'priority',
       icon: <IconAntennaBars5 data-slot="icon" />,
-      label: 'Priority',
+      label: filterNames.priority,
       value: values.priority,
       contentClassName: 'w-44 max-w-[calc(100vw-1rem)]',
       options: issuePriorities.map((priority) => ({
@@ -184,7 +175,7 @@ function buildFilterSections(
     {
       key: 'due',
       icon: <IconCalendar data-slot="icon" />,
-      label: 'Due date',
+      label: filterNames.due,
       value: values.due,
       contentClassName: 'w-56 max-w-[calc(100vw-1rem)]',
       options: ISSUE_DUE_RANGES.map((range) => ({
@@ -226,15 +217,15 @@ function FilterOptionsList({
   );
 }
 
-/** Shared filter menu: cascading submenus from sm up, in-place drill-down on narrow viewports so nothing clips off-screen. */
+/** The Filter menu. From 40rem each field opens a side submenu. Narrower, a field's options replace the menu in place, so none opens off screen. */
 export function IssueFilterMenu({
   members,
   labels,
   filters,
 }: {
   members: readonly IssueFilterMember[];
-  labels: readonly IssueFilterLabel[];
-  filters: Pick<IssueFilters, 'values' | 'active' | 'setFilter' | 'clear'>;
+  labels: readonly IssueLabel[];
+  filters: IssueFilterControls;
 }) {
   const cascading = useMediaQuery('(min-width: 40rem)');
   const [open, setOpen] = useState(false);
@@ -333,15 +324,15 @@ export function IssueFilterMenu({
   );
 }
 
-/** Shared active filter chips row. Nothing while no filter is set. */
+/** The set filters as removable chips, with Clear filters. Nothing while no filter is set. */
 export function IssueFilterChips({
   members,
   labels,
   filters,
 }: {
   members: readonly IssueFilterMember[] | undefined;
-  labels: readonly IssueFilterLabel[];
-  filters: Pick<IssueFilters, 'values' | 'active' | 'setFilter' | 'clear'>;
+  labels: readonly IssueLabel[];
+  filters: IssueFilterControls;
 }) {
   const { values, setFilter } = filters;
   if (!filters.active) return null;

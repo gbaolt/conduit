@@ -11,7 +11,7 @@ import {
   visibleEntries,
 } from '../../issue-fields/__tests__/render';
 import { IssueComposerDialog } from '../issue-composer-dialog';
-import { clearIssueFiling } from '../issue-filing-store';
+import { resetIssueFilingStore } from '../issue-filing-store';
 import type { IssueComposerSource } from '../use-issue-composer';
 
 const mutate = vi.fn();
@@ -138,7 +138,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  clearIssueFiling();
+  resetIssueFilingStore();
 });
 
 test('an agent can find every control, fill them and create the issue', async () => {

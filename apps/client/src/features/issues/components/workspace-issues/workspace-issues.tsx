@@ -47,7 +47,7 @@ function WorkspaceIssuesResults({
   const router = useRouter();
   // The last results stay while a new search or filter loads, so typing never flashes the skeleton.
   const query = useInfiniteQuery({
-    ...workspaceIssuesQuery(view, filters.filters),
+    ...workspaceIssuesQuery(view, filters.listFilters),
     placeholderData: keepPreviousData,
   });
   const issues = flattenIssues(query.data);

@@ -1,7 +1,7 @@
 'use client';
 
 import type { IssueFields } from '@conduit/contract';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import type { IssuePreview } from './use-issue-composer';
 
@@ -18,8 +18,8 @@ const listeners = new Set<() => void>();
 const mountCounts = new Map<string, number>();
 const cleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** Grace window so a responsive layout swap (unmount + portal remount) keeps the dialog and draft intact. */
-const REMOUNT_GRACE_MS = 300;
+/** How long a message row may be gone before its open dialog and draft are dropped. A layout switch remounts the row sooner. */
+export const REMOUNT_GRACE_MS = 300;
 
 function emit() {
   for (const listener of listeners) listener();
@@ -38,18 +38,21 @@ function cancelCleanup(messageId: string) {
   }
 }
 
-export function clearIssueFiling(messageId?: string) {
-  if (messageId) {
-    cancelCleanup(messageId);
-    drafts.delete(messageId);
-    if (openMessageId === messageId) {
-      openMessageId = null;
-      emit();
-    }
-    return;
+/** Closes the dialog for `messageId`, if open, and drops its draft. */
+export function clearIssueFiling(messageId: string) {
+  cancelCleanup(messageId);
+  drafts.delete(messageId);
+  if (openMessageId === messageId) {
+    openMessageId = null;
+    emit();
   }
+}
+
+/** Empties the store. For tests, which share one module between cases. */
+export function resetIssueFilingStore() {
   for (const timer of cleanupTimers.values()) clearTimeout(timer);
   cleanupTimers.clear();
+  mountCounts.clear();
   drafts.clear();
   if (openMessageId !== null) {
     openMessageId = null;
@@ -57,15 +60,23 @@ export function clearIssueFiling(messageId?: string) {
   }
 }
 
-export function getIssueFilingDraft(messageId: string) {
-  return drafts.get(messageId);
+/** The draft a remounted message row left behind for `messageId`, read once when the form mounts. */
+export function useSavedIssueFilingDraft(messageId: string | undefined) {
+  const [saved] = useState(() =>
+    messageId ? drafts.get(messageId) : undefined
+  );
+  return saved;
 }
 
-export function setIssueFilingDraft(
-  messageId: string,
-  draft: IssueFilingDraft
+/** Copies the form to the store on each change, so a message row that remounts at a breakpoint reopens it. */
+export function useKeepIssueFilingDraft(
+  messageId: string | undefined,
+  { fields, chosenDestination, preview, requestKey }: IssueFilingDraft
 ) {
-  drafts.set(messageId, draft);
+  useEffect(() => {
+    if (messageId)
+      drafts.set(messageId, { fields, chosenDestination, preview, requestKey });
+  }, [messageId, fields, chosenDestination, preview, requestKey]);
 }
 
 /**

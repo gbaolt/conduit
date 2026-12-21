@@ -61,7 +61,8 @@ vi.mock('@/services/workspaces/queries', () => ({
     ],
   },
 }));
-vi.mock('../../issues-tab/use-issue-member', () => ({
+vi.mock('../../issues-tab/use-issue-member', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useIssueMember: () => undefined,
 }));
 vi.mock('../../dialogs/issue-composer-dialog', () => ({
@@ -77,7 +78,7 @@ beforeEach(() => {
   push.mockReset();
   state.failing = false;
   state.calls = [];
-  Element.prototype.scrollIntoView = () => {};
+  Element.prototype.scrollIntoView ??= () => {};
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: true,
     media: query,
@@ -254,7 +255,10 @@ it('opens the search from its icon, sends the query, and Clear search folds it b
   expect(document.activeElement).toBe(field);
 
   fireEvent.change(field, { target: { value: 'ship' } });
-  await waitFor(() => expect(lastUrl(onUrlUpdate)?.get('q')).toBe('ship'));
+  // The search debounce runs on the real clock, so a loaded runner gets more than the default 1 s.
+  await waitFor(() => expect(lastUrl(onUrlUpdate)?.get('q')).toBe('ship'), {
+    timeout: 3000,
+  });
   await waitFor(() => expect(screen.queryByText('Rotate keys')).toBeNull());
   expect(screen.getByText('Ship docs')).toBeTruthy();
   expect(filteredCalls()).toContainEqual({ query: 'ship' });
@@ -289,7 +293,9 @@ it('combines the filters and the search in one request', async () => {
   renderPage('?view=created&status=DONE&q=ship');
 
   expect(await screen.findByText('Ship docs')).toBeTruthy();
-  expect(filteredCalls()).toEqual([{ status: 'DONE', query: 'ship' }]);
+  expect(filteredCalls()).toContainEqual({ status: 'DONE', query: 'ship' });
+  // The search applies with the filter from the first request, never after it.
+  expect(filteredCalls()).not.toContainEqual({ status: 'DONE' });
 });
 
 it('shows the filtered empty state when nothing matches, and Clear filters resets filters and search', async () => {

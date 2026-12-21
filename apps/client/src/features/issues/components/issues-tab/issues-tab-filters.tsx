@@ -5,21 +5,16 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
 import {
-  IssueFilterChips,
-  type IssueFilterLabel,
-  IssueFilterMenu,
-} from '../issue-filters';
-import type { IssueFilters } from './use-issue-filters';
+  type IssueFilterControls,
+  uniqueLabels,
+} from '../../lib/issue-filters';
+import { IssueFilterChips, IssueFilterMenu } from '../issue-filters';
 import { useIssueMembers } from './use-issue-member';
 
 /** The channel's labels with ids, from the unfiltered list so a filter never hides the other choices. */
 function useRoomLabels(roomId: string) {
   const { data } = useInfiniteQuery(roomIssuesQuery(roomId));
-  const labels = new Map<string, IssueFilterLabel>();
-  for (const issue of flattenIssues(data))
-    for (const label of issue.labels)
-      if (!labels.has(label.id)) labels.set(label.id, label);
-  return [...labels.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return uniqueLabels(flattenIssues(data));
 }
 
 /** Filter menu for a channel's Issues tab. */
@@ -28,7 +23,7 @@ export function IssuesTabFilterMenu({
   filters,
 }: {
   roomId: string;
-  filters: IssueFilters;
+  filters: IssueFilterControls;
 }) {
   const members = useIssueMembers(roomId) ?? [];
   const labels = useRoomLabels(roomId);
@@ -43,7 +38,7 @@ export function IssuesTabFilterChips({
   filters,
 }: {
   roomId: string;
-  filters: IssueFilters;
+  filters: IssueFilterControls;
 }) {
   const members = useIssueMembers(roomId);
   const labels = useRoomLabels(roomId);

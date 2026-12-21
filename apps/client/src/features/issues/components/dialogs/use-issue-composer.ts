@@ -9,12 +9,15 @@ import type {
 } from '@conduit/contract';
 import { toast } from '@conduit/ui/components/toast';
 import { ORPCError } from '@orpc/client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useCreateIssue, usePreviewIssue } from '@/services/issues/hooks';
 
 import { useIssueDestinations } from './issue-destination-select';
-import { getIssueFilingDraft, setIssueFilingDraft } from './issue-filing-store';
+import {
+  useKeepIssueFilingDraft,
+  useSavedIssueFilingDraft,
+} from './issue-filing-store';
 
 /** The message an issue is filed from, with the text that prefills the draft. */
 export type IssueComposerSource = {
@@ -83,10 +86,7 @@ export function useIssueComposer({
   const create = useCreateIssue();
   const previewIssue = usePreviewIssue();
   const destinations = useIssueDestinations();
-  // Filing from a message resumes the draft a remounted message row left behind.
-  const [saved] = useState(() =>
-    source ? getIssueFilingDraft(source.messageId) : undefined
-  );
+  const saved = useSavedIssueFilingDraft(source?.messageId);
   const [requestKey, setRequestKey] = useState(
     () => saved?.requestKey ?? crypto.randomUUID()
   );
@@ -115,16 +115,12 @@ export function useIssueComposer({
   const [preview, setPreview] = useState<IssuePreview | null>(
     saved?.preview ?? null
   );
-  const messageId = source?.messageId;
-  useEffect(() => {
-    if (messageId)
-      setIssueFilingDraft(messageId, {
-        fields,
-        chosenDestination,
-        preview,
-        requestKey,
-      });
-  }, [messageId, fields, chosenDestination, preview, requestKey]);
+  useKeepIssueFilingDraft(source?.messageId, {
+    fields,
+    chosenDestination,
+    preview,
+    requestKey,
+  });
   const [titleMissing, setTitleMissing] = useState(false);
   const [channelMissing, setChannelMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
