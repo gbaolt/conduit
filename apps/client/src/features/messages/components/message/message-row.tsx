@@ -3,7 +3,7 @@
 import type { LinkPreview, Message as MessageData } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import { IconCornerDownRight, IconPin } from '@tabler/icons-react';
-import { use } from 'react';
+import { memo, use } from 'react';
 
 import { Composer } from '@/components/composer/composer';
 import { IssueCard } from '@/features/issues/components/issue-card';
@@ -102,7 +102,7 @@ function RepliedLine({ rootId }: { rootId: string }) {
   );
 }
 
-export function MessageRow({
+export const MessageRow = memo(function MessageRow({
   message,
   author,
   grouped,
@@ -125,7 +125,7 @@ export function MessageRow({
   fresh: boolean;
   focused: boolean;
   editing: boolean;
-  onEdit: () => void;
+  onEdit: (messageId: string) => void;
   onStopEditing: () => void;
   inThread: boolean;
 }) {
@@ -215,12 +215,12 @@ export function MessageRow({
           canEdit={isAuthor && !message.issueId}
           canDelete={(isAuthor || canModerate) && !message.issueId}
           canReplyInThread={!inThread && !message.parentId}
-          onEdit={onEdit}
+          onEdit={() => onEdit(message.id)}
         />
       )}
     </Message>
   );
-}
+});
 
 function EditMessage({
   message,

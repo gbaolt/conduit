@@ -30,10 +30,11 @@ export const fromPrismaUrgency = (
   )!;
 
 /** Inserts the items inside the transaction of the change that caused them. A key that exists is skipped, so a repeated write is one row. */
-export function createActivityItems(
+export async function createActivityItems(
   tx: Prisma.TransactionClient,
   items: NewActivityItem[]
 ) {
+  if (items.length === 0) return { count: 0 };
   return tx.activityItem.createMany({
     data: items.map((item) => ({ ...item, kind: PRISMA_KINDS[item.kind] })),
     skipDuplicates: true,

@@ -16,7 +16,14 @@ import {
   type UpdateIssueInput,
   type WorkspaceRole,
 } from '@conduit/contract';
-import { Prisma } from '@generated/prisma/client';
+import {
+  type ChannelAudience as ChannelAudienceRow,
+  type ChannelVisibility as ChannelVisibilityRow,
+  type NotifyLevel as NotifyLevelRow,
+  Prisma,
+  type RoomKind as RoomKindRow,
+  type RoomRole as RoomRoleRow,
+} from '@generated/prisma/client';
 import { Inject, Injectable } from '@nestjs/common';
 
 import { PrismaService } from '@/infrastructure/database/prisma.service';
@@ -172,6 +179,191 @@ class PrismaIssuesSession implements IssuesSession {
     };
   }
 
+  async loadForWrite(
+    scope: IssueScope,
+    id: string
+  ): Promise<{
+    stored: { issue: Issue; requestHash: string; deletedAt: Date | null };
+    room: IssueRoom;
+    workspaceRole: WorkspaceRole | null;
+  } | null> {
+    type WriteLoadRow = {
+      id: string;
+      roomId: string;
+      number: number;
+      creatorId: string;
+      requestHash: string;
+      sourceMessageId: string | null;
+      title: string;
+      description: string;
+      status: Issue['status'];
+      priority: Issue['priority'];
+      assigneeId: string | null;
+      dueDate: Date | null;
+      revision: number;
+      createdAt: Date;
+      updatedAt: Date;
+      deletedAt: Date | null;
+      rootId: string;
+      issuePrefix: string | null;
+      roomKind: RoomKindRow;
+      roomVisibility: ChannelVisibilityRow;
+      roomDefaultForOrganizationId: string | null;
+      roomArchivedAt: Date | null;
+      roomPostAudience: ChannelAudienceRow;
+      roomReplyAudience: ChannelAudienceRow;
+      roomTabAudience: ChannelAudienceRow;
+      roomMentionEveryoneAudience: ChannelAudienceRow;
+      roomTabLayout: unknown;
+      memberRole: RoomRoleRow | null;
+      memberStarredAt: Date | null;
+      memberSectionId: string | null;
+      memberNotify: NotifyLevelRow | null;
+      memberMutedAt: Date | null;
+      memberClosedAt: Date | null;
+      workspaceMemberRole: string | null;
+      deactivatedMemberId: string | null;
+      labels: Issue['labels'];
+    };
+
+    const rows = await this.tx.$queryRaw<WriteLoadRow[]>`
+      SELECT
+        i."id",
+        i."channelId" AS "roomId",
+        i."number",
+        i."creatorId",
+        i."requestHash",
+        i."sourceMessageId",
+        i."title",
+        i."description",
+        i."status",
+        i."priority",
+        i."assigneeId",
+        i."dueDate",
+        i."revision",
+        i."createdAt",
+        i."updatedAt",
+        i."deletedAt",
+        m."id" AS "rootId",
+        c."issuePrefix",
+        c."kind" AS "roomKind",
+        c."visibility" AS "roomVisibility",
+        c."defaultForOrganizationId" AS "roomDefaultForOrganizationId",
+        c."archivedAt" AS "roomArchivedAt",
+        c."postAudience" AS "roomPostAudience",
+        c."replyAudience" AS "roomReplyAudience",
+        c."tabAudience" AS "roomTabAudience",
+        c."mentionEveryoneAudience" AS "roomMentionEveryoneAudience",
+        c."tabLayout" AS "roomTabLayout",
+        cm."role" AS "memberRole",
+        cm."starredAt" AS "memberStarredAt",
+        cm."sectionId" AS "memberSectionId",
+        cm."notify" AS "memberNotify",
+        cm."mutedAt" AS "memberMutedAt",
+        cm."closedAt" AS "memberClosedAt",
+        wm."role" AS "workspaceMemberRole",
+        md."memberId" AS "deactivatedMemberId",
+        COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object('id', l."id", 'name', l."name", 'color', l."color")
+              ORDER BY ll."labelId" ASC
+            )
+            FROM "IssueLabelLink" ll
+            JOIN "IssueLabel" l ON l."id" = ll."labelId"
+            WHERE ll."issueId" = i."id"
+          ),
+          '[]'::jsonb
+        ) AS "labels"
+      FROM "Message" m
+      JOIN "Issue" i ON m."issueId" = i."id"
+      JOIN "Channel" c ON c."id" = i."channelId" AND c."organizationId" = i."organizationId"
+      LEFT JOIN "ChannelMember" cm
+        ON cm."channelId" = c."id" AND cm."userId" = ${scope.userId}
+      LEFT JOIN "Member" wm
+        ON wm."organizationId" = ${scope.organizationId} AND wm."userId" = ${scope.userId}
+      LEFT JOIN "MemberDeactivation" md
+        ON md."memberId" = wm."id"
+      WHERE i."id" = ${id} AND i."organizationId" = ${scope.organizationId}
+      LIMIT 1
+      FOR UPDATE OF m, i
+    `;
+    const row = rows[0];
+    if (!row || !row.issuePrefix) return null;
+
+    let workspaceRole: WorkspaceRole | null = null;
+    if (row.workspaceMemberRole && !row.deactivatedMemberId) {
+      const roles = row.workspaceMemberRole
+        .split(',')
+        .map((role) => role.trim());
+      if (roles.includes('owner')) workspaceRole = 'owner';
+      else workspaceRole = roles.includes('admin') ? 'admin' : 'member';
+    }
+
+    const audience = (value: ChannelAudienceRow) =>
+      value === 'EVERYONE' ? 'everyone' : 'managers';
+    const policy: PolicyChannel = {
+      kind: row.roomKind === 'CHANNEL' ? 'channel' : 'dm',
+      visibility:
+        row.roomKind === 'CHANNEL' && row.roomVisibility === 'PUBLIC'
+          ? 'public'
+          : 'private',
+      isDefault: row.roomDefaultForOrganizationId !== null,
+      archivedAt: row.roomArchivedAt,
+      permissions: {
+        post: audience(row.roomPostAudience),
+        reply: audience(row.roomReplyAudience),
+        tabs: audience(row.roomTabAudience),
+        mentionEveryone: audience(row.roomMentionEveryoneAudience),
+      },
+      membership: row.memberRole
+        ? toMembership({
+            role: row.memberRole,
+            starredAt: row.memberStarredAt,
+            sectionId: row.memberSectionId,
+            notify: row.memberNotify,
+            mutedAt: row.memberMutedAt,
+            closedAt: row.memberClosedAt,
+          })
+        : null,
+    };
+
+    return {
+      stored: {
+        issue: {
+          id: row.id,
+          roomId: row.roomId,
+          number: row.number,
+          key: `${row.issuePrefix}-${row.number}`,
+          creatorId: row.creatorId,
+          rootId: row.rootId,
+          sourceMessageId: row.sourceMessageId,
+          title: row.title,
+          description: row.description,
+          status: row.status,
+          priority: row.priority,
+          assigneeId: row.assigneeId,
+          dueDate: row.dueDate
+            ? new Date(row.dueDate).toISOString().slice(0, 10)
+            : null,
+          labels: row.labels,
+          revision: row.revision,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        },
+        requestHash: row.requestHash,
+        deletedAt: row.deletedAt,
+      },
+      room: {
+        id: row.roomId,
+        prefix: row.issuePrefix,
+        policy,
+        layout: RoomTabLayoutSchema.parse(row.roomTabLayout),
+      },
+      workspaceRole,
+    };
+  }
+
   async find(scope: IssueScope, input: GetIssueInput, lock = false) {
     const where: Prisma.IssueWhereInput = {
       organizationId: scope.organizationId,
@@ -181,6 +373,24 @@ class PrismaIssuesSession implements IssuesSession {
       const [prefix, number] = input.key.split('-');
       where.number = Number(number);
       where.room = { issuePrefix: prefix };
+    }
+    if (lock && 'id' in input) {
+      // Lock root Message before Issue in one statement to preserve lock ordering.
+      const locked = await this.tx.$queryRaw<{ id: string }[]>`
+        SELECT m."id"
+        FROM "Message" m
+        JOIN "Issue" i ON m."issueId" = i."id"
+        WHERE i."id" = ${input.id} AND i."organizationId" = ${scope.organizationId}
+        FOR UPDATE OF m, i
+      `;
+      if (locked.length === 0) return null;
+      const row = await this.tx.issue.findFirst({ where, include });
+      if (!row) return null;
+      return {
+        issue: toIssue(row),
+        requestHash: row.requestHash,
+        deletedAt: row.deletedAt,
+      };
     }
     let row = await this.tx.issue.findFirst({ where, include });
     if (!row) return null;
@@ -421,7 +631,7 @@ class PrismaIssuesSession implements IssuesSession {
     roomId: string,
     issueId: string,
     labels: CreateIssueInput['fields']['labels']
-  ) {
+  ): Promise<Issue['labels']> {
     const seen = new Set<string>();
     const data = labels.map((label) => {
       const normalizedName = label.name.trim().normalize('NFKC').toLowerCase();
@@ -435,10 +645,11 @@ class PrismaIssuesSession implements IssuesSession {
         color: label.color.toLowerCase(),
       };
     });
-    if (!data.length) return;
+    if (!data.length) return [];
     await this.tx.issueLabel.createMany({ data, skipDuplicates: true });
     const rows = await this.tx.issueLabel.findMany({
       where: { roomId, normalizedName: { in: [...seen] } },
+      orderBy: { id: 'asc' },
     });
     const colors = new Map(
       data.map((label) => [label.normalizedName, label.color])
@@ -452,6 +663,7 @@ class PrismaIssuesSession implements IssuesSession {
     await this.tx.issueLabelLink.createMany({
       data: rows.map((row) => ({ roomId, issueId, labelId: row.id })),
     });
+    return rows.map(({ id, name, color }) => ({ id, name, color }));
   }
 
   private async card(issue: Issue) {
@@ -530,50 +742,162 @@ class PrismaIssuesSession implements IssuesSession {
     changes: IssueChanges
   ) {
     const { labels, dueDate, ...patch } = input.patch;
-    const { count } = await this.tx.issue.updateMany({
-      where: {
-        id: input.id,
-        organizationId: scope.organizationId,
-        revision: input.expectedRevision,
-        deletedAt: null,
-      },
-      data: {
-        ...patch,
-        ...(dueDate !== undefined ? { dueDate: date(dueDate) } : {}),
-        revision: { increment: 1 },
-      },
-    });
-    if (!count) throw issueError('NOT_FOUND');
-    const row = await this.tx.issue.findUniqueOrThrow({
-      where: { id: input.id },
-      select: { roomId: true, revision: true },
-    });
+    const now = new Date();
+    const sets: Prisma.Sql[] = [
+      Prisma.sql`"revision" = "revision" + 1`,
+      Prisma.sql`"updatedAt" = ${now}`,
+    ];
+    if (patch.title !== undefined)
+      sets.push(Prisma.sql`"title" = ${patch.title}`);
+    if (patch.description !== undefined)
+      sets.push(Prisma.sql`"description" = ${patch.description}`);
+    if (patch.status !== undefined)
+      sets.push(Prisma.sql`"status" = ${patch.status}::"IssueStatus"`);
+    if (patch.priority !== undefined)
+      sets.push(Prisma.sql`"priority" = ${patch.priority}::"IssuePriority"`);
+    if (patch.assigneeId !== undefined)
+      sets.push(Prisma.sql`"assigneeId" = ${patch.assigneeId}`);
+    if (dueDate !== undefined)
+      sets.push(Prisma.sql`"dueDate" = ${date(dueDate)}::date`);
+
+    type UpdatedIssueRow = {
+      id: string;
+      roomId: string;
+      number: number;
+      issuePrefix: string;
+      creatorId: string;
+      rootId: string;
+      sourceMessageId: string | null;
+      title: string;
+      description: string;
+      status: Issue['status'];
+      priority: Issue['priority'];
+      assigneeId: string | null;
+      dueDate: Date | null;
+      revision: number;
+      createdAt: Date;
+      updatedAt: Date;
+      labels: Issue['labels'];
+    };
+
+    const rows = await this.tx.$queryRaw<UpdatedIssueRow[]>`
+      WITH updated AS (
+        UPDATE "Issue"
+        SET ${Prisma.join(sets, ', ')}
+        WHERE "id" = ${input.id}
+          AND "organizationId" = ${scope.organizationId}
+          AND "revision" = ${input.expectedRevision}
+          AND "deletedAt" IS NULL
+        RETURNING
+          "id",
+          "channelId" AS "roomId",
+          "number",
+          "creatorId",
+          "sourceMessageId",
+          "title",
+          "description",
+          "status",
+          "priority",
+          "assigneeId",
+          "dueDate",
+          "revision",
+          "createdAt",
+          "updatedAt"
+      ),
+      meta AS (
+        SELECT
+          u.*,
+          c."issuePrefix",
+          m."id" AS "rootId",
+          assignee."name" AS "assigneeName"
+        FROM updated u
+        JOIN "Channel" c ON c."id" = u."roomId" AND c."issuePrefix" IS NOT NULL
+        JOIN "Message" m ON m."issueId" = u."id"
+        LEFT JOIN "User" assignee ON assignee."id" = u."assigneeId"
+      ),
+      event_ins AS (
+        INSERT INTO "IssueEvent" ("issueId", "revision", "actorId", "changes", "createdAt")
+        SELECT m."id", m."revision", ${scope.userId}, ${JSON.stringify(asJson(changes))}::jsonb, ${now}
+        FROM meta m
+      ),
+      card_upd AS (
+        UPDATE "Message"
+        SET
+          "body" = m."issuePrefix" || '-' || m."number"::text || ' ' || m."title"
+            || E'\nStatus: ' || m."status"::text
+            || E'\nAssignee: ' || COALESCE(m."assigneeName", 'Unassigned'),
+          "updatedAt" = ${now}
+        FROM meta m
+        WHERE "Message"."id" = m."rootId"
+      ),
+      search_upd AS (
+        INSERT INTO "SearchSync" ("kind", "targetId", "organizationId", "dueAt", "attempts")
+        SELECT 'MESSAGE'::"SearchSyncKind", m."rootId", ${scope.organizationId}, now(), 0
+        FROM meta m
+        ON CONFLICT ("kind", "targetId")
+        DO UPDATE SET "dueAt" = now(), "attempts" = 0, "lastError" = NULL
+      )
+      SELECT
+        m."id",
+        m."roomId",
+        m."number",
+        m."issuePrefix",
+        m."creatorId",
+        m."rootId",
+        m."sourceMessageId",
+        m."title",
+        m."description",
+        m."status",
+        m."priority",
+        m."assigneeId",
+        m."dueDate",
+        m."revision",
+        m."createdAt",
+        m."updatedAt",
+        COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object('id', l."id", 'name', l."name", 'color', l."color")
+              ORDER BY ll."labelId" ASC
+            )
+            FROM "IssueLabelLink" ll
+            JOIN "IssueLabel" l ON l."id" = ll."labelId"
+            WHERE ll."issueId" = m."id"
+          ),
+          '[]'::jsonb
+        ) AS "labels"
+      FROM meta m
+    `;
+    const row = rows[0];
+    if (!row) throw issueError('NOT_FOUND');
+
+    let nextLabels = row.labels;
     if (labels) {
       await this.tx.issueLabelLink.deleteMany({ where: { issueId: input.id } });
-      await this.labels(row.roomId, input.id, labels);
+      nextLabels = await this.labels(row.roomId, input.id, labels);
     }
-    await this.tx.issueEvent.create({
-      data: {
-        issueId: input.id,
-        revision: row.revision,
-        actorId: scope.userId,
-        changes: asJson(changes),
-      },
-    });
-    const issue = toIssue(
-      await this.tx.issue.findUniqueOrThrow({
-        where: { id: input.id },
-        include,
-      })
-    );
-    await this.tx.message.update({
-      where: { id: issue.rootId },
-      data: { body: await this.card(issue) },
-    });
-    await markForSearch(this.tx, issue.roomId, [
-      { kind: 'message', targetId: issue.rootId },
-    ]);
-    return issue;
+
+    return {
+      id: row.id,
+      roomId: row.roomId,
+      number: row.number,
+      key: `${row.issuePrefix}-${row.number}`,
+      creatorId: row.creatorId,
+      rootId: row.rootId,
+      sourceMessageId: row.sourceMessageId,
+      title: row.title,
+      description: row.description,
+      status: row.status,
+      priority: row.priority,
+      assigneeId: row.assigneeId,
+      dueDate: row.dueDate
+        ? new Date(row.dueDate).toISOString().slice(0, 10)
+        : null,
+      labels: nextLabels,
+      revision: row.revision,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
   }
 
   async delete(scope: IssueScope, issue: Issue, changes: IssueChanges) {

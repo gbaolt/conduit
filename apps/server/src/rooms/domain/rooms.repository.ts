@@ -30,6 +30,9 @@ export abstract class RoomsRepository {
   /** Any channel in the scope's workspace, private or not. Callers check visibility. */
   abstract find(scope: RoomScope, roomId: string): Promise<Room | null>;
 
+  /** Single-query channel read for access checks (omits memberCount and archivedByName). */
+  findForAccess?(scope: RoomScope, roomId: string): Promise<Room | null>;
+
   abstract findOrganizationId(roomId: string): Promise<string | null>;
 
   /** Creates the channel with its creator as a manager. Throws `NAME_TAKEN`. */

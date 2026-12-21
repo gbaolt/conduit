@@ -6,7 +6,7 @@ import {
   type RoomMember,
   type SavedMessage,
 } from '@conduit/contract';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { DmsRepository } from '@/dms/domain/dms.repository';
 import type {
@@ -200,13 +200,14 @@ function setup(
     list: async () => dmIds.map((id) => ({ id }) as Dm),
   } as Partial<DmsRepository> as DmsRepository;
 
+  const recipientLookup = vi.fn(async () => ({
+    memberIds,
+    onlineIds: [],
+    repliers: [],
+    ...lookup,
+  }));
   const feed = {
-    recipientLookup: async () => ({
-      memberIds,
-      onlineIds: [],
-      repliers: [],
-      ...lookup,
-    }),
+    recipientLookup,
   } as Partial<FeedRepository> as FeedRepository;
 
   return {
@@ -223,6 +224,7 @@ function setup(
     sent,
     edited,
     reacted,
+    recipientLookup,
   };
 }
 
@@ -233,12 +235,81 @@ const sendAs = (
 ) => service.send(viewer, { roomId: 'c1', clientId: 'k1', body });
 
 describe('MessagesService.send', () => {
-  it('stores the trimmed body for a channel member', async () => {
-    const { service, sent } = setup({ author: channelFor('member') });
+  it('stores the trimmed body for a channel member and skips recipientLookup for plain messages', async () => {
+    const { service, sent, recipientLookup } = setup({
+      author: channelFor('member'),
+    });
 
     await sendAs(service, author, '  hello  \n');
 
     expect(sent[0]).toMatchObject({ authorId: 'author', body: 'hello' });
+    expect(recipientLookup).not.toHaveBeenCalled();
+  });
+
+  it('prefers findForAccess over find when RoomsRepository provides it', async () => {
+    const room = channelFor('member');
+    const find = vi.fn(async () => room);
+    const findForAccess = vi.fn(async () => room);
+    const send = vi.fn(
+      async (input: Parameters<MessagesRepository['send']>[0]) => ({
+        message: {
+          id: 'm1',
+          roomId: input.roomId,
+          authorId: input.authorId,
+          clientId: input.clientId,
+          parentId: input.parentId ?? null,
+          alsoSentToChannel: input.alsoSentToChannel ?? false,
+          body: input.body,
+          mentionedUserIds: input.mentions.userIds,
+          mentionsChannel: input.mentions.channel,
+          mentionsHere: input.mentions.here,
+          reactions: {},
+          pinnedAt: null,
+          pinnedById: null,
+          deletedAt: null,
+        } as unknown as Message,
+        txid: '1',
+      })
+    );
+
+    const service = new MessagesService(
+      { send } as Partial<MessagesRepository> as MessagesRepository,
+      { find, findForAccess } as Partial<RoomsRepository> as RoomsRepository,
+      {} as SavedMessagesRepository,
+      {} as DmsRepository,
+      {} as FeedRepository,
+      {} as ThreadsRepository
+    );
+
+    await sendAs(service, author, 'fast path');
+
+    expect(findForAccess).toHaveBeenCalledWith(author, 'c1');
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it('checks channel access before inspecting a reply parent', async () => {
+    const { service, stored } = setup({
+      author: channelFor('member', { visibility: 'private' }),
+      outsider: channelFor(null, { visibility: 'private' }),
+    });
+    const { message: root } = await sendAs(service, author, 'root');
+    const { message: reply } = await service.send(author, {
+      roomId: 'c1',
+      clientId: 'r1',
+      body: 'reply',
+      parentId: root.id,
+    });
+    expect(stored.get(reply.id)?.parentId).toBe(root.id);
+
+    // Outsider replying to a reply in a private channel must see NOT_FOUND, never REPLY_TO_REPLY.
+    await expect(
+      service.send(outsider, {
+        roomId: 'c1',
+        clientId: 'r2',
+        body: 'probe',
+        parentId: reply.id,
+      })
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('refuses a send to an archived channel', async () => {

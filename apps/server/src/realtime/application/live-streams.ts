@@ -110,8 +110,11 @@ WHERE a."userId" = $1 AND a."organizationId" = $2
         sql: `SELECT i."id", i."updatedAt"::text AS "updatedAt"
 FROM "Issue" i
 JOIN "Channel" c ON c."id" = i."channelId"
+JOIN "Member" wm ON wm."organizationId" = $2 AND wm."userId" = $1
+LEFT JOIN "MemberDeactivation" md ON md."memberId" = wm."id"
 LEFT JOIN "ChannelMember" cm ON cm."channelId" = c."id" AND cm."userId" = $1
 WHERE i."id" = ANY($3) AND i."organizationId" = $2 AND c."organizationId" = $2 AND i."deletedAt" IS NULL AND c."issuePrefix" IS NOT NULL
+  AND md."memberId" IS NULL
   AND ((c."kind" = 'CHANNEL' AND c."visibility" = 'PUBLIC') OR cm."userId" IS NOT NULL)`,
         parameters: [viewer.userId, viewer.organizationId, stream.issueIds],
       };

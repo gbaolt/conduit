@@ -44,6 +44,14 @@ export abstract class IssuesSession {
     input: GetIssueInput,
     lock?: boolean
   ): Promise<StoredIssue | null>;
+  loadForWrite?(
+    scope: IssueScope,
+    id: string
+  ): Promise<{
+    stored: StoredIssue;
+    room: IssueRoom;
+    workspaceRole: WorkspaceRole | null;
+  } | null>;
   abstract findRequest(
     scope: IssueScope,
     requestKey: string

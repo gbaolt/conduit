@@ -1,9 +1,14 @@
+import { performance } from 'node:perf_hooks';
+
 import { contract } from '@conduit/contract';
 import { Controller, Inject } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
-import { authorized } from '@/infrastructure/orpc/authorized';
+import {
+  appendServerTiming,
+  authorized,
+} from '@/infrastructure/orpc/authorized';
 import { workspaceMember } from '@/infrastructure/orpc/workspace-member';
 import { arcjet } from '@/infrastructure/security/procedure.middleware';
 import type { RoomViewer } from '@/rooms/application/rooms.service';
@@ -96,11 +101,19 @@ export class IssuesController {
   update() {
     return implement(contract.issues.update)
       .use(authorized)
-      .use(arcjet.write)
-      .use(workspaceMember)
-      .handler(({ context, input }) =>
-        this.issues.update(viewerOf(context), input)
-      );
+      .use(arcjet.writeWithWorkspace)
+      .handler(async ({ context, input }) => {
+        const start = performance.now();
+        try {
+          return await this.issues.update(viewerOf(context), input);
+        } finally {
+          appendServerTiming(
+            context.response,
+            'service',
+            performance.now() - start
+          );
+        }
+      });
   }
 
   @Implement(contract.issues.delete)
