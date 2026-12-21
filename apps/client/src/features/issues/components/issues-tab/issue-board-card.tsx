@@ -102,26 +102,22 @@ export function IssueBoardCard({
         {issue.key}
         <IssuePriorityIcon priority={issue.priority} />
       </span>
-      <span className="line-clamp-2">{issue.title}</span>
-      {(issue.labels.length > 0 || issue.assigneeId) && (
-        <span className="flex items-center gap-2">
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-            {issue.labels.map((label) => (
-              <Badge key={label.id} variant="outline">
-                <IssueLabelDot color={label.color} />
-                {label.name}
-              </Badge>
-            ))}
-          </span>
-          <IssueRowAssignee issue={issue} member={member} />
+      <span className="line-clamp-2 min-h-10">{issue.title}</span>
+      <span className="flex min-h-6 items-center gap-2">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          {issue.labels.map((label) => (
+            <Badge key={label.id} variant="outline">
+              <IssueLabelDot color={label.color} />
+              {label.name}
+            </Badge>
+          ))}
         </span>
-      )}
-      {issue.dueDate && (
-        <span className="text-muted-foreground flex items-center gap-1 text-xs">
-          <IconCalendar aria-hidden className="size-3.5" />
-          {formatDueDate(issue.dueDate)}
-        </span>
-      )}
+        <IssueRowAssignee issue={issue} member={member} />
+      </span>
+      <span className="text-muted-foreground flex items-center gap-1 text-xs">
+        <IconCalendar aria-hidden className="size-3.5" />
+        {issue.dueDate ? formatDueDate(issue.dueDate) : '—'}
+      </span>
     </Button>
   );
 }

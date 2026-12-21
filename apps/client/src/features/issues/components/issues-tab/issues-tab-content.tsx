@@ -1,4 +1,4 @@
-import type { ListIssuesInput } from '@conduit/contract';
+import type { IssueStatus, ListIssuesInput } from '@conduit/contract';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
@@ -35,7 +35,7 @@ export function IssuesTabContent({
   onClearFilters: () => void;
   selectedKey: string | null;
   onOpen: (key: string) => void;
-  onNew?: () => void;
+  onNew?: (status?: IssueStatus) => void;
   canEdit: boolean;
 }) {
   const query = useInfiniteQuery(roomIssuesQuery(roomId, filters));
@@ -49,7 +49,7 @@ export function IssuesTabContent({
     return filters ? (
       <IssuesTabFilteredEmpty onClear={onClearFilters} />
     ) : (
-      <IssuesTabEmpty roomName={roomName} onNew={onNew} />
+      <IssuesTabEmpty roomName={roomName} onNew={onNew && (() => onNew())} />
     );
   }
   return (
@@ -59,6 +59,7 @@ export function IssuesTabContent({
           issues={issues}
           selectedKey={selectedKey}
           onOpen={onOpen}
+          onNew={onNew}
           canEdit={canEdit}
         />
       ) : (

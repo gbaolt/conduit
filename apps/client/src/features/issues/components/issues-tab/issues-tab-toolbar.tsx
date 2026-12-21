@@ -54,7 +54,8 @@ export function IssuesTabToolbar({
         {canCreate && (
           <Button
             size="sm"
-            className="max-sm:size-8 max-sm:gap-0 max-sm:px-0"
+            // The inline-start icon padding would push the lone icon off centre.
+            className="max-sm:size-8 max-sm:gap-0 max-sm:px-0 max-sm:has-data-[icon=inline-start]:ps-0"
             onClick={onNew}
             aria-label="New issue"
           >

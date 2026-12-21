@@ -23,9 +23,11 @@ type BoardProps = {
   issues: Issue[];
   selectedKey: string | null;
   onOpen: (key: string) => void;
+  /** Starts a new issue in a column's status. Absent when the viewer cannot create issues. */
+  onNew?: (status: IssueStatus) => void;
 };
 
-function IssueBoardColumns({ issues, selectedKey, onOpen }: BoardProps) {
+function IssueBoardColumns({ issues, selectedKey, onOpen, onNew }: BoardProps) {
   const id = useId();
   const byKey = new Map(issues.map((issue) => [issue.key, issue]));
   // While a card moves, the columns show where it would land.
@@ -36,7 +38,7 @@ function IssueBoardColumns({ issues, selectedKey, onOpen }: BoardProps) {
   const editable = useIssueBoardTransfer() !== null;
 
   return (
-    <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto p-2 sm:p-4">
+    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3 sm:p-4">
       {boardColumns.map((status) => (
         <IssueBoardColumn
           key={status}
@@ -47,6 +49,7 @@ function IssueBoardColumns({ issues, selectedKey, onOpen }: BoardProps) {
           selectedKey={selectedKey}
           describedBy={id}
           onOpen={onOpen}
+          onNew={onNew}
         />
       ))}
       <span id={id} hidden>
@@ -109,6 +112,7 @@ export function IssueBoard({
   issues,
   selectedKey,
   onOpen,
+  onNew,
   canEdit,
 }: BoardProps & { canEdit: boolean }) {
   const columns = (
@@ -116,6 +120,7 @@ export function IssueBoard({
       issues={issues}
       selectedKey={selectedKey}
       onOpen={onOpen}
+      onNew={canEdit ? onNew : undefined}
     />
   );
   return (

@@ -1,5 +1,6 @@
 'use client';
 
+import type { IssueStatus } from '@conduit/contract';
 import { useQuery } from '@tanstack/react-query';
 import { useQueryState } from 'nuqs';
 import { useRef, useState } from 'react';
@@ -28,12 +29,17 @@ export function IssuesTab({ roomId }: { roomId: string }) {
   const { room, archived, canEdit } = useIssueAccess(roomId);
   const tabs = useQuery(roomTabsQuery(roomId));
   const [issueKey, setIssueKey] = useQueryState('issue', issueParams.issue);
-  const [composing, setComposing] = useState(false);
+  // The open composer and the status its issue starts in, or null while it is closed.
+  const [composing, setComposing] = useState<{ status?: IssueStatus } | null>(
+    null
+  );
   const filters = useIssueFilters();
   const issuesArea = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const off = tabs.data !== undefined && !tabs.data.issuePrefix;
-  const onNew = canEdit ? () => setComposing(true) : undefined;
+  const onNew = canEdit
+    ? (status?: IssueStatus) => setComposing({ status })
+    : undefined;
 
   const open = (key: string) => {
     if (document.activeElement instanceof HTMLElement)
@@ -67,7 +73,7 @@ export function IssuesTab({ roomId }: { roomId: string }) {
           view={filters.view}
           onViewChange={filters.setView}
           canCreate={canEdit && !off}
-          onNew={() => setComposing(true)}
+          onNew={() => setComposing({})}
         />
         {archived && <IssuesTabArchivedBanner />}
         {!off && <IssuesTabFilterChips roomId={roomId} filters={filters} />}
@@ -98,8 +104,9 @@ export function IssuesTab({ roomId }: { roomId: string }) {
       {canEdit && (
         <IssueComposerDialog
           roomId={roomId}
-          open={composing}
-          onOpenChange={setComposing}
+          status={composing?.status}
+          open={composing !== null}
+          onOpenChange={(open) => !open && setComposing(null)}
           onCreated={(issue) => void setIssueKey(issue.key)}
         />
       )}

@@ -4,6 +4,7 @@ import type {
   CreateIssueInput,
   Issue,
   IssueFields,
+  IssueStatus,
   PreviewIssueInput,
 } from '@conduit/contract';
 import { toast } from '@conduit/ui/components/toast';
@@ -70,10 +71,12 @@ function patchChangesFields(current: IssueFields, patch: Partial<IssueFields>) {
 export function useIssueComposer({
   roomId,
   source,
+  status,
   onCreated,
 }: {
   roomId?: string;
   source?: IssueComposerSource;
+  status?: IssueStatus;
   onCreated: (issue: Issue) => void;
 }) {
   const create = useCreateIssue();
@@ -95,6 +98,7 @@ export function useIssueComposer({
   );
   const [fields, setFields] = useState<IssueFields>(() => ({
     ...emptyFields,
+    status: status ?? emptyFields.status,
     title: source?.initialTitle ?? '',
     description: source?.initialDescription ?? '',
   }));
