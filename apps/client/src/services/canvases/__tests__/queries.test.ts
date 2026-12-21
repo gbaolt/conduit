@@ -138,4 +138,32 @@ describe('canvasIssueQuery', () => {
       status: 'DONE',
     });
   });
+
+  it('disables background polling when poll is false', async () => {
+    get.mockResolvedValue(issue);
+    const observer = new QueryObserver(
+      queryClient,
+      canvasIssueQuery(issue.id, { poll: false })
+    );
+    const stop = observer.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(get).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(get).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('skips fetching on mount and invalidation when enabled is false', async () => {
+    get.mockResolvedValue(issue);
+    const observer = new QueryObserver(
+      queryClient,
+      canvasIssueQuery(issue.id, { enabled: false })
+    );
+    const stop = observer.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(120_000);
+    await invalidateIssues(queryClient);
+    expect(get).not.toHaveBeenCalled();
+    stop();
+  });
 });

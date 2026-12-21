@@ -20,7 +20,10 @@ export const canvasQuery = (canvasId: string) =>
   orpc.canvases.get.queryOptions({ input: { canvasId }, retry: false });
 
 /** Resolve each viewer's current access, including canvases without a channel live stream. */
-export const canvasIssueQuery = (issueId: string) =>
+export const canvasIssueQuery = (
+  issueId: string,
+  { poll = true, enabled = true }: { poll?: boolean; enabled?: boolean } = {}
+) =>
   queryOptions({
     queryKey: [...orpc.issues.key(), 'canvas-embed', issueId] as const,
     queryFn: async ({ signal }): Promise<Issue | null> => {
@@ -31,13 +34,14 @@ export const canvasIssueQuery = (issueId: string) =>
         return null;
       }
     },
+    enabled,
     retry: false,
     gcTime: 0,
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: 'always',
     refetchOnReconnect: 'always',
-    refetchInterval: 60_000,
+    refetchInterval: poll ? 60_000 : false,
     refetchIntervalInBackground: false,
   });
 

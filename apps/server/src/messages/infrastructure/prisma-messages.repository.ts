@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type {
   LinkPreview,
   Message,
@@ -267,6 +269,107 @@ export class PrismaMessagesRepository implements MessagesRepository {
         clientId: input.clientId,
       },
     };
+    const id = randomUUID();
+    const now = new Date();
+    const fileIds = input.fileIds ?? [];
+    const links = messageLinksIn(input.body);
+    const alsoSentToChannel = input.alsoSentToChannel ?? false;
+    const provisional: Message = {
+      id,
+      roomId: input.roomId,
+      authorId: input.authorId,
+      clientId: input.clientId,
+      parentId: input.parentId ?? null,
+      issueId: null,
+      alsoSentToChannel,
+      body: input.body,
+      mentionedUserIds: input.mentions.userIds,
+      mentionsChannel: input.mentions.channel,
+      mentionsHere: input.mentions.here,
+      reactions: {},
+      replyCount: 0,
+      lastReplyAt: null,
+      linkPreview: null,
+      files: [],
+      pinnedAt: null,
+      pinnedById: null,
+      editedAt: null,
+      deletedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const activityItems = input.items(provisional);
+
+    // Plain top-level message: one atomic SQL CTE without an interactive transaction.
+    if (
+      !input.parentId &&
+      fileIds.length === 0 &&
+      links.length === 0 &&
+      activityItems.length === 0
+    ) {
+      const rows = await this.db.$queryRaw<(MessageRow & { txid: string })[]>`
+        WITH inserted AS (
+          INSERT INTO "Message" (
+            "id", "channelId", "authorId", "clientId", "body",
+            "alsoSentToChannel", "mentionedUserIds", "mentionsChannel", "mentionsHere",
+            "createdAt", "updatedAt"
+          )
+          VALUES (
+            ${id}, ${input.roomId}, ${input.authorId}, ${input.clientId}, ${input.body},
+            ${alsoSentToChannel}, ${input.mentions.userIds}::text[], ${input.mentions.channel}, ${input.mentions.here},
+            ${now}, ${now}
+          )
+          ON CONFLICT ("authorId", "clientId") DO NOTHING
+          RETURNING
+            "id",
+            "channelId" AS "roomId",
+            "authorId",
+            "clientId",
+            "parentId",
+            "issueId",
+            "alsoSentToChannel",
+            "body",
+            "mentionedUserIds",
+            "mentionsChannel",
+            "mentionsHere",
+            "reactions",
+            "replyCount",
+            "lastReplyAt",
+            "linkPreview",
+            "files",
+            "pinnedAt",
+            "pinnedById",
+            "editedAt",
+            "deletedAt",
+            "createdAt",
+            "updatedAt"
+        ),
+        room_upd AS (
+          UPDATE "Channel"
+          SET "lastMessageAt" = GREATEST(COALESCE("lastMessageAt", inserted."createdAt"), inserted."createdAt")
+          FROM inserted
+          WHERE "Channel"."id" = inserted."roomId"
+        ),
+        search_upd AS (
+          INSERT INTO "SearchSync" ("kind", "targetId", "organizationId", "dueAt", "attempts")
+          SELECT 'MESSAGE'::"SearchSyncKind", inserted."id", c."organizationId", now(), 0
+          FROM inserted
+          JOIN "Channel" c ON c."id" = inserted."roomId"
+          ON CONFLICT ("kind", "targetId")
+          DO UPDATE SET "dueAt" = now(), "attempts" = 0, "lastError" = NULL
+        )
+        SELECT inserted.*, pg_current_xact_id()::text AS "txid"
+        FROM inserted
+      `;
+      if (rows.length === 0) {
+        const existing = await this.db.message.findUniqueOrThrow({
+          where: key,
+        });
+        return { message: toMessage(existing), txid: null };
+      }
+      const { txid, ...row } = rows[0]!;
+      return { message: toMessage(row), txid };
+    }
 
     return this.db.$transaction(async (tx) => {
       if (input.parentId) {
@@ -278,25 +381,51 @@ export class PrismaMessagesRepository implements MessagesRepository {
         `;
         if (root?.deletedAt) throw messageError('NOT_FOUND');
       }
-      // skipDuplicates keeps a retried send from aborting the transaction on the unique key.
-      const { count } = await tx.message.createMany({
-        data: {
-          roomId: input.roomId,
-          authorId: input.authorId,
-          clientId: input.clientId,
-          body: input.body,
-          parentId: input.parentId,
-          alsoSentToChannel: input.alsoSentToChannel ?? false,
-          ...mentionColumns(input.mentions),
-        },
-        skipDuplicates: true,
-      });
-      const inserted = await tx.message.findUniqueOrThrow({ where: key });
-      if (count === 0) {
-        return { message: toMessage(inserted), txid: null };
+      const insertedRows = await tx.$queryRaw<MessageRow[]>`
+        INSERT INTO "Message" (
+          "id", "channelId", "authorId", "clientId", "body",
+          "parentId", "alsoSentToChannel",
+          "mentionedUserIds", "mentionsChannel", "mentionsHere",
+          "createdAt", "updatedAt"
+        )
+        VALUES (
+          ${id}, ${input.roomId}, ${input.authorId}, ${input.clientId}, ${input.body},
+          ${input.parentId ?? null}, ${alsoSentToChannel},
+          ${input.mentions.userIds}::text[], ${input.mentions.channel}, ${input.mentions.here},
+          ${now}, ${now}
+        )
+        ON CONFLICT ("authorId", "clientId") DO NOTHING
+        RETURNING
+          "id",
+          "channelId" AS "roomId",
+          "authorId",
+          "clientId",
+          "parentId",
+          "issueId",
+          "alsoSentToChannel",
+          "body",
+          "mentionedUserIds",
+          "mentionsChannel",
+          "mentionsHere",
+          "reactions",
+          "replyCount",
+          "lastReplyAt",
+          "linkPreview",
+          "files",
+          "pinnedAt",
+          "pinnedById",
+          "editedAt",
+          "deletedAt",
+          "createdAt",
+          "updatedAt"
+      `;
+      if (insertedRows.length === 0) {
+        const existing = await tx.message.findUniqueOrThrow({ where: key });
+        return { message: toMessage(existing), txid: null };
       }
+      const inserted = insertedRows[0]!;
       const files = await attachFiles(tx, {
-        fileIds: input.fileIds ?? [],
+        fileIds,
         messageId: inserted.id,
         roomId: input.roomId,
         authorId: input.authorId,

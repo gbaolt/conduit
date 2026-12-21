@@ -11,10 +11,11 @@ import {
 } from '@arcjet/nest';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { call, ORPCError, os } from '@orpc/server';
-import type { Express, Request } from 'express';
+import type { Express, Request, Response } from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { User } from '@/infrastructure/auth/auth.config';
+import type { Session, User } from '@/infrastructure/auth/auth.config';
+import type { WorkspaceMembersRepository } from '@/workspaces/domain/workspace-members.repository';
 
 import { arcjet } from './procedure.middleware';
 
@@ -158,5 +159,141 @@ describe('Arcjet SSR protection', () => {
     );
     const response = await invoke({ client });
     expect(await response.json()).toEqual({ code });
+  });
+});
+
+describe('arcjet.writeWithWorkspace', () => {
+  async function invokeWriteWithWorkspace({
+    client,
+    activeOrganizationId = 'org-1',
+    role = 'member',
+  }: {
+    client: ArcjetNest;
+    activeOrganizationId?: string | null;
+    role?: 'owner' | 'admin' | 'member' | null;
+  }) {
+    const findRole = vi
+      .fn<WorkspaceMembersRepository['findRole']>()
+      .mockResolvedValue(role);
+    const procedure = os
+      .$context<{
+        request: Request;
+        response?: Response;
+        arcjet: ArcjetNest;
+        user: User;
+        session: Session['session'];
+        workspaceMembers: WorkspaceMembersRepository;
+      }>()
+      .use(arcjet.writeWithWorkspace)
+      .handler(({ context }) => ({
+        organizationId: context.organizationId,
+        workspaceRole: context.workspaceRole,
+      }));
+
+    const app: Express = new ExpressAdapter().getInstance();
+    app.post('/', (request, response) => {
+      void call(procedure, undefined, {
+        context: {
+          request,
+          response,
+          arcjet: client,
+          user,
+          session: {
+            id: 's1',
+            userId: user.id,
+            token: 't1',
+            expiresAt: new Date(Date.now() + 60_000),
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            activeOrganizationId,
+          },
+          workspaceMembers: {
+            findRole,
+          } as unknown as WorkspaceMembersRepository,
+        },
+      }).then(
+        (value) => response.json(value),
+        (error: unknown) =>
+          response.status(500).json({
+            code: error instanceof ORPCError ? error.code : 'UNKNOWN',
+            message: error instanceof ORPCError ? error.message : '',
+          })
+      );
+    });
+
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string')
+        throw new Error('Expected TCP address');
+      const response = await fetch(`http://127.0.0.1:${address.port}`, {
+        method: 'POST',
+      });
+      return { response, findRole };
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve()))
+      );
+    }
+  }
+
+  it('enforces the write tier in parallel with workspace membership and appends Server-Timing', async () => {
+    const { client, withRule } = arcjetClient();
+    const { response, findRole } = await invokeWriteWithWorkspace({ client });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      organizationId: 'org-1',
+      workspaceRole: 'member',
+    });
+    expect(findRole).toHaveBeenCalledExactlyOnceWith('org-1', user.id);
+    expect(withRule).toHaveBeenCalledWith([
+      expect.objectContaining({
+        type: 'RATE_LIMIT',
+        characteristics: ['userId'],
+        max: 40,
+      }),
+    ]);
+    const timing = response.headers.get('server-timing') ?? '';
+    expect(timing).toContain('arcjet;dur=');
+    expect(timing).toContain('member;dur=');
+  });
+
+  it('preserves Arcjet error precedence when both Arcjet denies and workspace membership is missing', async () => {
+    const { client } = arcjetClient(
+      new ArcjetDenyDecision({
+        ttl: 0,
+        reason: new ArcjetRateLimitReason({
+          max: 40,
+          remaining: 0,
+          reset: 60,
+          window: 60,
+        }),
+        results: [],
+      })
+    );
+    const { response } = await invokeWriteWithWorkspace({
+      client,
+      role: null,
+    });
+
+    expect(await response.json()).toEqual({
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Too many requests. Please try again later.',
+    });
+  });
+
+  it('rejects non-members with FORBIDDEN when Arcjet allows', async () => {
+    const { client } = arcjetClient();
+    const { response } = await invokeWriteWithWorkspace({
+      client,
+      role: null,
+    });
+
+    expect(await response.json()).toEqual({
+      code: 'FORBIDDEN',
+      message: 'Choose a workspace you belong to.',
+    });
   });
 });

@@ -38,7 +38,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     const alice = member();
     const bob = member();
     const carol = member();
-    const users = [alice, bob, carol];
+    const dave = member();
+    const users = [alice, bob, carol, dave];
     const feed = new PrismaFeedRepository(prisma);
     const search = new PrismaSearchRepository(prisma);
     const messages = new MessagesService(
@@ -342,6 +343,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         service.delete(bob, { id, expectedRevision })
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
       expect(await assigned()).not.toContain(id);
+    });
+
+    it('refuses writes from a deactivated or removed workspace member', async () => {
+      const roomId = await channel('GONE');
+      await prisma.roomMember.create({
+        data: { roomId, userId: dave.userId },
+      });
+      const issue = await service.create(alice, request(roomId));
+      const { id, revision: expectedRevision } = issue;
+      const input = { id, expectedRevision, patch: { title: 'Renamed' } };
+      const membership = await prisma.member.findFirstOrThrow({
+        where: { organizationId, userId: dave.userId },
+      });
+
+      await prisma.memberDeactivation.create({
+        data: { memberId: membership.id, deactivatedById: alice.userId },
+      });
+      await expect(service.update(dave, input)).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      await expect(
+        service.delete(dave, { id, expectedRevision })
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+      await prisma.memberDeactivation.delete({
+        where: { memberId: membership.id },
+      });
+      const renamed = await service.update(dave, input);
+      expect(renamed.title).toBe('Renamed');
+
+      await prisma.member.delete({ where: { id: membership.id } });
+      await expect(
+        service.update(dave, {
+          id,
+          expectedRevision: renamed.revision,
+          patch: { title: 'Again' },
+        })
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      expect((await service.get(alice, { id })).title).toBe('Renamed');
     });
 
     it('binds cross-room confirmation to the draft, actor, destination and source revision', async () => {

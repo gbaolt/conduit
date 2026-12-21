@@ -10,8 +10,10 @@ import {
   type IssueChange,
   type IssueHistoryInput,
   type ListIssuesInput,
+  type PolicyChannel,
   type PreviewIssueInput,
   type UpdateIssueInput,
+  type WorkspaceRole,
 } from '@conduit/contract';
 import { Inject, Injectable } from '@nestjs/common';
 
@@ -67,6 +69,24 @@ export class IssuesService {
     return { ...viewer, workspaceRole };
   }
 
+  /** Throws unless the viewer may take `action` in the room this policy describes. */
+  private access(
+    workspaceRole: WorkspaceRole,
+    policy: PolicyChannel,
+    action: 'view' | 'post' | 'editTabs'
+  ) {
+    if (checkChannel('view', workspaceRole, policy))
+      throw issueError('NOT_FOUND');
+    if (policy.kind !== 'channel') throw issueError('FORBIDDEN');
+    const denial = checkChannel(
+      action === 'post' ? 'sendMessage' : action,
+      workspaceRole,
+      policy
+    );
+    if (denial)
+      throw issueError(denial === 'CHANNEL_ARCHIVED' ? denial : 'FORBIDDEN');
+  }
+
   private async room(
     tx: IssuesSession,
     viewer: RoomViewer,
@@ -74,36 +94,39 @@ export class IssuesService {
     action: 'view' | 'post' | 'editTabs' = 'view'
   ) {
     const room = await tx.room(viewer, roomId, action === 'editTabs');
-    viewer = await this.viewer(tx, viewer);
-    if (!room || checkChannel('view', viewer.workspaceRole, room.policy))
-      throw issueError('NOT_FOUND');
-    if (room.policy.kind !== 'channel') throw issueError('FORBIDDEN');
-    const denial = checkChannel(
-      action === 'post' ? 'sendMessage' : action,
-      viewer.workspaceRole,
-      room.policy
-    );
-    if (denial)
-      throw issueError(denial === 'CHANNEL_ARCHIVED' ? denial : 'FORBIDDEN');
+    if (!room) throw issueError('NOT_FOUND');
+    this.access(viewer.workspaceRole, room.policy, action);
     return room;
   }
 
   private async load(
     tx: IssuesSession,
     viewer: RoomViewer,
-    input: GetIssueInput,
-    write = false
+    input: GetIssueInput
   ) {
-    const stored = await tx.find(viewer, input, write);
+    const stored = await tx.find(viewer, input);
     if (!stored) throw issueError('NOT_FOUND');
-    const room = await this.room(
-      tx,
-      viewer,
-      stored.issue.roomId,
-      write ? 'post' : 'view'
-    );
+    viewer = await this.viewer(tx, viewer);
+    const room = await this.room(tx, viewer, stored.issue.roomId);
     if (stored.deletedAt) throw issueError('NOT_FOUND');
-    return { ...stored, room };
+    return { ...stored, room, viewer };
+  }
+
+  /** Locks the issue and reads it with the caller's room access in one round-trip, then checks posting rights. */
+  private async loadForWrite(
+    tx: IssuesSession,
+    viewer: RoomViewer,
+    id: string
+  ) {
+    const loaded = await tx.loadForWrite(viewer, id);
+    if (!loaded?.workspaceRole) throw issueError('NOT_FOUND');
+    this.access(loaded.workspaceRole, loaded.room.policy, 'post');
+    if (loaded.stored.deletedAt) throw issueError('NOT_FOUND');
+    return {
+      ...loaded.stored,
+      room: loaded.room,
+      viewer: { ...viewer, workspaceRole: loaded.workspaceRole },
+    };
   }
 
   private async redact(
@@ -143,12 +166,8 @@ export class IssuesService {
 
   get(viewer: RoomViewer, input: GetIssueInput) {
     return this.issues.transaction(async (tx) => {
-      viewer = await this.viewer(tx, viewer);
-      return this.redact(
-        tx,
-        viewer,
-        (await this.load(tx, viewer, input)).issue
-      );
+      const loaded = await this.load(tx, viewer, input);
+      return this.redact(tx, loaded.viewer, loaded.issue);
     });
   }
 
@@ -163,7 +182,6 @@ export class IssuesService {
 
   history(viewer: RoomViewer, input: IssueHistoryInput) {
     return this.issues.transaction(async (tx) => {
-      viewer = await this.viewer(tx, viewer);
       await this.load(tx, viewer, { id: input.id });
       return tx.history(input);
     });
@@ -272,23 +290,21 @@ export class IssuesService {
 
   async update(viewer: RoomViewer, input: UpdateIssueInput) {
     const result = await this.issues.transaction(async (tx) => {
-      viewer = await this.viewer(tx, viewer);
-      const { issue, room } = await this.load(
-        tx,
-        viewer,
-        { id: input.id },
-        true
-      );
+      const {
+        issue,
+        room,
+        viewer: activeViewer,
+      } = await this.loadForWrite(tx, viewer, input.id);
       if (issue.revision !== input.expectedRevision)
         throw issueError('ISSUE_CONFLICT', {
-          current: await this.redact(tx, viewer, issue),
+          current: await this.redact(tx, activeViewer, issue),
         });
       const { labels, ...patch } = input.patch;
       if (
         patch.assigneeId !== undefined &&
         patch.assigneeId !== issue.assigneeId
       )
-        await this.assignee(tx, viewer, room, patch.assigneeId);
+        await this.assignee(tx, activeViewer, room, patch.assigneeId);
       const changes: IssueChanges = {};
       for (const [field, after] of Object.entries(patch)) {
         if (after === undefined) continue;
@@ -303,13 +319,13 @@ export class IssuesService {
       }
       const updated = Object.keys(changes).length
         ? await tx.update(
-            viewer,
+            activeViewer,
             changes.labels ? input : { ...input, patch },
             changes
           )
         : issue;
       return {
-        issue: await this.redact(tx, viewer, updated),
+        issue: await this.redact(tx, activeViewer, updated),
         before: issue.assigneeId,
         changed: updated.revision !== issue.revision,
       };
@@ -321,13 +337,16 @@ export class IssuesService {
 
   async delete(viewer: RoomViewer, input: DeleteIssueInput) {
     const issue = await this.issues.transaction(async (tx) => {
-      viewer = await this.viewer(tx, viewer);
-      const { issue } = await this.load(tx, viewer, { id: input.id }, true);
+      const { issue, viewer: activeViewer } = await this.loadForWrite(
+        tx,
+        viewer,
+        input.id
+      );
       if (issue.revision !== input.expectedRevision)
         throw issueError('ISSUE_CONFLICT', {
-          current: await this.redact(tx, viewer, issue),
+          current: await this.redact(tx, activeViewer, issue),
         });
-      await tx.delete(viewer, issue, {
+      await tx.delete(activeViewer, issue, {
         deleted: { before: false, after: true },
       });
       return { ...issue, revision: issue.revision + 1 };

@@ -20,7 +20,14 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { useQueryState } from 'nuqs';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { useRoomName } from '@/features/messages/hooks/use-room-name';
 import { useIsClient } from '@/hooks/use-is-client';
@@ -162,6 +169,7 @@ export function Conversation({
   const liveStatus = useLiveStream(roomId, parentId);
   const { send, retry, discard } = useSendMessage(roomId, parentId);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const stopEditing = useCallback(() => setEditingId(null), []);
   const [alsoSend, setAlsoSend] = useState(false);
   const uploads = useFileUploads(useMemo(() => roomUploads(roomId), [roomId]));
   const composerRef = useRef<HTMLDivElement>(null);
@@ -304,7 +312,7 @@ export function Conversation({
                 onLoadOlder={() => void history.fetchNextPage()}
                 editingId={editingId}
                 onEdit={setEditingId}
-                onStopEditing={() => setEditingId(null)}
+                onStopEditing={stopEditing}
                 onEscape={() =>
                   composerRef.current
                     ?.querySelector<HTMLElement>('[contenteditable="true"]')

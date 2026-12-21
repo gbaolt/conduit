@@ -85,6 +85,12 @@ export function useSidebarStream() {
       void queryClient.invalidateQueries({ queryKey: orpc.channels.key() });
       void queryClient.invalidateQueries({ queryKey: orpc.rooms.key() });
       void queryClient.invalidateQueries({ queryKey: orpc.dms.key() });
+      if ([...previous.keys()].some((id) => !latest.has(id))) {
+        void queryClient.invalidateQueries({
+          queryKey: orpc.issues.key(),
+          predicate: (query) => !query.queryKey.includes('canvas-embed'),
+        });
+      }
     }
     for (const [roomId, at] of latest) {
       if (!previous.has(roomId) || previous.get(roomId) === at) continue;

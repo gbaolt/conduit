@@ -8,7 +8,6 @@ import {
 } from '@conduit/contract';
 import {
   createRealtimeClient,
-  type MaterializedLiveQuerySubscription,
   pgTypeOids,
   QueryRefreshController,
   type RawLiveQuerySubscription,
@@ -24,10 +23,10 @@ import type { ZodType } from 'zod';
 import { client } from '@/lib/orpc';
 import { trackIssueCards } from '@/services/issues/live';
 
-import { cacheMessage, pinnedIsStale, pinnedQuery } from './queries';
+import { cacheMessages, pinnedIsStale, pinnedQuery } from './queries';
 
 type LiveRow = Record<string, unknown>;
-type LiveSubscription = MaterializedLiveQuerySubscription<LiveRow>;
+type LiveSubscription = RawLiveQuerySubscription<LiveRow>;
 
 /**
  * `since` starts this far before the page load, so a skewed clock cannot drop a change. Rows seen twice are merged by id.
@@ -85,6 +84,7 @@ type SealedStream = SealedLiveQuery<LiveRow> & { url: string };
 /** A seal refused for one of these codes fails the same way on every retry. */
 export type LiveStreamRefusal = keyof typeof realtimeErrors;
 
+/** FORBIDDEN (an Arcjet denial, or no active workspace) is transient, so it is retried rather than refused. */
 const refusalOf = (error: unknown): LiveStreamRefusal | null =>
   error instanceof ORPCError && Object.hasOwn(realtimeErrors, error.code)
     ? (error.code as LiveStreamRefusal)
@@ -110,10 +110,10 @@ function openSealedStream<
   subscribe: (realtime: RealtimeClient, sealed: SealedStream) => Subscription;
   listen: (subscription: Subscription, retry: () => void) => () => void;
   onSubscription?: (subscription: Subscription | null) => void;
-  /** Without it, a refused seal is retried like any other failure. */
   onRefused?: (refusal: LiveStreamRefusal) => void;
 }) {
   let stopped = false;
+  let refused = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let retryAttempt = 0;
   let teardown: (() => void) | undefined;
@@ -121,8 +121,21 @@ function openSealedStream<
   const seal = async (): Promise<SealedStream> =>
     client.realtime.seal({ stream });
 
+  const handleRefusal = (refusal: LiveStreamRefusal) => {
+    if (refused) return;
+    refused = true;
+    stopped = true;
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    teardown?.();
+    teardown = undefined;
+    onStatus('offline');
+    onRefused?.(refusal);
+  };
+
   const connect = async (attempt: number) => {
     const retry = () => {
+      if (stopped || refused) return;
       teardown?.();
       teardown = undefined;
       onStatus('offline');
@@ -138,10 +151,9 @@ function openSealedStream<
       sealed = await seal();
     } catch (error) {
       if (stopped) return;
-      const refusal = onRefused && refusalOf(error);
+      const refusal = refusalOf(error);
       if (refusal) {
-        onStatus('offline');
-        onRefused(refusal);
+        handleRefusal(refusal);
         return;
       }
       retry();
@@ -152,9 +164,20 @@ function openSealedStream<
     const subscription = subscribe(realtimeClient(sealed.url), sealed);
     const controller = new QueryRefreshController<LiveRow>({
       query: sealed,
-      refreshQuery: seal,
+      refreshQuery: async () => {
+        try {
+          return await seal();
+        } catch (error) {
+          const refusal = refusalOf(error);
+          if (refusal) handleRefusal(refusal);
+          throw error;
+        }
+      },
       renewSubscription: (next) => subscription.renew(next),
-      onRefreshExhausted: retry,
+      onRefreshExhausted: () => {
+        if (stopped || refused) return;
+        retry();
+      },
     });
     controller.setSubscription(subscription);
     controller.start();
@@ -172,7 +195,7 @@ function openSealedStream<
 
   /** A reconnect waiting out its backoff goes as soon as the browser is back online. */
   const retryOnOnline = () => {
-    if (stopped || retryTimer === undefined) return;
+    if (stopped || refused || retryTimer === undefined) return;
     clearTimeout(retryTimer);
     retryTimer = undefined;
     void connect(retryAttempt);
@@ -195,6 +218,7 @@ function openLiveStream({
   onStatus,
   onRows,
   onSubscription,
+  onRefused,
 }: {
   stream: LiveStream;
   onStatus: (status: LiveStatus) => void;
@@ -202,11 +226,13 @@ function openLiveStream({
   onRows: (rows: readonly LiveRow[]) => void;
   /** The open subscription, and null once it closes. */
   onSubscription?: (subscription: LiveSubscription | null) => void;
+  onRefused?: (refusal: LiveStreamRefusal) => void;
 }) {
   return openSealedStream({
     stream,
     onStatus,
     onSubscription,
+    onRefused,
     subscribe: (realtime, sealed) => realtime.subscribe<LiveRow>(sealed),
     listen: (subscription, retry) =>
       subscription.onChange((snapshot) => {
@@ -232,16 +258,19 @@ export function openRawLiveStream({
   onStatus,
   onUpdate,
   onRefused,
+  onSubscription,
 }: {
   stream: LiveStream;
   onStatus: (status: LiveStatus) => void;
   onUpdate: (update: RawLiveUpdate) => void;
-  onRefused: (refusal: LiveStreamRefusal) => void;
+  onRefused?: (refusal: LiveStreamRefusal) => void;
+  onSubscription?: (subscription: LiveSubscription | null) => void;
 }) {
   return openSealedStream({
     stream,
     onStatus,
     onRefused,
+    onSubscription,
     subscribe: (realtime, sealed) =>
       realtime.subscribe<LiveRow>(sealed, { materialize: false }),
     listen: (subscription, retry) => {
@@ -273,14 +302,21 @@ export function useLiveStream(roomId: string, parentId?: string): LiveStatus {
     const since = new Date(Date.now() - SINCE_MARGIN_MS);
     const streamKey = parentId ? threadStreamKey(parentId) : roomId;
 
-    return openLiveStream({
+    return openRawLiveStream({
       stream: parentId
         ? { kind: 'thread', roomId, parentId, since }
         : { kind: 'conversation', roomId, since },
       onStatus: setStatus,
-      onRows: (rows) => {
-        const messages = toMessages(rows);
-        for (const message of messages) cacheMessage(queryClient, message);
+      onUpdate: (update) => {
+        const rawRows =
+          update.type === 'rows'
+            ? update.rows.map((entry) => entry.row)
+            : update.changes.flatMap((change) =>
+                change.type === 'upsert' ? [change.row] : []
+              );
+        const messages = toMessages(rawRows);
+        if (messages.length === 0) return;
+        cacheMessages(queryClient, messages);
         if (!parentId) trackIssueCards(queryClient, roomId, messages);
         const pinnedKey = pinnedQuery(roomId).queryKey;
         if (pinnedIsStale(queryClient.getQueryData(pinnedKey), messages)) {
