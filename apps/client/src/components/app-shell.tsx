@@ -8,7 +8,6 @@ import {
 import {
   IconBell,
   IconCircleDot,
-  IconDots,
   IconFolder,
   IconHome,
   IconLayoutBoard,
@@ -55,7 +54,6 @@ const railItems: {
   { href: '/issues', label: 'Issues', icon: IconCircleDot },
   { href: '/files', label: 'Files', icon: IconFolder },
   { href: '/canvases', label: 'Canvases', icon: IconLayoutBoard },
-  { href: '#', label: 'More', icon: IconDots },
 ];
 
 export function AppShell({
