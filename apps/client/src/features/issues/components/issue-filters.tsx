@@ -28,7 +28,7 @@ import {
   IconUserCircle,
   IconX,
 } from '@tabler/icons-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 
 import { UserAvatar } from '@/components/user-avatar';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -230,11 +230,21 @@ export function IssueFilterMenu({
   const cascading = useMediaQuery('(min-width: 40rem)');
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<IssueFilterKey | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  if (cascading && submenu) setSubmenu(null);
   const sections = buildFilterSections(members, labels, filters);
   const activeSection =
     !cascading && submenu
       ? (sections.find((section) => section.key === submenu) ?? null)
       : null;
+  const drillTo = (next: IssueFilterKey | null) => {
+    setSubmenu(next);
+    requestAnimationFrame(() => {
+      contentRef.current
+        ?.querySelector<HTMLElement>('[role^="menuitem"]')
+        ?.focus();
+    });
+  };
 
   return (
     <DropdownMenu
@@ -251,12 +261,13 @@ export function IssueFilterMenu({
         Filter
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        ref={contentRef}
         align="start"
         className="w-56 max-w-[calc(100vw-1rem)]"
         onKeyDown={(event) => {
           if (event.key === 'ArrowLeft' && activeSection) {
             event.preventDefault();
-            setSubmenu(null);
+            drillTo(null);
           }
         }}
       >
@@ -264,7 +275,7 @@ export function IssueFilterMenu({
           <>
             <DropdownMenuItem
               closeOnSelect={false}
-              onSelect={() => setSubmenu(null)}
+              onSelect={() => drillTo(null)}
             >
               <IconChevronLeft data-slot="icon" />
               Back
@@ -300,7 +311,7 @@ export function IssueFilterMenu({
                 <DropdownMenuItem
                   key={section.key}
                   closeOnSelect={false}
-                  onSelect={() => setSubmenu(section.key)}
+                  onSelect={() => drillTo(section.key)}
                 >
                   {section.icon}
                   {section.label}

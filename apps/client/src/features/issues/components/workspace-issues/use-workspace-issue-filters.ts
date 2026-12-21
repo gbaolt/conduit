@@ -9,6 +9,8 @@ import {
 } from '../../lib/issue-filters';
 
 export const WORKSPACE_ISSUES_SEARCH_DEBOUNCE_MS = 250;
+// Matches the 200-character max on ListIssuesInputSchema.filters.query.
+const MAX_ISSUE_QUERY_LENGTH = 200;
 
 // `view` stays out: the page keeps its own `?view=` for the tabs.
 const workspaceIssueFilterParams = {
@@ -22,7 +24,7 @@ export function useWorkspaceIssueFilters() {
     workspaceIssueFilterParams
   );
   const controls = issueFilterControls(values, setParams);
-  const typed = query.trim();
+  const typed = query.trim().slice(0, MAX_ISSUE_QUERY_LENGTH);
   const settled = useDebouncedValue(typed, WORKSPACE_ISSUES_SEARCH_DEBOUNCE_MS);
   // A cleared search applies at once; only typing waits for the debounce.
   const search = typed && settled;
