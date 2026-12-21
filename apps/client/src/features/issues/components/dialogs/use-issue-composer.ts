@@ -1,11 +1,12 @@
 'use client';
 
-import type {
-  CreateIssueInput,
-  Issue,
-  IssueFields,
-  IssueStatus,
-  PreviewIssueInput,
+import {
+  type CreateIssueInput,
+  type Issue,
+  type IssueFields,
+  IssueFieldsSchema,
+  type IssueStatus,
+  type PreviewIssueInput,
 } from '@conduit/contract';
 import { toast } from '@conduit/ui/components/toast';
 import { ORPCError } from '@orpc/client';
@@ -33,6 +34,8 @@ export type IssuePreview = {
   fields: IssueFields;
   confirmation: string;
 };
+
+const titleRule = IssueFieldsSchema.shape.title;
 
 const emptyFields: IssueFields = {
   title: '',
@@ -103,15 +106,20 @@ export function useIssueComposer({
     description: source?.initialDescription ?? '',
   }));
   const [preview, setPreview] = useState<IssuePreview | null>(null);
-  const [titleMissing, setTitleMissing] = useState(false);
+  const [titleSubmitted, setTitleSubmitted] = useState(false);
   const [channelMissing, setChannelMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const crossRoom = Boolean(source) && destination !== source?.roomId;
   const pending = create.isPending || previewIssue.isPending;
+  const parsedTitle = titleRule.safeParse(fields.title);
+  const titleError =
+    !parsedTitle.success && (titleSubmitted || fields.title.trim() !== '')
+      ? (parsedTitle.error.issues[0]?.message ?? null)
+      : null;
 
   const change = (patch: Partial<IssueFields>) => {
     if (pending || !patchChangesFields(fields, patch)) return;
-    if ('title' in patch) setTitleMissing(false);
+    if ('title' in patch) setTitleSubmitted(false);
     setPreview(null);
     setError(null);
     setRequestKey(crypto.randomUUID());
@@ -140,12 +148,12 @@ export function useIssueComposer({
     create.mutate(input, { onSuccess: onCreated, onError: fail });
 
   const submit = () => {
-    const title = fields.title.trim();
-    if (!title) setTitleMissing(true);
+    const validatedTitle = titleRule.safeParse(fields.title);
+    if (!validatedTitle.success) setTitleSubmitted(true);
     if (!destination) setChannelMissing(true);
-    if (!title || !destination) return;
+    if (!validatedTitle.success || !destination) return;
     setError(null);
-    const draft = { ...fields, title };
+    const draft = { ...fields, title: validatedTitle.data };
     if (source && crossRoom) {
       const channel = destinationChannel;
       const input: PreviewIssueInput = {
@@ -189,7 +197,7 @@ export function useIssueComposer({
     fields,
     preview,
     crossRoom,
-    titleMissing,
+    titleError,
     channelMissing: channelMissing && !destination,
     error,
     pending,
