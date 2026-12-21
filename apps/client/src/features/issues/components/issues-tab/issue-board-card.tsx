@@ -3,6 +3,7 @@
 import type { Issue } from '@conduit/contract';
 import { Badge } from '@conduit/ui/components/badge';
 import { Button } from '@conduit/ui/components/button';
+import { holdToDrag } from '@conduit/ui/lib/hold-drag';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconCalendar } from '@tabler/icons-react';
 import { type KeyboardEvent, type PointerEvent, useCallback } from 'react';
@@ -22,8 +23,8 @@ import { IssueRowAssignee } from './issue-list-row';
 import { useIssueMember } from './use-issue-member';
 
 /**
- * One issue on the board. A click or Enter opens it. On a board the viewer can edit, a mouse drag or Space picks
- * it up, and a drop on another column changes its status.
+ * One issue on the board. A click or Enter opens it. On a board the viewer can edit, a mouse drag, a finger held
+ * for 250ms or Space picks it up, and a drop on another column changes its status.
  */
 export function IssueBoardCard({
   issue,
@@ -58,9 +59,12 @@ export function IssueBoardCard({
       event.preventDefault();
   };
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    // A touch scrolls the board; a touch device moves a card with S or the detail's Status.
-    if (transfer && event.pointerType !== 'touch')
-      transfer.api.pointerdown(event.nativeEvent, issue.key);
+    if (!transfer) return;
+    const start = (down: globalThis.PointerEvent) =>
+      transfer.api.pointerdown(down, issue.key);
+    // A finger picks a card up only after a hold, so a swipe over the cards still scrolls the board.
+    if (event.pointerType === 'touch') holdToDrag(event.nativeEvent, start);
+    else start(event.nativeEvent);
   };
 
   return (

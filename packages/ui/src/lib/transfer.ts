@@ -84,7 +84,9 @@ export const transferLists = definePrimitive({
     const track = (down: PointerEvent) => {
       stopTracking();
       const view = (down.target as Node).ownerDocument?.defaultView ?? window;
+      let last = down;
       const hover = (event: PointerEvent) => {
+        last = event;
         const under = view.document.elementsFromPoint(
           event.clientX,
           event.clientY
@@ -101,11 +103,15 @@ export const transferLists = definePrimitive({
         // The drop reads the list under the pointer first.
         view.setTimeout(() => context.store.set({ hovered: null }));
       };
+      // A drag held at an edge scrolls the lists under a pointer that does not move.
+      const rehover = () => hover(last);
       view.addEventListener('pointermove', hover, true);
+      view.addEventListener('scroll', rehover, true);
       view.addEventListener('pointerup', end, true);
       view.addEventListener('pointercancel', end, true);
       stopTracking = () => {
         view.removeEventListener('pointermove', hover, true);
+        view.removeEventListener('scroll', rehover, true);
         view.removeEventListener('pointerup', end, true);
         view.removeEventListener('pointercancel', end, true);
         stopTracking = () => {};

@@ -180,6 +180,92 @@ describe('pointer drag', () => {
   });
 });
 
+describe('touch drag', () => {
+  const touchPath = (status: IssueStatus) => {
+    const from = card('ENG-2').getBoundingClientRect();
+    return [
+      { x: from.left + 10, y: from.top + 10 },
+      { x: from.left + 16, y: from.top + 16 },
+      columnPoint(status),
+    ];
+  };
+
+  test('a finger held on a card drags it to another column and saves that status', async () => {
+    await renderBoard();
+
+    await drag(card('ENG-2'), touchPath('DONE'), {
+      pointerType: 'touch',
+      hold: 300,
+      release: false,
+    });
+    await lift(card('ENG-2'), columnPoint('DONE'));
+
+    expect(mutate).toHaveBeenCalledTimes(1);
+    moveSaved('ENG-2', 'DONE');
+  });
+
+  test('the board stays still while a held card moves to another column', async () => {
+    await renderBoard();
+    const pressed = card('ENG-2');
+
+    await drag(pressed, touchPath('DONE'), {
+      pointerType: 'touch',
+      hold: 300,
+      release: false,
+    });
+    // The card now renders in Done, and touch events keep going to the element the finger pressed.
+    expect(pressed.isConnected).toBe(false);
+    const swipe = new Event('touchmove', { cancelable: true });
+    pressed.dispatchEvent(swipe);
+    expect(swipe.defaultPrevented).toBe(true);
+
+    await lift(card('ENG-2'), columnPoint('DONE'));
+    moveSaved('ENG-2', 'DONE');
+  });
+
+  test('a quick swipe over a card scrolls instead of moving it', async () => {
+    await renderBoard();
+
+    await drag(card('ENG-2'), touchPath('DONE'), { pointerType: 'touch' });
+
+    expect(document.querySelector('[data-dragging]')).toBeNull();
+    expect(columnOf('ENG-2')).toBe('TODO');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  test('a canceled touch drag puts the card back without saving', async () => {
+    await renderBoard();
+
+    await drag(card('ENG-2'), touchPath('DONE'), {
+      pointerType: 'touch',
+      hold: 300,
+      release: false,
+    });
+    fireEvent.pointerCancel(card('ENG-2'), {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: columnPoint('DONE').x,
+      clientY: columnPoint('DONE').y,
+    });
+    await settle();
+
+    expect(columnOf('ENG-2')).toBe('TODO');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  test('a board the viewer cannot edit ignores a held finger', async () => {
+    await renderBoard(false);
+
+    await drag(card('ENG-2'), touchPath('DONE'), {
+      pointerType: 'touch',
+      hold: 300,
+    });
+
+    expect(columnOf('ENG-2')).toBe('TODO');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+});
+
 describe('keyboard', () => {
   test('Space picks a card up, Right carries it a column over and Space drops it', async () => {
     await renderBoard();
