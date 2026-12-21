@@ -63,6 +63,9 @@ function ThreadPanelMenu({ children }: { children?: ReactNode }) {
   );
 }
 
+const OPEN_OVERLAY_SELECTOR =
+  '[role="dialog"]:not([hidden]):not([data-closed]), [role="alertdialog"]:not([hidden]):not([data-closed]), [role="menu"]:not([hidden]):not([data-closed])';
+
 /** One thread: its root, the replies, and a composer that replies in it. */
 export function ThreadPanel({
   roomId,
@@ -90,7 +93,13 @@ export function ThreadPanel({
         aria-label="Thread"
         className="flex h-full min-h-0 flex-col"
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+          if (
+            event.key === 'Escape' &&
+            !event.defaultPrevented &&
+            !document.querySelector(OPEN_OVERLAY_SELECTOR)
+          ) {
+            onClose();
+          }
         }}
       >
         <header className="flex min-h-12 shrink-0 items-center gap-2 border-b px-2">

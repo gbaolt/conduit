@@ -79,6 +79,14 @@ beforeEach(() => {
   state.failing = false;
   state.calls = [];
   Element.prototype.scrollIntoView ??= () => {};
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: true,
     media: query,
@@ -355,4 +363,49 @@ it('shows the keyboard shortcut hints', async () => {
     expect(screen.getByText(label)).toBeTruthy();
   for (const key of ['J', 'K', 'S', 'P', 'A', 'L'])
     expect(screen.getByText(key, { selector: 'kbd' })).toBeTruthy();
+});
+
+it('scrolls overflowing view tabs with left and right chevrons', async () => {
+  const scrollBy = vi.fn();
+  renderPage();
+  expect(await screen.findByText('Fix login')).toBeTruthy();
+
+  const tablist = screen.getByRole('tablist', { name: 'Issue views' });
+  const viewport = tablist.parentElement as HTMLElement;
+  const strip = viewport.parentElement as HTMLElement;
+  const left = screen.getByRole('button', { name: 'Scroll tabs left' });
+  const right = screen.getByRole('button', { name: 'Scroll tabs right' });
+
+  let scrollLeft = 0;
+  Object.defineProperty(viewport, 'clientWidth', {
+    configurable: true,
+    value: 200,
+  });
+  Object.defineProperty(viewport, 'scrollWidth', {
+    configurable: true,
+    value: 360,
+  });
+  Object.defineProperty(viewport, 'scrollLeft', {
+    configurable: true,
+    get: () => scrollLeft,
+    set: (value: number) => {
+      scrollLeft = value;
+    },
+  });
+  viewport.scrollBy = scrollBy;
+
+  fireEvent.scroll(viewport);
+  expect(strip.dataset.overflowStart).toBe('false');
+  expect(strip.dataset.overflowEnd).toBe('true');
+
+  fireEvent.click(right);
+  expect(scrollBy).toHaveBeenCalledWith({ left: 150, behavior: 'auto' });
+
+  scrollLeft = 160;
+  fireEvent.scroll(viewport);
+  expect(strip.dataset.overflowStart).toBe('true');
+  expect(strip.dataset.overflowEnd).toBe('false');
+
+  fireEvent.click(left);
+  expect(scrollBy).toHaveBeenCalledWith({ left: -150, behavior: 'auto' });
 });

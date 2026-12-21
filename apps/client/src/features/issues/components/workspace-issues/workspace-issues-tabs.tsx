@@ -1,14 +1,10 @@
 'use client';
 
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@conduit/ui/components/tabs';
+import { Tabs, TabsContent, TabsTrigger } from '@conduit/ui/components/tabs';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import type { ReactNode } from 'react';
 
+import { RoomTabsBar } from '@/features/rooms/components/room-tabs/room-tabs-bar';
 import type { WorkspaceIssuesScope } from '@/services/issues/queries';
 
 export const workspaceIssuesViews = [
@@ -39,19 +35,17 @@ export function WorkspaceIssuesTabs({ children }: { children: ReactNode }) {
       }}
       className="flex min-h-0 flex-1 flex-col gap-0"
     >
-      <div className="shrink-0 border-b px-4">
-        <TabsList variant="line" aria-label="Issue views">
-          {workspaceIssuesViews.map((each) => (
-            <TabsTrigger
-              key={each.id}
-              value={each.id}
-              className="h-full flex-none translate-y-1 px-2 after:bottom-0!"
-            >
-              {each.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </div>
+      <RoomTabsBar label="Issue views">
+        {workspaceIssuesViews.map((each) => (
+          <TabsTrigger
+            key={each.id}
+            value={each.id}
+            className="h-8 shrink-0 px-2 after:bottom-0! focus-visible:ring-inset"
+          >
+            {each.label}
+          </TabsTrigger>
+        ))}
+      </RoomTabsBar>
       <TabsContent value={view} className="flex min-h-0 flex-1 flex-col">
         {children}
       </TabsContent>
