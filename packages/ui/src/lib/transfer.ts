@@ -132,6 +132,8 @@ export const transferLists = definePrimitive({
         if (event.button !== 0 || event.defaultPrevented) return;
         track(event);
         transfer.pointerdown(event, key);
+        // Canceling pointerdown suppresses compatibility mousedown so a drag never starts text selection.
+        if (event.pointerType !== 'touch') event.preventDefault();
       },
       /** The list a dragging pointer would drop the item on, or null. */
       over(state: TransferListsState) {

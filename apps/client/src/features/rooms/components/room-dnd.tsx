@@ -193,7 +193,7 @@ export function RoomDndItem({
       data-sortable-skip=""
       data-dragging={dragging || undefined}
       className={cn(
-        'data-drag-preview:bg-background data-drag-preview:text-foreground data-drag-preview:cursor-grabbing data-drag-preview:list-none data-drag-preview:rounded-md data-drag-preview:border data-drag-preview:shadow-md data-dragging:not-data-drag-preview:opacity-50',
+        'data-drag-preview:bg-muted! data-drag-preview:text-foreground! data-drag-preview:cursor-grabbing! data-drag-preview:list-none! data-drag-preview:rounded-md! data-drag-preview:border! data-drag-preview:shadow-md! data-dragging:not-data-drag-preview:opacity-50!',
         className
       )}
       onPointerDown={(event) => {

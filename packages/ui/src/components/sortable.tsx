@@ -89,7 +89,16 @@ function dragProps(
         handle.api.reorder.pointerdown(down, key);
       if (touch === 'hold' && event.pointerType === 'touch')
         holdToDrag(event.nativeEvent, start);
-      else start(event.nativeEvent);
+      else {
+        start(event.nativeEvent);
+        // Canceling pointerdown suppresses compatibility mousedown so a drag never starts text selection.
+        if (
+          event.pointerType !== 'touch' &&
+          event.button === 0 &&
+          !handle.instance.get().disabled
+        )
+          event.preventDefault();
+      }
     },
     onKeyDown: keyboard
       ? (event: KeyboardEvent<HTMLElement>) => {

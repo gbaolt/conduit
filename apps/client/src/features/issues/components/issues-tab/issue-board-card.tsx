@@ -88,7 +88,7 @@ export function IssueBoardCard({
       data-moving={moving || undefined}
       data-dragging={dragging || undefined}
       className={cn(
-        'bg-card h-auto w-full flex-col items-stretch gap-2 p-3 text-left font-normal whitespace-normal active:not-aria-[haspopup]:scale-none',
+        'dark:bg-pane hover:bg-muted/50! h-auto w-full flex-col items-stretch gap-2 p-3 text-left font-normal whitespace-normal active:not-aria-[haspopup]:scale-none',
         'data-selected:ring-primary data-moving:ring-ring data-moving:ring-2 data-selected:ring-2',
         'data-drag-preview:cursor-grabbing data-drag-preview:shadow-md data-dragging:not-data-drag-preview:border-dashed data-dragging:not-data-drag-preview:opacity-50'
       )}
@@ -106,7 +106,11 @@ export function IssueBoardCard({
       <span className="flex min-h-6 items-center gap-2">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {issue.labels.map((label) => (
-            <Badge key={label.id} variant="outline">
+            <Badge
+              key={label.id}
+              variant="outline"
+              className="dark:bg-muted shadow-sm"
+            >
               <IssueLabelDot color={label.color} />
               {label.name}
             </Badge>

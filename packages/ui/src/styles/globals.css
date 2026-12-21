@@ -305,3 +305,8 @@
 @utility outline-shadow {
   @apply dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)];
 }
+
+/* Outside any layer, so it beats utilities like transition-all, which would ease the copy's `translate` behind the pointer. */
+[data-drag-preview] {
+  transition: none;
+}

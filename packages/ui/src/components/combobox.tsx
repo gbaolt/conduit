@@ -27,7 +27,10 @@ function ComboboxTrigger({
 }) {
   return (
     <ComboboxPrimitive.ComboboxTrigger
-      className={cn("[&_svg:not([class*='size-'])]:size-4", className)}
+      className={cn(
+        "active:scale-none! [&_svg:not([class*='size-'])]:size-4",
+        className
+      )}
       {...props}
     >
       {children}

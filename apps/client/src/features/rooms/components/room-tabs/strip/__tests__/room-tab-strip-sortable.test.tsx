@@ -141,6 +141,30 @@ describe('room tab strip drag', () => {
     expect(onReorder).not.toHaveBeenCalled();
   });
 
+  it('cancels mouse pointerdown default on a draggable tab so dragging never starts text selection', () => {
+    setup();
+    const target = tab('Plan');
+
+    const mouseDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 250,
+      clientY: 16,
+    });
+    target.dispatchEvent(mouseDown);
+    expect(mouseDown.defaultPrevented).toBe(true);
+    window.dispatchEvent(
+      new PointerEvent('pointerup', {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      })
+    );
+  });
+
   it('never moves Messages, and leaves Space to open the tab', async () => {
     const { onReorder } = setup();
 

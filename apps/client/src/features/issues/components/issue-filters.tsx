@@ -255,7 +255,7 @@ export function IssueFilterMenu({
       }}
     >
       <DropdownMenuTrigger
-        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+        className={buttonVariants({ variant: 'outline', size: 'sm' })}
       >
         <IconFilter data-icon="inline-start" />
         Filter
