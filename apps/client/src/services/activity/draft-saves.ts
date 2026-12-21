@@ -107,6 +107,19 @@ export function nextRevision() {
   return lastRevision;
 }
 
+/**
+ * Keeps an edit in the tab's copy before its save goes out, so a composer that mounts in the meantime, as one
+ * does when a layout switches, starts from it.
+ */
+export function keepDraftCopy(
+  roomId: string,
+  parentId: string | undefined,
+  body: string,
+  revision: number
+) {
+  writeCopy(copyKey(roomId, parentId), { body, revision, confirmed: false });
+}
+
 /** Sends a draft save stamped with this device and the edit's revision, and keeps the tab's copy of it. */
 export function saveDraft(
   roomId: string,

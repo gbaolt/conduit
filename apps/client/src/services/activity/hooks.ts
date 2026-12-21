@@ -23,7 +23,12 @@ import { client, orpc } from '@/lib/orpc';
 import { useLiveRows } from '@/services/messages/live';
 import { messagesQuery } from '@/services/messages/queries';
 
-import { nextRevision, saveDraft, startingDraftFor } from './draft-saves';
+import {
+  keepDraftCopy,
+  nextRevision,
+  saveDraft,
+  startingDraftFor,
+} from './draft-saves';
 import {
   draftQuery,
   isUnread,
@@ -219,6 +224,7 @@ export function useComposerActivity(
 ) {
   const activity = useMemo(() => {
     let revision = 0;
+    let last = saved;
     const composer = createComposerActivity({
       saved,
       // The server refuses a longer draft, so it keeps the last one that fit until this is cut down.
@@ -233,7 +239,12 @@ export function useComposerActivity(
       // Stamped when the edit happens, not when its save goes out, so an edit that waits out the pacing still
       // orders before a later edit in another tab.
       change: (markdown: string) => {
+        if (markdown === last) return;
+        last = markdown;
         revision = nextRevision();
+        if (markdown.length <= DRAFT_BODY_MAX) {
+          keepDraftCopy(roomId, parentId, markdown, revision);
+        }
         composer.change(markdown);
       },
       flush: composer.flush,
