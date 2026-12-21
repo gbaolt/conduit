@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 
+import { useIssueMove } from '../../hooks/use-issue-move';
 import {
   issueCommandOf,
   type IssueDirection,
@@ -22,7 +23,6 @@ import {
 } from '../../lib/issue-commands';
 import { IssueCommandMenu } from './issue-command-menu';
 import { IssueConflictDialog } from './issue-conflict-dialog';
-import { useIssueMove } from './issue-move';
 
 const ITEM = '[data-issue-key]';
 const COLUMN = '[data-issue-column]';

@@ -11,6 +11,8 @@ import {
   DialogTitle,
 } from '@conduit/ui/components/dialog';
 
+import { useIssueMember } from '../../hooks/use-issue-member';
+import type { IssueConflict } from '../../hooks/use-issue-move';
 import {
   type IssueField,
   type IssuePatch,
@@ -20,8 +22,6 @@ import { issuePriorityLabels, issueStatusLabels } from '../../lib/issue-fields';
 import { IssueLabelDot } from '../issue-fields/issue-label-dot';
 import { IssuePriorityIcon } from '../issue-priority-icon';
 import { IssueStatusIcon } from '../issue-status-icon';
-import type { IssueConflict } from './issue-move';
-import { useIssueMember } from './use-issue-member';
 
 type FieldValues = Pick<
   Issue,

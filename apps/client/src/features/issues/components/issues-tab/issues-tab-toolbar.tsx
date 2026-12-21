@@ -11,7 +11,7 @@ import {
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 
-import { ISSUE_VIEWS, type IssueView } from './use-issue-filters';
+import { ISSUE_VIEWS, type IssueView } from '../../hooks/use-issue-filters';
 
 /** The bar under the room tabs: filters on the left, the view and New issue on the right. It renders before the issues load. */
 export function IssuesTabToolbar({

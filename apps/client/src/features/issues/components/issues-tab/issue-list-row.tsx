@@ -6,6 +6,7 @@ import { IconUser } from '@tabler/icons-react';
 
 import { UserAvatar } from '@/components/user-avatar';
 
+import { useIssueMember } from '../../hooks/use-issue-member';
 import {
   formatDueDate,
   issuePriorityLabels,
@@ -13,7 +14,6 @@ import {
 } from '../../lib/issue-fields';
 import { IssuePriorityIcon } from '../issue-priority-icon';
 import { IssueStatusIcon } from '../issue-status-icon';
-import { useIssueMember } from './use-issue-member';
 
 export function IssueRowAssignee({
   issue,

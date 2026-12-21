@@ -1,10 +1,12 @@
+'use client';
+
 import { parseAsStringLiteral, useQueryStates } from 'nuqs';
 
 import {
   issueFilterControls,
   issueFilterParams,
   toListFilters,
-} from '../../lib/issue-filters';
+} from '../lib/issue-filters';
 
 export const ISSUE_VIEWS = ['list', 'board'] as const;
 export type IssueView = (typeof ISSUE_VIEWS)[number];

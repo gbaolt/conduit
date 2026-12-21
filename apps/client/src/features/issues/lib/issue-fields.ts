@@ -72,3 +72,13 @@ export const fromDueDate = (date: string) => {
   const [year, month, day] = date.split('-').map(Number);
   return new Date(year!, month! - 1, day);
 };
+
+/** True when an open issue's due day is before `today`, a local calendar day. Done and canceled work is never overdue. */
+export const isIssueOverdue = (
+  issue: Pick<Issue, 'dueDate' | 'status'>,
+  today = new Date()
+) =>
+  issue.dueDate !== null &&
+  issue.status !== 'DONE' &&
+  issue.status !== 'CANCELED' &&
+  issue.dueDate < toDueDate(today);

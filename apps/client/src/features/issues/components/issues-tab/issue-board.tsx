@@ -5,14 +5,14 @@ import { transferLists } from '@conduit/ui/lib/transfer';
 import { usePart, usePrimitive } from '@ui-sdk/react/primitive';
 import { type ReactNode, useId } from 'react';
 
-import { boardColumns, issueColumns } from '../../lib/issue-commands';
-import { issueStatusLabels } from '../../lib/issue-fields';
-import { IssueBoardColumn } from './issue-board-column';
 import {
   IssueBoardTransferContext,
   useIssueBoardState,
   useIssueBoardTransfer,
-} from './issue-board-transfer';
+} from '../../hooks/use-issue-board';
+import { boardColumns, issueColumns } from '../../lib/issue-commands';
+import { issueStatusLabels } from '../../lib/issue-fields';
+import { IssueBoardColumn } from './issue-board-column';
 import { IssueCommandScope, useIssueScope } from './issue-command-scope';
 
 const INSTRUCTIONS =

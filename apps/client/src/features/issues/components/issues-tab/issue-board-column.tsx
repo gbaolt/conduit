@@ -5,13 +5,13 @@ import { Button } from '@conduit/ui/components/button';
 import { IconPlus } from '@tabler/icons-react';
 import { useCallback } from 'react';
 
-import { issueStatusLabels } from '../../lib/issue-fields';
-import { IssueStatusIcon } from '../issue-status-icon';
-import { IssueBoardCard } from './issue-board-card';
 import {
   useIssueBoardState,
   useIssueBoardTransfer,
-} from './issue-board-transfer';
+} from '../../hooks/use-issue-board';
+import { issueStatusLabels } from '../../lib/issue-fields';
+import { IssueStatusIcon } from '../issue-status-icon';
+import { IssueBoardCard } from './issue-board-card';
 
 /**
  * One status, in a lane that holds its header and cards. It shows even with no issues, so a card can always be

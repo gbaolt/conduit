@@ -1,3 +1,5 @@
+'use client';
+
 import { canChannel } from '@conduit/contract';
 import { useQuery } from '@tanstack/react-query';
 

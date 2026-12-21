@@ -7,6 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@conduit/ui/components/popover';
+import { cn } from '@conduit/ui/lib/utils';
 import { IconCalendar, IconChevronDown } from '@tabler/icons-react';
 import { useState } from 'react';
 
@@ -17,11 +18,14 @@ export function IssueDueDatePicker({
   value,
   onValueChange,
   disabled,
+  className,
   'aria-label': label = 'Due date',
 }: {
   value: string | null;
   onValueChange: (date: string | null) => void;
   disabled?: boolean;
+  /** Merged into the trigger, such as a compact inline size. */
+  className?: string;
   'aria-label'?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -29,7 +33,7 @@ export function IssueDueDatePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        className={issueFieldTrigger}
+        className={cn(issueFieldTrigger, className)}
         disabled={disabled}
         aria-label={label}
       >

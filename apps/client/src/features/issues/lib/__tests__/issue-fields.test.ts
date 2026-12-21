@@ -5,6 +5,7 @@ import {
   formatDueDate,
   fromDueDate,
   groupIssuesByStatus,
+  isIssueOverdue,
   toDueDate,
 } from '../issue-fields';
 import { issueHref } from '../issue-href';
@@ -46,5 +47,27 @@ describe('issueHref', () => {
     expect(issueHref({ roomId: 'r1', key: 'ENG-42' })).toBe(
       '/channels/r1?tab=issues&issue=ENG-42'
     );
+  });
+});
+
+describe('isIssueOverdue', () => {
+  const today = new Date(2026, 11, 20);
+
+  it('is true only for open work due before today', () => {
+    expect(
+      isIssueOverdue({ dueDate: '2026-12-19', status: 'TODO' }, today)
+    ).toBe(true);
+    expect(
+      isIssueOverdue({ dueDate: '2026-12-20', status: 'TODO' }, today)
+    ).toBe(false);
+    expect(isIssueOverdue({ dueDate: null, status: 'TODO' }, today)).toBe(
+      false
+    );
+    expect(
+      isIssueOverdue({ dueDate: '2026-12-01', status: 'DONE' }, today)
+    ).toBe(false);
+    expect(
+      isIssueOverdue({ dueDate: '2026-12-01', status: 'CANCELED' }, today)
+    ).toBe(false);
   });
 });

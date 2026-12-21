@@ -14,9 +14,9 @@ import {
 } from '@/services/issues/queries';
 import { membersQuery } from '@/services/workspaces/queries';
 
+import { activeMembers } from '../../hooks/use-issue-member';
 import { uniqueLabels } from '../../lib/issue-filters';
 import { IssueFilterChips, IssueFilterMenu } from '../issue-filters';
-import { activeMembers } from '../issues-tab/use-issue-member';
 import type { WorkspaceIssueFilters } from './use-workspace-issue-filters';
 
 /** The view's labels with ids, from the unfiltered list so a filter never hides the other choices. */

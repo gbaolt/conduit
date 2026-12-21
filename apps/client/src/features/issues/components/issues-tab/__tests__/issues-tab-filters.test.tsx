@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
@@ -33,7 +34,13 @@ vi.mock('../../dialogs/issue-composer-dialog', () => ({
   IssueComposerDialog: () => null,
 }));
 vi.mock('@/features/messages/components/conversation/conversation', () => ({
-  Conversation: () => <div>Conversation</div>,
+  // The issue's fields scroll with its thread, so the mock renders them above the log.
+  Conversation: ({ issue }: { issue?: { leading: ReactNode } }) => (
+    <div>
+      {issue?.leading}
+      Conversation
+    </div>
+  ),
 }));
 
 beforeEach(() => {

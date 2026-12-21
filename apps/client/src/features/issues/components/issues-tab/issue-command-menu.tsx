@@ -22,6 +22,8 @@ import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
 import { UserAvatar } from '@/components/user-avatar';
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
+import { useIssueAccess } from '../../hooks/use-issue-access';
+import { useIssueMembers } from '../../hooks/use-issue-member';
 import type { IssueField, IssuePatch } from '../../lib/issue-commands';
 import {
   issuePriorities,
@@ -32,8 +34,6 @@ import {
 import { IssueLabelDot, labelKey } from '../issue-fields/issue-label-dot';
 import { IssuePriorityIcon } from '../issue-priority-icon';
 import { IssueStatusIcon } from '../issue-status-icon';
-import { useIssueAccess } from './use-issue-access';
-import { useIssueMembers } from './use-issue-member';
 
 type Option = {
   value: string;

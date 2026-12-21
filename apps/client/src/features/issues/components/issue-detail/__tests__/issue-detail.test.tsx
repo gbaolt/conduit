@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { IssueEvent } from '@conduit/contract';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
@@ -35,8 +36,19 @@ vi.mock('../../dialogs/issue-composer-dialog', () => ({
   IssueComposerDialog: () => null,
 }));
 vi.mock('@/features/messages/components/conversation/conversation', () => ({
-  Conversation: ({ autoFocus }: { autoFocus?: boolean }) => (
-    <div data-autofocus={String(autoFocus)}>Conversation</div>
+  Conversation: ({
+    autoFocus,
+    issue,
+  }: {
+    autoFocus?: boolean;
+    issue?: { id: string; leading: ReactNode };
+  }) => (
+    <div data-testid="log">
+      {issue?.leading}
+      <div data-autofocus={String(autoFocus)} data-issue={issue?.id}>
+        Conversation
+      </div>
+    </div>
   ),
 }));
 
@@ -63,16 +75,94 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-test('the panel shows the issue, its thread count and the thread', async () => {
+test('the issue scrolls with its thread, above the log', async () => {
   await renderTab('?issue=ENG-1');
 
-  expect(screen.getByLabelText<HTMLTextAreaElement>('Title').value).toBe(
-    'Fix login'
+  const log = screen.getByTestId('log');
+  const title = screen.getByLabelText<HTMLTextAreaElement>('Title');
+  expect(title.value).toBe('Fix login');
+  expect(log.contains(title)).toBe(true);
+  expect(log.contains(screen.getByLabelText('Description'))).toBe(true);
+  expect(log.contains(screen.getByRole('combobox', { name: 'Status' }))).toBe(
+    true
   );
-  expect(screen.getByLabelText('Description')).toBeTruthy();
+  const conversation = screen.getByText('Conversation');
+  expect(conversation.dataset.issue).toBe('id-1');
   // Opening an issue must not pull focus into the reply box.
-  expect(screen.getByText('Conversation').dataset.autofocus).toBe('false');
-  expect(screen.getByRole('heading', { name: 'Thread 4' })).toBeTruthy();
+  expect(conversation.dataset.autofocus).toBe('false');
+});
+
+test('status, priority and assignee sit inline, and the due date only while overdue', async () => {
+  state.issues = [issue({ dueDate: '2099-01-01' })];
+  await renderTab('?issue=ENG-1');
+
+  expect(screen.getByRole('combobox', { name: 'Status' }).textContent).toBe(
+    'In progress'
+  );
+  expect(screen.getByRole('combobox', { name: 'Priority' }).textContent).toBe(
+    'High'
+  );
+  expect(screen.getByLabelText('Assignee')).toBeTruthy();
+  expect(screen.queryByLabelText('Due date, overdue')).toBeNull();
+  expect(screen.queryByLabelText('Labels')).toBeNull();
+});
+
+test('an overdue open issue shows its due date inline', async () => {
+  state.issues = [issue({ dueDate: '2020-01-02' })];
+  await renderTab('?issue=ENG-1');
+
+  expect(screen.getByLabelText('Due date, overdue').textContent).toContain(
+    'Jan 2'
+  );
+});
+
+test('Details holds every field in its editor', async () => {
+  await renderTab('?issue=ENG-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+  await settle();
+
+  const details = screen.getByLabelText('Issue details');
+  for (const name of ['Status', 'Priority', 'Assignee', 'Labels', 'Due date'])
+    expect(details.querySelector(`[aria-label="${name}"]`)).toBeTruthy();
+});
+
+test('an empty description is one line', async () => {
+  await renderTab('?issue=ENG-1');
+
+  const description = screen.getByLabelText<HTMLTextAreaElement>('Description');
+  expect(description.rows).toBe(1);
+  expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+});
+
+test('a long description shows three lines until Show more, and focus still edits it', async () => {
+  state.issues = [issue({ description: 'Line\n'.repeat(12) })];
+  // jsdom has no layout, so the textarea reports text taller than its box.
+  const scrollHeight = vi
+    .spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+    .mockReturnValue(200);
+  const clientHeight = vi
+    .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+    .mockReturnValue(80);
+  try {
+    await renderTab('?issue=ENG-1');
+    const description =
+      screen.getByLabelText<HTMLTextAreaElement>('Description');
+    expect(description.className).toContain('max-h-');
+
+    const more = screen.getByRole('button', { name: 'Show more' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(description.className).not.toContain('max-h-');
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(description.className).toContain('max-h-');
+
+    fireEvent.focus(description);
+    expect(description.className).not.toContain('max-h-');
+    expect(description.readOnly).toBe(false);
+  } finally {
+    scrollHeight.mockRestore();
+    clientHeight.mockRestore();
+  }
 });
 
 test('an agent changing Status patches only status against the revision', async () => {
@@ -235,7 +325,7 @@ test('history reads old to new, names the creator step, and hides a deletion', a
   screen.getByRole('button', { name: 'History' }).click();
   await settle();
 
-  const item = screen.getByText('→').closest('li')!;
+  const item = (await screen.findByText('→')).closest('li')!;
   expect(item.textContent).toBe('StatusIn progress→Done');
   expect(screen.getByText('Created the issue from a message')).toBeTruthy();
   expect(screen.getAllByText(/^Dec 18, /)).toHaveLength(2);

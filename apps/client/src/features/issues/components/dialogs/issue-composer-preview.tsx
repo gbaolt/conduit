@@ -6,6 +6,7 @@ import { DialogFooter } from '@conduit/ui/components/dialog';
 import { IconHash, IconLock } from '@tabler/icons-react';
 import { type RefObject, useEffect, useRef } from 'react';
 
+import { useIssueMember } from '../../hooks/use-issue-member';
 import {
   formatDueDate,
   issuePriorityLabels,
@@ -14,7 +15,6 @@ import {
 import { IssueLabelDot } from '../issue-fields/issue-label-dot';
 import { IssuePriorityIcon } from '../issue-priority-icon';
 import { IssueStatusIcon } from '../issue-status-icon';
-import { useIssueMember } from '../issues-tab/use-issue-member';
 import type { IssueComposerSource, IssuePreview } from './use-issue-composer';
 
 const privacyNotice = (source: IssueComposerSource, channelName: string) =>

@@ -1,12 +1,12 @@
 import { IssueStatusSchema } from '@conduit/contract';
 
+import { useIssueMember } from '../../hooks/use-issue-member';
 import {
   formatDueDate,
   issuePriorityLabels,
   issueStatusLabels,
 } from '../../lib/issue-fields';
 import { IssueStatusIcon } from '../issue-status-icon';
-import { useIssueMember } from '../issues-tab/use-issue-member';
 
 const fieldNames: Record<string, string> = {
   title: 'Title',

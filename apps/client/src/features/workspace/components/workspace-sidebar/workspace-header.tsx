@@ -22,7 +22,7 @@ import {
   TooltipTrigger,
 } from '@conduit/ui/components/tooltip';
 import {
-  IconArrowsSplit2,
+  // IconArrowsSplit2,
   IconChevronDown,
   IconDashboard,
   IconEdit,
@@ -103,10 +103,10 @@ function WorkspaceMenu() {
             <IconSettings2 data-slot="icon" aria-hidden />
             Preferences
           </DropdownMenuItem>
-          <DropdownMenuItem>
+          {/* <DropdownMenuItem>
             <IconArrowsSplit2 data-slot="icon" aria-hidden />
             Workflow builder
-          </DropdownMenuItem>
+          </DropdownMenuItem> */}
           <DropdownMenuItem>
             <IconDashboard data-slot="icon" aria-hidden />
             Admin tools

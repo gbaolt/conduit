@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 
 type Details = { source?: string };
@@ -23,18 +25,23 @@ export function useIssueDraft({
     revision: number;
     submitted?: boolean;
   } | null>(null);
+
   const save = (text: string, seen: number) => {
     const next = required ? text.trim() : text;
+
     if (next === value || (required && !next)) {
       setDraft(null);
       return;
     }
+
     const submitted = { text: next, revision: seen, submitted: true };
     setDraft(submitted);
+
     onSave(next, seen, () =>
       setDraft((current) => (current === submitted ? null : current))
     );
   };
+
   const commit = () => {
     if (draft && !draft.submitted) save(draft.text, draft.revision);
   };

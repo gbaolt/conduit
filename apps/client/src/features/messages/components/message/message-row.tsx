@@ -115,6 +115,7 @@ export const MessageRow = memo(function MessageRow({
   onEdit,
   onStopEditing,
   inThread,
+  cardHiddenFor,
 }: {
   message: MessageData;
   author: Author | null;
@@ -128,10 +129,13 @@ export const MessageRow = memo(function MessageRow({
   onEdit: (messageId: string) => void;
   onStopEditing: () => void;
   inThread: boolean;
+  /** An issue whose card shows as one line, as in its own thread, where the issue already shows above it. */
+  cardHiddenFor?: string;
 }) {
   const isAuthor = message.authorId === viewerId;
   // An issue's card is edited and deleted through its issue, never as a message.
   const card = message.issueId ? parseIssueCard(message.body) : null;
+  const cardHidden = Boolean(card) && message.issueId === cardHiddenFor;
   const mentionsViewer =
     viewerId !== null &&
     (message.mentionedUserIds.includes(viewerId) ||
@@ -174,9 +178,15 @@ export const MessageRow = memo(function MessageRow({
             {message.parentId && !inThread && (
               <RepliedLine rootId={message.parentId} />
             )}
-            {card ? (
+            {card && cardHidden && (
+              <p className="text-muted-foreground text-sm leading-[22px]">
+                Created this issue
+              </p>
+            )}
+            {card && !cardHidden && (
               <IssueCard roomId={message.roomId} card={card} />
-            ) : (
+            )}
+            {!card && (
               <MessageMarkdown
                 id={message.id}
                 updatedAt={message.updatedAt}
