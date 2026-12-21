@@ -718,6 +718,137 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(last.nextCursor).toBeNull();
     });
 
+    const listMatches = async (
+      user: RoomViewer,
+      roomId: string,
+      scope: 'created' | 'assigned' | 'unassigned',
+      filters: Record<string, string>
+    ) => {
+      const page = await service.list(
+        user,
+        ListIssuesInputSchema.parse({ scope, filters, limit: 100 })
+      );
+      return page.issues
+        .filter((issue) => issue.roomId === roomId)
+        .map((issue) => issue.id)
+        .sort();
+    };
+
+    it.each([
+      ['assigned', bob, alice, 'QA'],
+      ['created', alice, bob, 'QC'],
+      ['unassigned', alice, null, 'QU'],
+    ] as const)(
+      'searches %s issues by title, description, every term and issue key',
+      async (scope, creator, assignee, prefix) => {
+        const roomId = await channel(prefix);
+        const file = (title: string, description: string) =>
+          service.create(
+            creator,
+            request(roomId, {
+              title,
+              description,
+              assigneeId: assignee?.userId ?? null,
+            })
+          );
+        const button = await file('Login Button Broken', 'Crashes on Safari');
+        const token = await file('Checkout flow', 'The LOGIN token expires');
+        const other = await file('Unrelated', 'Nothing here');
+        await service.create(
+          scope === 'created' ? bob : alice,
+          request(roomId, {
+            title: 'Login outside the view',
+            assigneeId: bob.userId,
+          })
+        );
+        const find = (query: string) =>
+          listMatches(alice, roomId, scope, { query });
+        expect(await find('login')).toEqual([button.id, token.id].sort());
+        expect(await find('BUTTON')).toEqual([button.id]);
+        expect(await find('safari')).toEqual([button.id]);
+        expect(await find('login   safari')).toEqual([button.id]);
+        expect(await find('login checkout')).toEqual([token.id]);
+        expect(await find('login nothing')).toEqual([]);
+        expect(await find(`${prefix}-3`)).toEqual([other.id]);
+        expect(await find(`${prefix.toLowerCase()}-1`)).toEqual([button.id]);
+        expect(await find(`${prefix}-99`)).toEqual([]);
+      }
+    );
+
+    it('combines the search query with scope and every other filter', async () => {
+      const roomId = await channel('QF');
+      const target = {
+        title: 'Search target',
+        priority: 'HIGH',
+        status: 'TODO',
+        assigneeId: bob.userId,
+        dueDate: '2027-02-15',
+        labels: [{ name: 'Searchable', color: '#338800' }],
+      } satisfies Partial<IssueFields>;
+      const match = await service.create(alice, request(roomId, target));
+      for (const change of [
+        { title: 'Other title' },
+        { priority: 'LOW' },
+        { status: 'DONE' },
+        { assigneeId: null },
+        { dueDate: '2027-02-16' },
+        { labels: [] },
+      ] satisfies Partial<IssueFields>[]) {
+        await service.create(alice, request(roomId, { ...target, ...change }));
+      }
+      await service.create(bob, request(roomId, target));
+      expect(
+        await listMatches(alice, roomId, 'created', {
+          query: 'target',
+          assigneeId: bob.userId,
+          status: 'TODO',
+          priority: 'HIGH',
+          labelId: match.labels[0]!.id,
+          dueFrom: target.dueDate,
+          dueTo: target.dueDate,
+        })
+      ).toEqual([match.id]);
+    });
+
+    it('never finds private channel issues for a viewer who cannot read the channel', async () => {
+      const roomId = await channel('PRIV');
+      const fields = {
+        title: 'Secret merger plan',
+        description: 'Acquire Initech',
+      };
+      const open = await service.create(alice, request(roomId, fields));
+      const owned = await service.create(
+        bob,
+        request(roomId, { ...fields, assigneeId: bob.userId })
+      );
+      expect(open.key).toBe('PRIV-1');
+      const queries = [
+        'Secret merger plan',
+        'Acquire Initech',
+        'PRIV-1',
+        'PRIV-2',
+      ];
+      const scopes = ['assigned', 'created', 'unassigned'] as const;
+      const findAll = async (user: RoomViewer) => {
+        const found = [];
+        for (const scope of scopes)
+          for (const query of queries)
+            found.push(...(await listMatches(user, roomId, scope, { query })));
+        return found;
+      };
+      expect(
+        await listMatches(bob, roomId, 'unassigned', { query: 'PRIV-1' })
+      ).toEqual([open.id]);
+      expect(
+        await listMatches(bob, roomId, 'created', { query: 'initech' })
+      ).toEqual([owned.id]);
+      expect(await findAll(carol)).toEqual([]);
+      await prisma.roomMember.delete({
+        where: { roomId_userId: { roomId, userId: bob.userId } },
+      });
+      expect(await findAll(bob)).toEqual([]);
+    });
+
     it('publishes one assignment per committed change and none on retry', async () => {
       const roomId = await channel('EVT');
       const received: IssueChange[] = [];

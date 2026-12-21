@@ -77,6 +77,29 @@ function readable(scope: IssueScope): Prisma.RoomWhereInput {
   };
 }
 
+/** A term that reads as an issue ID, such as `eng-42`, as its prefix and number. */
+function issueKeyOf(term: string) {
+  const match = /^([a-z][a-z0-9]{0,15})-([1-9][0-9]{0,9})$/i.exec(term);
+  const number = match ? Number(match[2]) : 0;
+  return match && number <= 2147483647
+    ? { prefix: match[1]!.toUpperCase(), number }
+    : null;
+}
+
+function termWhere(term: string): Prisma.IssueWhereInput {
+  const key = issueKeyOf(term);
+  const contains = { contains: term, mode: 'insensitive' } as const;
+  return {
+    OR: [
+      { title: contains },
+      { description: contains },
+      ...(key
+        ? [{ number: key.number, room: { issuePrefix: key.prefix } }]
+        : []),
+    ],
+  };
+}
+
 function cursorOf(issue: Issue) {
   return Buffer.from(
     JSON.stringify([issue.createdAt.toISOString(), issue.id])
@@ -365,6 +388,7 @@ class PrismaIssuesSession implements IssuesSession {
         ...(filters?.assigneeId !== undefined
           ? [{ assigneeId: filters.assigneeId }]
           : []),
+        ...(filters?.query?.split(/\s+/).filter(Boolean).map(termWhere) ?? []),
       ],
       status: filters?.status,
       priority: filters?.priority,

@@ -1,11 +1,13 @@
+import { Button } from '@conduit/ui/components/button';
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from '@conduit/ui/components/empty';
-import { IconCircleDot } from '@tabler/icons-react';
+import { IconCircleDot, IconFilterOff } from '@tabler/icons-react';
 
 import type { WorkspaceIssuesScope } from '@/services/issues/queries';
 
@@ -40,6 +42,32 @@ export function WorkspaceIssuesEmpty({ view }: { view: WorkspaceIssuesScope }) {
         <EmptyTitle>{copy.title}</EmptyTitle>
         <EmptyDescription>{copy.description}</EmptyDescription>
       </EmptyHeader>
+    </Empty>
+  );
+}
+
+/** The filters or the search match no issue in the view. The view may still hold others. */
+export function WorkspaceIssuesFilteredEmpty({
+  onClear,
+}: {
+  onClear: () => void;
+}) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <IconFilterOff />
+        </EmptyMedia>
+        <EmptyTitle>No matching issues</EmptyTitle>
+        <EmptyDescription>
+          No issue in this view matches these filters or this search.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button variant="outline" size="sm" onClick={onClear}>
+          Clear filters
+        </Button>
+      </EmptyContent>
     </Empty>
   );
 }

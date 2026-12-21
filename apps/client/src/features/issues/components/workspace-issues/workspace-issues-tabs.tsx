@@ -52,10 +52,7 @@ export function WorkspaceIssuesTabs({ children }: { children: ReactNode }) {
           ))}
         </TabsList>
       </div>
-      <TabsContent
-        value={view}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-8"
-      >
+      <TabsContent value={view} className="flex min-h-0 flex-1 flex-col">
         {children}
       </TabsContent>
     </Tabs>
