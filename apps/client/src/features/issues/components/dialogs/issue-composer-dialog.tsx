@@ -87,7 +87,7 @@ function IssueComposerForm({
             )}
           </Field>
         )}
-        <Field invalid={composer.titleMissing || undefined}>
+        <Field invalid={Boolean(composer.titleError) || undefined}>
           <FieldLabel>Title</FieldLabel>
           <Input
             autoFocus
@@ -103,7 +103,9 @@ function IssueComposerForm({
               change({ title });
             }}
           />
-          {composer.titleMissing && <FieldError match>Add a title.</FieldError>}
+          {composer.titleError && (
+            <FieldError match>{composer.titleError}</FieldError>
+          )}
         </Field>
         <Field>
           <FieldLabel>Description</FieldLabel>

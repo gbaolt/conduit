@@ -35,7 +35,11 @@ const label = z.object({
 export const IssueLabelSchema = label.extend({ id });
 export type IssueLabel = z.infer<typeof IssueLabelSchema>;
 const fields = z.strictObject({
-  title: z.string().trim().min(1).max(256),
+  title: z
+    .string()
+    .trim()
+    .min(1, 'Add a title.')
+    .max(256, 'Use 256 characters or fewer.'),
   description: z.string().max(32000),
   status: IssueStatusSchema,
   priority: IssuePrioritySchema,

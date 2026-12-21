@@ -1,4 +1,4 @@
-import type { Issue } from '@conduit/contract';
+import { type Issue, IssueFieldsSchema } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import { Textarea } from '@conduit/ui/components/textarea';
 import { cn } from '@conduit/ui/lib/utils';
@@ -6,6 +6,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { useIssueDraft } from '../../hooks/use-issue-draft';
 import { useIssuePatch } from '../../hooks/use-issue-patch';
+
+const titleRule = IssueFieldsSchema.shape.title;
 
 const quiet = (canEdit: boolean) =>
   cn(
@@ -25,26 +27,40 @@ export function IssueDetailTitle({
     revision: issue.revision,
     value: issue.title,
     required: true,
+    validate: (next) => titleRule.safeParse(next).success,
     onSave: (title, seen, done) => patch({ title }, seen, done),
   });
+  const parsedTitle = titleRule.safeParse(draft.value);
+  const titleError =
+    !parsedTitle.success && draft.value.trim() !== ''
+      ? (parsedTitle.error.issues[0]?.message ?? null)
+      : null;
 
   return (
-    <Textarea
-      rows={1}
-      aria-label="Title"
-      readOnly={!canEdit}
-      className={cn(
-        'field-sizing-content min-h-0 resize-none px-2 py-1 text-lg font-semibold md:text-lg',
-        quiet(canEdit)
+    <div className="flex flex-col">
+      <Textarea
+        rows={1}
+        aria-label="Title"
+        aria-invalid={Boolean(titleError) || undefined}
+        readOnly={!canEdit}
+        className={cn(
+          'field-sizing-content min-h-0 resize-none px-2 py-1 text-lg font-semibold md:text-lg',
+          quiet(canEdit)
+        )}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            save();
+          }
+        }}
+        {...draft}
+      />
+      {titleError && (
+        <p role="alert" className="text-destructive px-2 text-xs">
+          {titleError}
+        </p>
       )}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          save();
-        }
-      }}
-      {...draft}
-    />
+    </div>
   );
 }
 

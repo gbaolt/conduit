@@ -12,11 +12,13 @@ export function useIssueDraft({
   value,
   revision,
   required,
+  validate,
   onSave,
 }: {
   value: string;
   revision: number;
   required?: boolean;
+  validate?: (next: string) => boolean;
   onSave: (next: string, revision: number, onSettled: () => void) => void;
 }) {
   // Keep the revision from the first keystroke, even if the live stream updates this field.
@@ -33,6 +35,8 @@ export function useIssueDraft({
       setDraft(null);
       return;
     }
+
+    if (validate && !validate(next)) return;
 
     const submitted = { text: next, revision: seen, submitted: true };
     setDraft(submitted);

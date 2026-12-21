@@ -244,6 +244,30 @@ test('an empty title shows the error and does not create', async () => {
   expect(mutate).not.toHaveBeenCalled();
 });
 
+test('a title over 256 characters shows the limit error and does not create', async () => {
+  await open();
+  await setValue('Title', 'a'.repeat(257));
+  await press('Create issue');
+
+  expect(
+    await screen.findByText('Use 256 characters or fewer.', {
+      selector: '[data-slot="field-error"]',
+    })
+  ).toBeTruthy();
+  expect(mutate).not.toHaveBeenCalled();
+});
+
+test('a 256-character title with surrounding spaces trims and creates', async () => {
+  await open();
+  await setValue('Title', ` ${'a'.repeat(256)} `);
+  await press('Create issue');
+
+  expect(mutate).toHaveBeenCalledTimes(1);
+  expect(mutate.mock.calls[0]![0]).toMatchObject({
+    fields: { title: 'a'.repeat(256) },
+  });
+});
+
 test('Cancel closes without creating', async () => {
   await open();
   await agent.act({

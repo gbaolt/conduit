@@ -1,8 +1,26 @@
-import { issueErrors } from '@conduit/contract';
-import { ORPCError } from '@orpc/server';
+import { contract, issueErrors } from '@conduit/contract';
+import {
+  COMMON_ERROR_STATUS_MAP,
+  ORPCError,
+  walkProcedureContractsSync,
+} from '@orpc/server';
 import { isAPIError } from 'better-auth/api';
 
 import { DomainError } from '@/shared/domain/domain-error';
+
+/** HTTP status per error code, combining oRPC defaults with every `status` declared in `contract`. */
+export const contractErrorStatusMap: Record<string, number> = {
+  ...COMMON_ERROR_STATUS_MAP,
+};
+
+walkProcedureContractsSync(contract, (procedure) => {
+  for (const [code, item] of Object.entries(procedure['~orpc'].errorMap)) {
+    const status = (item as { status?: unknown } | undefined)?.status;
+    if (typeof status === 'number') {
+      contractErrorStatusMap[code] = status;
+    }
+  }
+});
 
 function toORPCError(error: unknown) {
   if (error instanceof DomainError) {

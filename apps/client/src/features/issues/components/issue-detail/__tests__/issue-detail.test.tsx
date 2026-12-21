@@ -241,6 +241,30 @@ test('a live edit preserves a dirty draft and its original revision', async () =
   );
 });
 
+test('an inline title over 256 characters shows the limit error and does not save', async () => {
+  await renderTab('?issue=ENG-1');
+  const title = screen.getByLabelText<HTMLTextAreaElement>('Title');
+  const overlong = 'a'.repeat(257);
+  title.focus();
+  fireEvent.input(title, { target: { value: overlong } });
+  await act(async () => title.blur());
+
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Use 256 characters or fewer.'
+  );
+  expect(update).not.toHaveBeenCalled();
+  expect(title.value).toBe(overlong);
+
+  title.focus();
+  fireEvent.input(title, { target: { value: 'Short title' } });
+  await act(async () => title.blur());
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(update).toHaveBeenCalledExactlyOnceWith(
+    { id: 'id-1', expectedRevision: 3, patch: { title: 'Short title' } },
+    { onSettled: expect.any(Function) }
+  );
+});
+
 test('opening a docked issue moves focus inside so Escape works immediately', async () => {
   const { onUrlUpdate } = await renderTab('?issue=ENG-1');
   expect(document.activeElement).toBe(
