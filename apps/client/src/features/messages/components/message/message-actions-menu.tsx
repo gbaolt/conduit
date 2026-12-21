@@ -42,6 +42,7 @@ import { use, useState } from 'react';
 
 import { StatusButton } from '@/components/async/status-button';
 import { IssueComposerDialog } from '@/features/issues/components/dialogs/issue-composer-dialog';
+import { useIssueFiling } from '@/features/issues/components/dialogs/issue-filing-store';
 import { useDeleteMessage, useTogglePin } from '@/services/messages/hooks';
 
 import { MentionNames } from '../../context/mention-names';
@@ -106,7 +107,7 @@ export function MessageActionsMenu({
 }) {
   const names = use(MentionNames);
   const [confirming, setConfirming] = useState(false);
-  const [filing, setFiling] = useState(false);
+  const [filing, setFiling] = useIssueFiling(message.id);
   const deleteMessage = useDeleteMessage(message.roomId);
   const togglePin = useTogglePin(message.roomId);
   const pinned = Boolean(message.pinnedAt);

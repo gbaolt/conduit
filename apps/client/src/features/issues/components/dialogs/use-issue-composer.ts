@@ -9,11 +9,12 @@ import type {
 } from '@conduit/contract';
 import { toast } from '@conduit/ui/components/toast';
 import { ORPCError } from '@orpc/client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useCreateIssue, usePreviewIssue } from '@/services/issues/hooks';
 
 import { useIssueDestinations } from './issue-destination-select';
+import { getIssueFilingDraft, setIssueFilingDraft } from './issue-filing-store';
 
 /** The message an issue is filed from, with the text that prefills the draft. */
 export type IssueComposerSource = {
@@ -82,9 +83,15 @@ export function useIssueComposer({
   const create = useCreateIssue();
   const previewIssue = usePreviewIssue();
   const destinations = useIssueDestinations();
-  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  // Filing from a message resumes the draft a remounted message row left behind.
+  const [saved] = useState(() =>
+    source ? getIssueFilingDraft(source.messageId) : undefined
+  );
+  const [requestKey, setRequestKey] = useState(
+    () => saved?.requestKey ?? crypto.randomUUID()
+  );
   const [chosenDestination, setChosenDestination] = useState<string | null>(
-    null
+    saved?.chosenDestination ?? null
   );
   const destination =
     chosenDestination ??
@@ -96,13 +103,28 @@ export function useIssueComposer({
   const destinationChannel = destinations.find(
     (channel) => channel.id === destination
   );
-  const [fields, setFields] = useState<IssueFields>(() => ({
-    ...emptyFields,
-    status: status ?? emptyFields.status,
-    title: source?.initialTitle ?? '',
-    description: source?.initialDescription ?? '',
-  }));
-  const [preview, setPreview] = useState<IssuePreview | null>(null);
+  const [fields, setFields] = useState<IssueFields>(
+    () =>
+      saved?.fields ?? {
+        ...emptyFields,
+        status: status ?? emptyFields.status,
+        title: source?.initialTitle ?? '',
+        description: source?.initialDescription ?? '',
+      }
+  );
+  const [preview, setPreview] = useState<IssuePreview | null>(
+    saved?.preview ?? null
+  );
+  const messageId = source?.messageId;
+  useEffect(() => {
+    if (messageId)
+      setIssueFilingDraft(messageId, {
+        fields,
+        chosenDestination,
+        preview,
+        requestKey,
+      });
+  }, [messageId, fields, chosenDestination, preview, requestKey]);
   const [titleMissing, setTitleMissing] = useState(false);
   const [channelMissing, setChannelMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);

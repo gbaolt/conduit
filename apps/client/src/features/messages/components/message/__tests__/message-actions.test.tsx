@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
+import { clearIssueFiling } from '@/features/issues/components/dialogs/issue-filing-store';
+
 import { MentionNames } from '../../../context/mention-names';
 import { MessageActions } from '../message-actions';
 
@@ -47,7 +49,10 @@ vi.mock('@/features/issues/components/dialogs/issue-composer-dialog', () => ({
 beforeAll(() => {
   Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearIssueFiling();
+});
 
 const message = (patch: Record<string, unknown> = {}) => ({
   id: 'message-1',
@@ -154,4 +159,15 @@ it('truncates title at 256 UTF-16 units without leaving a lone surrogate', async
   expect(source.initialTitle).toBe('a'.repeat(255));
   expect(source.initialTitle.length).toBeLessThanOrEqual(256);
   expect(/[\uD800-\uDFFF]/.test(source.initialTitle)).toBe(false);
+});
+
+it('keeps the Create issue dialog open when a thread reply row remounts across a layout switch', async () => {
+  renderActions({ id: 'reply-99', parentId: 'root-1' });
+  await openMenu();
+  screen.getByRole('menuitem', { name: 'Create issue' }).click();
+  expect(await screen.findByRole('dialog', { name: 'New issue' })).toBeTruthy();
+
+  cleanup();
+  renderActions({ id: 'reply-99', parentId: 'root-1' });
+  expect(await screen.findByRole('dialog', { name: 'New issue' })).toBeTruthy();
 });
