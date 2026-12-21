@@ -209,6 +209,29 @@ test('a changed draft sends a new request key', async () => {
   );
 });
 
+test('a dialog started from a board column creates the issue in that status', async () => {
+  renderWithQuery(
+    <IssueComposerDialog
+      roomId="room-1"
+      status="DONE"
+      open
+      onOpenChange={onOpenChange}
+    />
+  );
+  await settle();
+
+  const pressed = await agent.act({
+    steps: [
+      { ref: 'Title', action: 'setValue', args: ['Ship it'] },
+      { ref: 'Create issue', action: 'press' },
+    ],
+  });
+  expect(pressed.ok, pressed.error?.message).toBe(true);
+  expect(mutate.mock.calls[0]![0]).toMatchObject({
+    fields: { title: 'Ship it', status: 'DONE' },
+  });
+});
+
 test('an empty title shows the error and does not create', async () => {
   await open();
   await agent.act({ steps: [{ ref: 'Create issue', action: 'press' }] });

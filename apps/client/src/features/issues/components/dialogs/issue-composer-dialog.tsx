@@ -1,6 +1,6 @@
 'use client';
 
-import type { Issue } from '@conduit/contract';
+import type { Issue, IssueStatus } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import {
   Dialog,
@@ -30,17 +30,20 @@ import {
 function IssueComposerForm({
   roomId,
   source,
+  status,
   onClose,
   onCreated,
 }: {
   roomId?: string;
   source?: IssueComposerSource;
+  status?: IssueStatus;
   onClose: () => void;
   onCreated?: (issue: Issue) => void;
 }) {
   const composer = useIssueComposer({
     roomId,
     source,
+    status,
     onCreated: (issue) => {
       onClose();
       onCreated?.(issue);
@@ -154,12 +157,15 @@ function IssueComposerForm({
 export function IssueComposerDialog({
   roomId,
   source,
+  status,
   open,
   onOpenChange,
   onCreated,
 }: {
   roomId?: string;
   source?: IssueComposerSource;
+  /** The status a new issue starts in, such as the board column it was started from. */
+  status?: IssueStatus;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (issue: Issue) => void;
@@ -174,6 +180,7 @@ export function IssueComposerDialog({
           <IssueComposerForm
             roomId={roomId}
             source={source}
+            status={status}
             onClose={() => onOpenChange(false)}
             onCreated={onCreated}
           />

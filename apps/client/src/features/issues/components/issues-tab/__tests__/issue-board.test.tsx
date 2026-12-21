@@ -84,6 +84,7 @@ vi.mock('@/services/workspaces/hooks', async () =>
 );
 
 const onOpen = vi.fn();
+const onNew = vi.fn();
 
 const renderBoard = (canEdit = true) =>
   renderWith((issues) => (
@@ -91,6 +92,7 @@ const renderBoard = (canEdit = true) =>
       issues={issues}
       selectedKey={null}
       onOpen={onOpen}
+      onNew={onNew}
       canEdit={canEdit}
     />
   ));
@@ -126,6 +128,7 @@ beforeEach(() => {
   realUpdate.mockReset();
   resetHarness();
   onOpen.mockReset();
+  onNew.mockReset();
   stubBoardLayout();
 });
 afterEach(() => {
@@ -152,6 +155,23 @@ test('shows all five columns in workflow order, empty ones included', async () =
       name: 'Open ENG-2 Write docs',
     })
   ).toBeTruthy();
+});
+
+test('each column header starts a new issue in its own status', async () => {
+  await renderBoard();
+
+  fireEvent.click(
+    within(column('IN_PROGRESS')).getByRole('button', {
+      name: 'New In progress issue',
+    })
+  );
+  expect(onNew).toHaveBeenCalledWith('IN_PROGRESS');
+});
+
+test('a board the viewer cannot edit has no column New issue buttons', async () => {
+  await renderBoard(false);
+
+  expect(screen.queryByRole('button', { name: /^New .* issue$/ })).toBeNull();
 });
 
 describe('pointer drag', () => {
