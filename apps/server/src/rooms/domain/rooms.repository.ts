@@ -1,5 +1,6 @@
 import type {
   ChannelPermissions,
+  CreateChannelInput,
   NotifyLevel,
   Room,
   RoomMember,
@@ -38,11 +39,11 @@ export abstract class RoomsRepository {
 
   abstract findOrganizationId(roomId: string): Promise<string | null>;
 
-  /** Creates the channel with its creator as a manager. Throws `NAME_TAKEN`. */
-  abstract create(
-    scope: RoomScope,
-    input: { name: string; visibility: Room['visibility'] }
-  ): Promise<Room>;
+  /**
+   * Creates the channel with its creator as a manager, filed in their `sectionId` when given. Throws `NAME_TAKEN`.
+   * Callers check that the section is the creator's own.
+   */
+  abstract create(scope: RoomScope, input: CreateChannelInput): Promise<Room>;
 
   /** Throws `NAME_TAKEN`. */
   abstract rename(

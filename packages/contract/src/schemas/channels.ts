@@ -10,7 +10,10 @@ import {
 export const CreateChannelInputSchema = z.object({
   name: ChannelNameSchema,
   visibility: ChannelVisibilitySchema.default('public'),
+  /** The caller's own section to file the new channel in. */
+  sectionId: z.string().optional(),
 });
+export type CreateChannelInput = z.infer<typeof CreateChannelInputSchema>;
 
 export const RenameChannelInputSchema = z.object({
   roomId: z.string(),

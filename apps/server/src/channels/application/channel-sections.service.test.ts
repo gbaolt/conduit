@@ -172,6 +172,50 @@ describe.skipIf(!connectionString)('star and sections', () => {
     expect((await membershipOf(member, channel.id))?.sectionId).toBeNull();
   });
 
+  it('creates a channel straight into the caller’s own section', async () => {
+    const section = await sections.create(member, 'Fresh');
+    const channel = await channels.create(member, {
+      name: 'filed-at-birth',
+      visibility: 'public',
+      sectionId: section.id,
+    });
+
+    expect(channel.membership?.sectionId).toBe(section.id);
+  });
+
+  it('creates no channel in another user’s section', async () => {
+    const theirs = await sections.create(owner, 'Not for members');
+
+    await expect(
+      channels.create(member, {
+        name: 'never-born',
+        visibility: 'public',
+        sectionId: theirs.id,
+      })
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(await channels.list(member)).not.toContainEqual(
+      expect.objectContaining({ name: 'never-born' })
+    );
+  });
+
+  it('treats an empty section id as missing', async () => {
+    const channel = await channels.create(member, {
+      name: 'unfiled',
+      visibility: 'public',
+    });
+
+    await expect(
+      channels.create(member, {
+        name: 'empty-section',
+        visibility: 'public',
+        sectionId: '',
+      })
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(
+      channels.moveToSection(member, channel.id, '')
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('keeps a deleted section’s channels and sends them back to Channels', async () => {
     const section = await sections.create(member, 'Doomed');
     const channel = await channels.create(member, {
