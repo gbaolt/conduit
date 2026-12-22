@@ -63,7 +63,7 @@ export function IssueBoardCard({
       className={cn(
         'dark:bg-pane hover:bg-muted/50! h-auto w-full flex-col items-stretch gap-2 p-3 text-left font-normal whitespace-normal active:not-aria-[haspopup]:scale-none',
         'data-selected:ring-primary data-moving:ring-ring data-moving:ring-2 data-selected:ring-2',
-        'data-drag-preview:cursor-grabbing data-drag-preview:shadow-md data-dragging:not-data-drag-preview:border-dashed data-dragging:not-data-drag-preview:opacity-50'
+        'data-drag-preview:bg-background! data-drag-preview:cursor-grabbing data-drag-preview:shadow-md data-dragging:not-data-drag-preview:border-dashed data-dragging:not-data-drag-preview:opacity-50'
       )}
       onClick={() => onOpen(issue.key)}
       onKeyDown={onKeyDown}

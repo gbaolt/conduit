@@ -87,7 +87,7 @@ export function IssueListRow({
       className={cn(
         'focus-visible:ring-ring data-selected:bg-primary/5 data-selected:hover:bg-primary/10 h-auto min-h-11 w-full justify-start gap-3 rounded-none border-b px-4 py-2 font-normal focus-visible:ring-2 focus-visible:ring-inset active:not-aria-[haspopup]:scale-none data-selected:shadow-[inset_2px_0_0_var(--primary)] sm:px-6 sm:py-0',
         editable &&
-          'data-moving:ring-ring data-drag-preview:bg-background data-dragging:not-data-drag-preview:bg-primary/5 data-drag-preview:cursor-grabbing data-drag-preview:rounded-md data-drag-preview:border data-drag-preview:shadow-md data-dragging:not-data-drag-preview:opacity-50 data-moving:ring-2 data-moving:ring-inset'
+          'data-moving:ring-ring data-drag-preview:bg-background! data-dragging:not-data-drag-preview:bg-primary/5 data-drag-preview:cursor-grabbing data-drag-preview:rounded-md data-drag-preview:border data-drag-preview:shadow-md data-dragging:not-data-drag-preview:opacity-50 data-moving:ring-2 data-moving:ring-inset'
       )}
       onClick={() => onOpen(issue.key)}
       onKeyDown={onKeyDown}
