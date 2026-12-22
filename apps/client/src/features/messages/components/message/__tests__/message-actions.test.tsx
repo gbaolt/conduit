@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { IssueFilingProvider } from '@/features/issues/context/issue-filing-provider';
@@ -64,7 +64,8 @@ const message = (patch: Record<string, unknown> = {}) => ({
 
 function renderActions(
   props: Record<string, unknown> = {},
-  names: ReadonlyMap<string, string> = new Map()
+  names: ReadonlyMap<string, string> = new Map(),
+  { canDelete = false } = {}
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -78,7 +79,7 @@ function renderActions(
             viewerId="me"
             canPost
             canEdit={false}
-            canDelete={false}
+            canDelete={canDelete}
             canReplyInThread={false}
             onEdit={vi.fn()}
           />
@@ -235,4 +236,23 @@ it('renders one Create issue dialog when the same message appears twice under on
 
   await screen.findByRole('dialog', { name: 'New issue' });
   expect(screen.getAllByRole('dialog', { name: 'New issue' })).toHaveLength(1);
+});
+
+it('keeps the delete confirmation clickable while the toolbar ignores the pointer', async () => {
+  const style = document.createElement('style');
+  style.textContent = '.pointer-events-none { pointer-events: none }';
+  document.head.append(style);
+  renderActions({}, new Map(), { canDelete: true });
+  await openMenu();
+  screen.getByRole('menuitem', { name: 'Delete' }).click();
+
+  const dialog = await screen.findByRole('alertdialog', {
+    name: 'Delete this message?',
+  });
+  const buttons = within(dialog).getAllByRole('button');
+  expect(
+    buttons.map((button) => getComputedStyle(button).pointerEvents)
+  ).not.toContain('none');
+  expect(buttons).toHaveLength(2);
+  style.remove();
 });

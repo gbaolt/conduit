@@ -6,15 +6,6 @@ import {
   plainText,
   type Room,
 } from '@conduit/contract';
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@conduit/ui/components/alert-dialog';
 import { Button } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
@@ -38,11 +29,10 @@ import {
   IconPinnedOff,
   IconTrash,
 } from '@tabler/icons-react';
-import { use, useState } from 'react';
+import { use } from 'react';
 
-import { StatusButton } from '@/components/async/status-button';
 import { useIssueFiling } from '@/features/issues/context/issue-filing-provider';
-import { useDeleteMessage, useTogglePin } from '@/services/messages/hooks';
+import { useTogglePin } from '@/services/messages/hooks';
 
 import { MentionNames } from '../../context/mention-names';
 import { messagePath } from '../../lib/message-link';
@@ -85,7 +75,7 @@ export function MessageActionsMoreTrigger() {
   );
 }
 
-/** The more menu: Copy text, Copy link, Create issue, Pin, Edit and Delete, with the dialogs they open. */
+/** The more menu: Copy text, Copy link, Create issue, Pin, Edit and Delete. */
 export function MessageActionsMenu({
   message,
   room,
@@ -93,6 +83,7 @@ export function MessageActionsMenu({
   canEdit,
   canDelete,
   onEdit,
+  onDelete,
 }: {
   message: Pick<
     Message,
@@ -103,123 +94,87 @@ export function MessageActionsMenu({
   canEdit: boolean;
   canDelete: boolean;
   onEdit: () => void;
+  onDelete: () => void;
 }) {
   const names = use(MentionNames);
-  const [confirming, setConfirming] = useState(false);
   const filing = useIssueFiling();
-  const deleteMessage = useDeleteMessage(message.roomId);
   const togglePin = useTogglePin(message.roomId);
   const pinned = Boolean(message.pinnedAt);
 
   return (
-    <>
-      <DropdownMenu>
-        <MessageActionsMoreTrigger />
-        <DropdownMenuContent align="end" className="w-40">
+    <DropdownMenu>
+      <MessageActionsMoreTrigger />
+      <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuItem
+          onClick={() =>
+            copy(
+              plainText(message.body, Object.fromEntries(names)),
+              'Message copied',
+              'Could not copy the message'
+            )
+          }
+        >
+          <IconCopy data-slot="icon" />
+          Copy text
+        </DropdownMenuItem>
+        {room && (
           <DropdownMenuItem
             onClick={() =>
               copy(
-                plainText(message.body, Object.fromEntries(names)),
-                'Message copied',
-                'Could not copy the message'
+                `${window.location.origin}${messagePath({ ...message, kind: room.kind })}`,
+                'Link copied',
+                'Could not copy the link'
               )
             }
           >
-            <IconCopy data-slot="icon" />
-            Copy text
+            <IconLink data-slot="icon" />
+            Copy link
           </DropdownMenuItem>
-          {room && (
-            <DropdownMenuItem
-              onClick={() =>
-                copy(
-                  `${window.location.origin}${messagePath({ ...message, kind: room.kind })}`,
-                  'Link copied',
-                  'Could not copy the link'
-                )
-              }
-            >
-              <IconLink data-slot="icon" />
-              Copy link
-            </DropdownMenuItem>
-          )}
-          {filing && !message.issueId && room && (
-            <DropdownMenuItem
-              onClick={() => {
-                const mentionNames = Object.fromEntries(names);
-                filing.open({
-                  messageId: message.id,
-                  roomId: message.roomId,
-                  roomKind: room.kind,
-                  roomName: room.name,
-                  initialTitle: truncateUtf16(
-                    plainText(message.body, mentionNames),
-                    256
-                  ),
-                  initialDescription: formatMentions(
-                    message.body,
-                    mentionNames
-                  ),
-                });
-              }}
-            >
-              <IconCircleDot data-slot="icon" />
-              Create issue
-            </DropdownMenuItem>
-          )}
-          {canPost && (
-            <DropdownMenuItem onClick={() => togglePin(message)}>
-              {pinned ? (
-                <IconPinnedOff data-slot="icon" />
-              ) : (
-                <IconPin data-slot="icon" />
-              )}
-              {pinned ? 'Unpin' : 'Pin'}
-            </DropdownMenuItem>
-          )}
-          {canEdit && (
-            <DropdownMenuItem onClick={onEdit}>
-              <IconPencil data-slot="icon" />
-              Edit
-            </DropdownMenuItem>
-          )}
-          {canDelete && (
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => setConfirming(true)}
-            >
-              <IconTrash data-slot="icon" />
-              Delete
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this message?</AlertDialogTitle>
-            <AlertDialogDescription>
-              It disappears for everyone in the conversation. This cannot be
-              undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <StatusButton
-              variant="destructive"
-              status={deleteMessage.isPending ? 'loading' : 'idle'}
-              onClick={() =>
-                deleteMessage.mutate(
-                  { messageId: message.id },
-                  { onSuccess: () => setConfirming(false) }
-                )
-              }
-            >
-              Delete message
-            </StatusButton>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+        )}
+        {filing && !message.issueId && room && (
+          <DropdownMenuItem
+            onClick={() => {
+              const mentionNames = Object.fromEntries(names);
+              filing.open({
+                messageId: message.id,
+                roomId: message.roomId,
+                roomKind: room.kind,
+                roomName: room.name,
+                initialTitle: truncateUtf16(
+                  plainText(message.body, mentionNames),
+                  256
+                ),
+                initialDescription: formatMentions(message.body, mentionNames),
+              });
+            }}
+          >
+            <IconCircleDot data-slot="icon" />
+            Create issue
+          </DropdownMenuItem>
+        )}
+        {canPost && (
+          <DropdownMenuItem onClick={() => togglePin(message)}>
+            {pinned ? (
+              <IconPinnedOff data-slot="icon" />
+            ) : (
+              <IconPin data-slot="icon" />
+            )}
+            {pinned ? 'Unpin' : 'Pin'}
+          </DropdownMenuItem>
+        )}
+        {canEdit && (
+          <DropdownMenuItem onClick={onEdit}>
+            <IconPencil data-slot="icon" />
+            Edit
+          </DropdownMenuItem>
+        )}
+        {canDelete && (
+          <DropdownMenuItem variant="destructive" onClick={onDelete}>
+            <IconTrash data-slot="icon" />
+            Delete
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
