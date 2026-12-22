@@ -61,7 +61,7 @@ export function CanvasPresenceAvatars({
     <div
       role="group"
       aria-label={`${people.length} ${people.length === 1 ? 'other person' : 'other people'} here`}
-      className="flex items-center -space-x-1.5 pr-1"
+      className="mx-2 flex items-center -space-x-1.5 pr-1"
     >
       {people.slice(0, SHOWN).map((person) => (
         <Tooltip key={person.id}>
