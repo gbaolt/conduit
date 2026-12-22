@@ -42,7 +42,12 @@ export function IssuesTabContent({
   const issues = flattenIssues(query.data);
 
   if (query.isError && !query.data) {
-    return <IssueListError onRetry={() => void query.refetch()} />;
+    return (
+      <IssueListError
+        retrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
   if (!query.data) return <IssueListSkeleton />;
   if (view === 'list' && issues.length === 0 && !query.hasNextPage) {

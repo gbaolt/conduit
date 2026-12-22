@@ -2,8 +2,8 @@
 @import '../features/auth/styles/transition.css';
 @import '../features/canvases/styles/collaboration.css';
 @import '../features/workspace/styles/splash.css';
-@import '../styles/typeset.css';
-@import '../styles/code.css';
+@import './typeset.css';
+@import './code.css';
 
 @utility input-otp-slot {
   @apply size-14! text-xl! sm:size-12! sm:text-2xl!;
@@ -35,6 +35,10 @@
       padding-box,
     linear-gradient(to bottom, var(--border-top) 0%, var(--border) 30%)
       border-box;
+}
+
+@utility label-badge {
+  @apply dark:bg-muted shadow-sm;
 }
 
 @layer utilities {

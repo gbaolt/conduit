@@ -1,7 +1,6 @@
 import type { Issue } from '@conduit/contract';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -11,6 +10,7 @@ import {
 } from '@conduit/ui/components/alert-dialog';
 import { toast } from '@conduit/ui/components/toast';
 
+import { StatusButton } from '@/components/async/status-button';
 import { useDeleteIssue } from '@/services/issues/hooks';
 
 /** Confirms deleting an issue with its card and thread. A conflict closes the dialog so the refreshed issue shows. */
@@ -47,9 +47,9 @@ export function IssueDeleteDialog({
         </AlertDialogHeader>
         <AlertDialogFooter className="rounded-b-lg">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
+          <StatusButton
             variant="destructive"
-            disabled={isPending}
+            status={isPending ? 'loading' : 'idle'}
             data-agent-confirm={`Deletes ${issue.key}, its card and every reply in its thread`}
             onClick={() =>
               mutate(
@@ -65,7 +65,7 @@ export function IssueDeleteDialog({
             }
           >
             Delete issue
-          </AlertDialogAction>
+          </StatusButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

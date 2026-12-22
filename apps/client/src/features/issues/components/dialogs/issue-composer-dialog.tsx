@@ -18,6 +18,8 @@ import {
 import { Input } from '@conduit/ui/components/input';
 import { Textarea } from '@conduit/ui/components/textarea';
 
+import { StatusButton } from '@/components/async/status-button';
+
 import { IssueComposerFields } from './issue-composer-fields';
 import { IssueComposerPreview } from './issue-composer-preview';
 import { IssueDestinationSelect } from './issue-destination-select';
@@ -63,6 +65,11 @@ function IssueComposerForm({
       />
     );
   }
+
+  const previewLabel = composer.destinationChannel
+    ? `Preview in #${composer.destinationChannel.name}`
+    : 'Continue to preview';
+  const submitLabel = composer.crossRoom ? previewLabel : 'Create issue';
 
   return (
     <form
@@ -140,17 +147,12 @@ function IssueComposerForm({
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        {composer.crossRoom ? (
-          <Button type="submit" disabled={composer.pending}>
-            {composer.destinationChannel
-              ? `Preview in #${composer.destinationChannel.name}`
-              : 'Continue to preview'}
-          </Button>
-        ) : (
-          <Button type="submit" disabled={composer.pending}>
-            Create issue
-          </Button>
-        )}
+        <StatusButton
+          type="submit"
+          status={composer.pending ? 'loading' : 'idle'}
+        >
+          {submitLabel}
+        </StatusButton>
       </DialogFooter>
     </form>
   );

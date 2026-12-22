@@ -6,6 +6,8 @@ import { DialogFooter } from '@conduit/ui/components/dialog';
 import { IconHash, IconLock } from '@tabler/icons-react';
 import { type RefObject, useEffect, useRef } from 'react';
 
+import { StatusButton } from '@/components/async/status-button';
+
 import { useIssueMember } from '../../hooks/use-issue-member';
 import {
   formatDueDate,
@@ -131,9 +133,9 @@ export function IssueComposerPreview({
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit" disabled={pending}>
+        <StatusButton type="submit" status={pending ? 'loading' : 'idle'}>
           Create in #{preview.channelName}
-        </Button>
+        </StatusButton>
       </DialogFooter>
     </form>
   );

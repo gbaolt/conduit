@@ -1,4 +1,3 @@
-import { Button } from '@conduit/ui/components/button';
 import {
   Empty,
   EmptyContent,
@@ -12,6 +11,8 @@ import { ORPCError } from '@orpc/client';
 import { IconCloudOff, IconFileOff } from '@tabler/icons-react';
 import type { UseQueryResult } from '@tanstack/react-query';
 
+import { StatusButton } from '@/components/async/status-button';
+
 import { IssueDetailHeader } from './issue-detail-header';
 
 /** Loading, failed, or unreadable. The header stays so the panel can always close. */
@@ -20,7 +21,10 @@ export function IssueDetailState({
   issueKey,
   onClose,
 }: {
-  query: Pick<UseQueryResult, 'isError' | 'isSuccess' | 'error' | 'refetch'>;
+  query: Pick<
+    UseQueryResult,
+    'isError' | 'isSuccess' | 'isFetching' | 'error' | 'refetch'
+  >;
   issueKey: string;
   onClose: () => void;
 }) {
@@ -63,13 +67,14 @@ export function IssueDetailState({
           </EmptyHeader>
           {!missing && (
             <EmptyContent>
-              <Button
+              <StatusButton
                 variant="outline"
                 size="sm"
+                status={query.isFetching ? 'loading' : 'idle'}
                 onClick={() => void query.refetch()}
               >
                 Try again
-              </Button>
+              </StatusButton>
             </EmptyContent>
           )}
         </Empty>
