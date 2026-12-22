@@ -393,7 +393,11 @@ test('a source reply links to its own DM and thread', async () => {
 test('history reads old to new, names the creator step, and hides a deletion', async () => {
   state.issues = [issue({ sourceMessageId: 'msg-1' })];
   state.history = [
-    event(3, { status: { before: 'IN_PROGRESS', after: 'DONE' } }),
+    event(3, {
+      status: { before: 'IN_PROGRESS', after: 'DONE' },
+      rank: { before: 512, after: 0 },
+    }),
+    event(2, { rank: { before: 1024, after: 512 } }),
     event(4, { deleted: { before: false, after: true } }),
     event(1, { status: { before: null, after: 'IN_PROGRESS' } }),
   ];
@@ -404,7 +408,8 @@ test('history reads old to new, names the creator step, and hides a deletion', a
   const item = (await screen.findByText('→')).closest('li')!;
   expect(item.textContent).toBe('StatusIn progress→Done');
   expect(screen.getByText('Created the issue from a message')).toBeTruthy();
-  expect(screen.getAllByText(/^Dec 18, /)).toHaveLength(2);
+  expect(screen.getByText('Reordered the issue')).toBeTruthy();
+  expect(screen.getAllByText(/^Dec 18, /)).toHaveLength(3);
   expect(screen.queryByText('Conversation')).toBeNull();
 });
 
