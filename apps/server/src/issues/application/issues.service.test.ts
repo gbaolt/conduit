@@ -705,6 +705,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     });
 
+    it('keeps a label at its first color when a later issue sends another', async () => {
+      const roomId = await channel('HUE');
+      const first = await service.create(
+        alice,
+        request(roomId, { labels: [{ name: 'Bug', color: '#ef4444' }] })
+      );
+      const other = await service.create(alice, request(roomId));
+      const updated = await service.update(
+        bob,
+        UpdateIssueInputSchema.parse({
+          id: other.id,
+          expectedRevision: other.revision,
+          patch: { labels: [{ name: 'bug', color: '#3b82f6' }] },
+        })
+      );
+      expect(updated.labels).toEqual(first.labels);
+    });
+
     it('applies label, assignee, priority, status and date filters before paging tied results', async () => {
       const roomId = await channel('PAGE');
       const target = {

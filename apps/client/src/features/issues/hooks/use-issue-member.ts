@@ -4,6 +4,7 @@ import type { WorkspaceMember } from '@conduit/contract';
 import { useQuery } from '@tanstack/react-query';
 
 import { roomMembersQuery, roomQuery } from '@/services/rooms/queries';
+import { useWorkspaceMembers } from '@/services/workspaces/hooks';
 import { membersQuery } from '@/services/workspaces/queries';
 
 export const activeMembers = (members: WorkspaceMember[]) =>
@@ -32,4 +33,15 @@ export function useIssueMember(roomId: string, userId: string | null) {
   return userId
     ? members?.find((member) => member.userId === userId)
     : undefined;
+}
+
+/**
+ * The member an issue card names. The card's text holds no user id, so a name that two members share, deactivated
+ * ones included, finds nobody.
+ */
+export function useIssueMemberByName(name: string | null) {
+  const { data: members } = useWorkspaceMembers();
+  if (!name) return undefined;
+  const matches = members?.filter((member) => member.name === name);
+  return matches?.length === 1 ? matches[0] : undefined;
 }

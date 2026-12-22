@@ -5,6 +5,7 @@ import { IconExternalLink } from '@tabler/icons-react';
 
 import { UserAvatar } from '@/components/user-avatar';
 
+import { useIssueMemberByName } from '../hooks/use-issue-member';
 import type { IssueCard as IssueCardData } from '../lib/issue-card';
 import { issueStatusLabels } from '../lib/issue-fields';
 import { IssueLink } from './issue-link';
@@ -22,12 +23,13 @@ export function IssueCard({
   card: IssueCardData;
 }) {
   const status = issueStatusLabels[card.status];
+  const assignee = useIssueMemberByName(card.assignee);
 
   return (
     <Card
       size="sm"
       role="group"
-      className="mt-1 max-w-md gap-2 py-3"
+      className="mt-1 mb-2 max-w-md gap-2 py-3"
       aria-label={`Issue ${card.key}: ${card.title}`}
     >
       <div className="flex items-center gap-2 px-3">
@@ -51,7 +53,11 @@ export function IssueCard({
         <span className="ml-auto flex min-w-0 items-center gap-2">
           {card.assignee ? (
             <>
-              <UserAvatar name={card.assignee} className="size-5 text-[10px]" />
+              <UserAvatar
+                name={card.assignee}
+                image={assignee?.image}
+                className="size-5 shrink-0 text-[10px]"
+              />
               <span className="truncate">{card.assignee}</span>
             </>
           ) : (
