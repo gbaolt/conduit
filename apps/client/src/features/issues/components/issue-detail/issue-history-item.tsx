@@ -47,6 +47,9 @@ export function IssueHistoryItem({
           <p>Created the issue{sourceMessageId && ' from a message'}</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
+            {event.changes.rank && !event.changes.status && (
+              <li>Reordered the issue</li>
+            )}
             {Object.entries(event.changes).map(([field, change]) => (
               <IssueHistoryChange
                 key={field}

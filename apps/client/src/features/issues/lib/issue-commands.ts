@@ -1,4 +1,6 @@
-import type { Issue, IssueStatus, UpdateIssueInput } from '@conduit/contract';
+import type { Issue, IssueStatus } from '@conduit/contract';
+
+import type { IssueOrderPatch } from '@/services/issues/order';
 
 import { issueStatuses } from './issue-fields';
 
@@ -17,7 +19,7 @@ export type IssueCommand =
   | { type: 'open' }
   | { type: 'edit'; field: IssueField };
 
-export type IssuePatch = UpdateIssueInput['patch'];
+export type IssuePatch = IssueOrderPatch;
 
 const fieldKeys: Record<string, IssueField> = {
   s: 'status',
@@ -69,13 +71,21 @@ export function issueCommandOf(
 /** The board shows every status as a column, in workflow order, even an empty one. */
 export const boardColumns: readonly IssueStatus[] = issueStatuses;
 
-/** Each column's issue keys, keeping the server's order inside a column. */
-export function issueColumns(issues: readonly Issue[]) {
+/** Each status's issue keys, keeping the server's order inside a status. */
+export function issuesByStatus(
+  issues: readonly Issue[],
+  statuses: readonly IssueStatus[] = boardColumns
+) {
   const columns = Object.fromEntries(
-    boardColumns.map((status) => [status, [] as string[]])
+    statuses.map((status) => [status, [] as string[]])
   ) as Record<IssueStatus, string[]>;
   for (const issue of issues) columns[issue.status].push(issue.key);
   return columns;
+}
+
+/** Each column's issue keys, keeping the server's order inside a column. */
+export function issueColumns(issues: readonly Issue[]) {
+  return issuesByStatus(issues, boardColumns);
 }
 
 /** The one field a keyboard or board save changes. */

@@ -184,7 +184,11 @@ export const MessageRow = memo(function MessageRow({
               </p>
             )}
             {card && !cardHidden && (
-              <IssueCard roomId={message.roomId} card={card} />
+              <IssueCard
+                roomId={message.roomId}
+                card={card}
+                assigneeId={message.issueAssigneeId ?? null}
+              />
             )}
             {!card && (
               <MessageMarkdown

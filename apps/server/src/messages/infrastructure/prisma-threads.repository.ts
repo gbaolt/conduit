@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '@/infrastructure/database/prisma.service';
 import type { ThreadsRepository } from '@/messages/domain/threads.repository';
 
-import { toMessage } from './prisma-messages.repository';
+import { messageIssueInclude, toMessage } from './prisma-messages.repository';
 
 @Injectable()
 export class PrismaThreadsRepository implements ThreadsRepository {
@@ -27,6 +27,7 @@ export class PrismaThreadsRepository implements ThreadsRepository {
       },
       include: {
         room: { select: { name: true, kind: true } },
+        ...messageIssueInclude,
         replies: {
           where: live,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

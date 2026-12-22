@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   findCachedIssue,
+  flattenIssues,
   issueHistoryQuery,
   issueQuery,
   patchCachedIssue,
@@ -284,5 +285,86 @@ describe('patchCachedIssue', () => {
     expect(
       queryClient.getQueryData(issueQuery('ENG-1').queryKey)
     ).toBeUndefined();
+  });
+
+  it('optimistically reorders across paginated room pages and rolls back without clobbering unrelated edits', () => {
+    const queryClient = new QueryClient();
+    const roomQuery = roomIssuesQuery('room');
+    const workspaceQuery = workspaceIssuesQuery('assigned');
+    const i1 = { ...issue('i1', 'ENG-1'), rank: 100 } as Issue;
+    const i2 = { ...issue('i2', 'ENG-2'), rank: 200 } as Issue;
+    const i3 = { ...issue('i3', 'ENG-3'), rank: 300 } as Issue;
+    const pages = {
+      pages: [
+        { issues: [i1, i2], nextCursor: 'p2' },
+        { issues: [i3], nextCursor: null },
+      ],
+      pageParams: [undefined, 'p2'],
+    };
+    queryClient.setQueryData(roomQuery.queryKey, pages as never);
+    queryClient.setQueryData(workspaceQuery.queryKey, pages as never);
+
+    const rollback = patchCachedIssue(queryClient, 'i3', {
+      status: 'IN_PROGRESS',
+      position: { beforeId: 'i1' },
+    });
+
+    const movedRoom = queryClient.getQueryData<{
+      pages: { issues: Issue[]; nextCursor: string | null }[];
+    }>(roomQuery.queryKey)!;
+    expect(movedRoom.pages[0]!.issues.map((each) => each.id)).toEqual([
+      'i3',
+      'i1',
+    ]);
+    expect(movedRoom.pages[0]!.nextCursor).toBe('p2');
+    expect(movedRoom.pages[1]!.issues.map((each) => each.id)).toEqual(['i2']);
+    expect(movedRoom.pages[0]!.issues[0]!.status).toBe('IN_PROGRESS');
+    // Workspace lists update status in place without applying room-specific reorder.
+    const workspacePages = queryClient.getQueryData<{
+      pages: { issues: Issue[] }[];
+    }>(workspaceQuery.queryKey)!;
+    expect(workspacePages.pages[1]!.issues[0]!.id).toBe('i3');
+    expect(workspacePages.pages[1]!.issues[0]!.status).toBe('IN_PROGRESS');
+
+    // An unrelated live update to i1 survives the rollback of i3.
+    const editedI1 = { ...i1, revision: 4, title: 'Renamed live' };
+    storeIssue(queryClient, editedI1);
+
+    rollback();
+    const restoredRoom = queryClient.getQueryData<{
+      pages: { issues: Issue[] }[];
+    }>(roomQuery.queryKey)!;
+    expect(flattenIssues(restoredRoom as never).map((each) => each.id)).toEqual(
+      ['i1', 'i2', 'i3']
+    );
+    expect(restoredRoom.pages[0]!.issues[0]!.title).toBe('Renamed live');
+    expect(restoredRoom.pages[1]!.issues[0]!.status).toBe('TODO');
+  });
+
+  it('sorts room issues by server rank on storeIssue and deduplicates across paginated pages in flattenIssues', () => {
+    const queryClient = new QueryClient();
+    const roomQuery = roomIssuesQuery('room');
+    const i1 = { ...issue('i1', 'ENG-1'), rank: 100 } as Issue;
+    const i2 = { ...issue('i2', 'ENG-2'), rank: 200 } as Issue;
+    queryClient.setQueryData(roomQuery.queryKey, {
+      pages: [
+        { issues: [i1, i2], nextCursor: 'p2' },
+        { issues: [i2], nextCursor: null },
+      ],
+      pageParams: [undefined, 'p2'],
+    } as never);
+
+    expect(
+      flattenIssues(queryClient.getQueryData(roomQuery.queryKey)).map(
+        (each) => each.id
+      )
+    ).toEqual(['i1', 'i2']);
+
+    storeIssue(queryClient, { ...i2, revision: 4, rank: 50 } as Issue);
+    expect(
+      flattenIssues(queryClient.getQueryData(roomQuery.queryKey)).map(
+        (each) => each.id
+      )
+    ).toEqual(['i2', 'i1']);
   });
 });

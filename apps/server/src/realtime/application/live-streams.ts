@@ -29,7 +29,7 @@ const MESSAGE_COLUMNS = [
 ]
   // Raw rows carry database column names; the client parses them with `MessageSchema`.
   .map((column) =>
-    column === 'channelId' ? '"channelId" AS "roomId"' : `"${column}"`
+    column === 'channelId' ? 'm."channelId" AS "roomId"' : `m."${column}"`
   )
   .join(', ');
 
@@ -60,14 +60,14 @@ export function queryFor(stream: LiveStream, viewer: StreamViewer): LiveQuery {
       };
     case 'conversation':
       return {
-        sql: `SELECT ${MESSAGE_COLUMNS} FROM "Message" WHERE "channelId" = $1 AND ("parentId" IS NULL OR "alsoSentToChannel") AND "updatedAt" >= $2`,
+        sql: `SELECT ${MESSAGE_COLUMNS}, i."assigneeId" AS "issueAssigneeId" FROM "Message" m LEFT JOIN "Issue" i ON i."id" = m."issueId" WHERE m."channelId" = $1 AND (m."parentId" IS NULL OR m."alsoSentToChannel") AND m."updatedAt" >= $2`,
         parameters: [stream.roomId, stream.since],
       };
     case 'thread':
       // The root rides along so its edits and reactions reach the open panel. `roomId` stays in the
       // predicate, so a `parentId` from another channel matches nothing.
       return {
-        sql: `SELECT ${MESSAGE_COLUMNS} FROM "Message" WHERE "channelId" = $1 AND ("parentId" = $2 OR "id" = $2) AND "updatedAt" >= $3`,
+        sql: `SELECT ${MESSAGE_COLUMNS}, i."assigneeId" AS "issueAssigneeId" FROM "Message" m LEFT JOIN "Issue" i ON i."id" = m."issueId" WHERE m."channelId" = $1 AND (m."parentId" = $2 OR m."id" = $2) AND m."updatedAt" >= $3`,
         parameters: [stream.roomId, stream.parentId, stream.since],
       };
     case 'typing':

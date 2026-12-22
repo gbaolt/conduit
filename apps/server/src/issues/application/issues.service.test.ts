@@ -124,6 +124,190 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     const roomState = (id: string) =>
       prisma.room.findUniqueOrThrow({ where: { id } });
 
+    it('saves relative order, moves across statuses atomically, and inserts new issues at the top', async () => {
+      const roomId = await channel('ORDER');
+      const a = await service.create(alice, request(roomId));
+      const b = await service.create(alice, request(roomId));
+      const c = await service.create(alice, request(roomId));
+      const ids = async (status: IssueFields['status']) =>
+        (
+          await service.list(
+            alice,
+            ListIssuesInputSchema.parse({
+              scope: 'room',
+              roomId,
+              filters: { status },
+            })
+          )
+        ).issues.map((issue) => issue.id);
+      expect(await ids('BACKLOG')).toEqual([c.id, b.id, a.id]);
+      const moved = await service.update(alice, {
+        id: a.id,
+        expectedRevision: a.revision,
+        patch: { status: 'BACKLOG', position: { beforeId: b.id } },
+      });
+      expect(await ids('BACKLOG')).toEqual([c.id, a.id, b.id]);
+      expect(moved.revision).toBe(a.revision + 1);
+      await service.update(alice, {
+        id: c.id,
+        expectedRevision: c.revision,
+        patch: { status: 'BACKLOG', position: { afterId: b.id } },
+      });
+      expect(await ids('BACKLOG')).toEqual([a.id, b.id, c.id]);
+      const crossing = await service.update(alice, {
+        id: moved.id,
+        expectedRevision: moved.revision,
+        patch: { status: 'TODO', position: { top: true } },
+      });
+      const fresh = await service.create(
+        alice,
+        request(roomId, { status: 'TODO' })
+      );
+      expect(await ids('TODO')).toEqual([fresh.id, a.id]);
+      const statusOnly = await service.update(alice, {
+        id: b.id,
+        expectedRevision: b.revision,
+        patch: { status: 'TODO' },
+      });
+      expect(await ids('TODO')).toEqual([b.id, fresh.id, a.id]);
+      expect(await service.get(alice, { id: a.id })).toEqual(crossing);
+      const history = await service.history(alice, { id: a.id, limit: 30 });
+      expect(history.events[0]?.changes).toMatchObject({
+        status: { before: 'BACKLOG', after: 'TODO' },
+        rank: { before: moved.rank, after: crossing.rank },
+      });
+      expect(statusOnly.rank).toBeLessThan(fresh.rank!);
+    });
+
+    it('rejects invalid anchors without changing the issue, status, or history', async () => {
+      const roomId = await channel('ANCHOR');
+      const otherRoomId = await channel('OTHERORDER');
+      const moving = await service.create(alice, request(roomId));
+      const wrongStatus = await service.create(
+        alice,
+        request(roomId, { status: 'TODO' })
+      );
+      const wrongRoom = await service.create(alice, request(otherRoomId));
+      const deleted = await service.create(alice, request(roomId));
+      await service.delete(alice, {
+        id: deleted.id,
+        expectedRevision: deleted.revision,
+      });
+      for (const anchor of [
+        moving.id,
+        wrongStatus.id,
+        wrongRoom.id,
+        deleted.id,
+        'missing',
+      ]) {
+        await expect(
+          service.update(alice, {
+            id: moving.id,
+            expectedRevision: moving.revision,
+            patch: { status: 'BACKLOG', position: { beforeId: anchor } },
+          })
+        ).rejects.toMatchObject({ code: 'INVALID_POSITION' });
+      }
+      await expect(
+        service.update(alice, {
+          id: moving.id,
+          expectedRevision: moving.revision,
+          patch: { status: 'DONE', position: { afterId: wrongStatus.id } },
+        })
+      ).rejects.toMatchObject({ code: 'INVALID_POSITION' });
+      expect(await service.get(alice, { id: moving.id })).toEqual(moving);
+      expect(
+        (await service.history(alice, { id: moving.id, limit: 30 })).events
+      ).toHaveLength(1);
+    });
+
+    it('serializes concurrent moves while rebalancing an exhausted rank gap', async () => {
+      const roomId = await channel('PRECISION');
+      const issues = [];
+      for (let i = 0; i < 4; i++)
+        issues.push(await service.create(alice, request(roomId)));
+      const [a, b, c, d] = issues;
+      const ranks = [1, 1 + Number.EPSILON, 100, 200];
+      for (let i = 0; i < issues.length; i++) {
+        await prisma.issue.update({
+          where: { id: issues[i]!.id },
+          data: { rank: ranks[i] },
+        });
+      }
+      await Promise.all(
+        [c!, d!].map((issue) =>
+          service.update(alice, {
+            id: issue.id,
+            expectedRevision: issue.revision,
+            patch: { status: 'BACKLOG', position: { beforeId: b!.id } },
+          })
+        )
+      );
+      const page = await service.list(
+        alice,
+        ListIssuesInputSchema.parse({ scope: 'room', roomId })
+      );
+      expect(page.issues.map((issue) => issue.id)).toEqual([
+        a!.id,
+        expect.any(String),
+        expect.any(String),
+        b!.id,
+      ]);
+      expect(new Set(page.issues.map((issue) => issue.id))).toEqual(
+        new Set(issues.map((issue) => issue.id))
+      );
+      expect(new Set(page.issues.map((issue) => issue.rank)).size).toBe(4);
+      for (let i = 1; i < page.issues.length; i++) {
+        expect(page.issues[i]!.rank).toBeGreaterThan(page.issues[i - 1]!.rank!);
+      }
+      const current = page.issues[1]!;
+      const racing = await Promise.allSettled(
+        [0, 1].map(() =>
+          service.update(alice, {
+            id: current.id,
+            expectedRevision: current.revision,
+            patch: { status: 'BACKLOG', position: { top: true } },
+          })
+        )
+      );
+      expect(
+        racing.filter((result) => result.status === 'fulfilled')
+      ).toHaveLength(1);
+      expect(
+        racing.filter((result) => result.status === 'rejected')
+      ).toMatchObject([{ reason: { code: 'ISSUE_CONFLICT' } }]);
+    });
+
+    it('paginates tied ranks and timestamps without duplicates or omissions', async () => {
+      const roomId = await channel('RANKPAGE');
+      const issues = [];
+      for (let i = 0; i < 3; i++)
+        issues.push(await service.create(alice, request(roomId)));
+      await prisma.issue.updateMany({
+        where: { roomId },
+        data: { rank: 10, createdAt: new Date('2026-01-01T00:00:00Z') },
+      });
+      const ids: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await service.list(alice, {
+          scope: 'room',
+          roomId,
+          limit: 1,
+          cursor,
+        });
+        ids.push(...page.issues.map((issue) => issue.id));
+        cursor = page.nextCursor ?? undefined;
+        expect(ids.length).toBeLessThanOrEqual(issues.length);
+      } while (cursor);
+      expect(ids).toEqual(
+        issues
+          .map((issue) => issue.id)
+          .sort()
+          .reverse()
+      );
+    });
+
     it('reserves one normalized workspace prefix and leaves the losing room untouched', async () => {
       const rooms = await Promise.all([room('first'), room('second')]);
       const results = await Promise.allSettled(
@@ -157,6 +341,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         service.create(alice, first),
       ]);
       expect([a.key, b.key].sort()).toEqual(['RUN-1', 'RUN-2']);
+      expect(a.rank).toBeTypeOf('number');
+      expect(b.rank).not.toBe(a.rank);
       expect(retry).toEqual(a);
       expect((await roomState(roomId)).issueCounter).toBe(2);
       expect(await prisma.message.count({ where: { roomId } })).toBe(2);

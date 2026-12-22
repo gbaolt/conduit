@@ -75,28 +75,34 @@ it('links to the channel from any other page, and reads no assignee as Unassigne
   expect(screen.getByText('Unassigned')).toBeTruthy();
 });
 
-it("shows the assignee's picture, or an initial when two members share the name", () => {
-  const maya = { name: 'Maya Chen', image: '/maya.png' };
-  const ui = (
-    <NuqsTestingAdapter>
-      <IssueCard roomId="r1" card={card} />
-    </NuqsTestingAdapter>
-  );
+it("shows the assignee's picture by id even when two members share a name", () => {
+  const members = [
+    { userId: 'u1', name: 'Maya Chen', image: '/maya-one.png' },
+    {
+      userId: 'u2',
+      name: 'Maya Chen',
+      image: '/maya-two.png',
+      status: 'deactivated' as const,
+    },
+  ];
 
-  const { unmount } = render(ui, {
-    wrapper: wrapper([{ ...maya, userId: 'u1' }]),
-  });
+  const { unmount } = render(
+    <NuqsTestingAdapter>
+      <IssueCard roomId="r1" card={card} assigneeId="u1" />
+    </NuqsTestingAdapter>,
+    { wrapper: wrapper(members) }
+  );
   expect(
     screen.getByRole('img', { name: 'User avatar' }).getAttribute('src')
-  ).toContain('maya.png');
+  ).toContain('maya-one.png');
   unmount();
 
-  render(ui, {
-    wrapper: wrapper([
-      { ...maya, userId: 'u1' },
-      { ...maya, userId: 'u2', status: 'deactivated' },
-    ]),
-  });
+  render(
+    <NuqsTestingAdapter>
+      <IssueCard roomId="r1" card={card} />
+    </NuqsTestingAdapter>,
+    { wrapper: wrapper(members) }
+  );
   expect(screen.queryByRole('img', { name: 'User avatar' })).toBeNull();
   expect(screen.getByText('M')).toBeTruthy();
 });

@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '@/infrastructure/database/prisma.service';
 import type { SavedMessagesRepository } from '@/messages/domain/saved-messages.repository';
 
-import { toMessage } from './prisma-messages.repository';
+import { messageIssueInclude, toMessage } from './prisma-messages.repository';
 
 /** A member's bookmarks. The primary key on `(userId, messageId)` keeps each message saved once. */
 @Injectable()
@@ -35,7 +35,10 @@ export class PrismaSavedMessagesRepository implements SavedMessagesRepository {
       },
       include: {
         message: {
-          include: { room: { select: { name: true, kind: true } } },
+          include: {
+            room: { select: { name: true, kind: true } },
+            ...messageIssueInclude,
+          },
         },
       },
       orderBy: [{ savedAt: 'desc' }, { messageId: 'desc' }],

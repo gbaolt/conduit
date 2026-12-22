@@ -23,7 +23,13 @@ import { markForSearch } from '@/search/infrastructure/mark-for-search';
 import { attachFiles } from './attach-files';
 import { softDeleteMessages } from './soft-delete-messages';
 
-type MessageRow = Prisma.MessageGetPayload<object>;
+export const messageIssueInclude = {
+  issue: { select: { assigneeId: true } },
+} as const;
+
+type MessageRow = Prisma.MessageGetPayload<object> & {
+  issue?: { assigneeId: string | null } | null;
+};
 
 export function toMessage(row: MessageRow): Message {
   return {
@@ -33,6 +39,7 @@ export function toMessage(row: MessageRow): Message {
     clientId: row.clientId,
     parentId: row.parentId,
     issueId: row.issueId,
+    issueAssigneeId: row.issue?.assigneeId ?? null,
     alsoSentToChannel: row.alsoSentToChannel,
     body: row.body,
     mentionedUserIds: row.mentionedUserIds,
@@ -112,6 +119,7 @@ export class PrismaMessagesRepository implements MessagesRepository {
             : {},
         ],
       },
+      include: messageIssueInclude,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: page.limit + 1,
     });
@@ -149,6 +157,7 @@ export class PrismaMessagesRepository implements MessagesRepository {
           ],
         }),
       },
+      include: messageIssueInclude,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: page.limit + 1,
     });
@@ -248,7 +257,10 @@ export class PrismaMessagesRepository implements MessagesRepository {
   }
 
   async find(messageId: string) {
-    const row = await this.db.message.findUnique({ where: { id: messageId } });
+    const row = await this.db.message.findUnique({
+      where: { id: messageId },
+      include: messageIssueInclude,
+    });
     return row && toMessage(row);
   }
 
@@ -523,6 +535,7 @@ export class PrismaMessagesRepository implements MessagesRepository {
       await tx.$queryRaw`SELECT "id" FROM "Message" WHERE "id" = ${messageId} FOR UPDATE`;
       const row = await tx.message.findUniqueOrThrow({
         where: { id: messageId },
+        include: messageIssueInclude,
       });
 
       const current = row.reactions as ReactionSummary;
@@ -539,6 +552,7 @@ export class PrismaMessagesRepository implements MessagesRepository {
         await tx.message.update({
           where: { id: messageId },
           data: { reactions: next },
+          include: messageIssueInclude,
         })
       );
     });
@@ -550,6 +564,7 @@ export class PrismaMessagesRepository implements MessagesRepository {
       data: pinnedById
         ? { pinnedAt: new Date(), pinnedById }
         : { pinnedAt: null, pinnedById: null },
+      include: messageIssueInclude,
     });
     return toMessage(row);
   }
@@ -569,6 +584,7 @@ export class PrismaMessagesRepository implements MessagesRepository {
   async listPinned(roomId: string) {
     const rows = await this.db.message.findMany({
       where: { roomId, pinnedAt: { not: null }, deletedAt: null },
+      include: messageIssueInclude,
       orderBy: [{ pinnedAt: 'desc' }, { id: 'desc' }],
     });
     return rows.map(toMessage);

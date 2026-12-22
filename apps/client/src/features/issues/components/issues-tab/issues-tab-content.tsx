@@ -73,6 +73,7 @@ export function IssuesTabContent({
           selectedKey={selectedKey}
           onOpen={onOpen}
           canEdit={canEdit}
+          reorderable={canEdit}
         />
       )}
       <IssueListLoadMore query={query} />

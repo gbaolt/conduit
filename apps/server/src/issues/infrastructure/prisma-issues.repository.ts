@@ -39,6 +39,13 @@ import type {
   IssuesRepository,
   IssuesSession,
 } from '../domain/issues.repository';
+import {
+  issueCursor,
+  issueCursorWhere,
+  issueOrder,
+  issueSide,
+  rankBetween,
+} from './issue-order';
 
 const include = {
   room: { select: { issuePrefix: true } },
@@ -60,6 +67,7 @@ function toIssue(row: IssueRow): Issue {
     title: row.title,
     description: row.description,
     status: row.status,
+    rank: row.rank,
     priority: row.priority,
     assigneeId: row.assigneeId,
     dueDate: row.dueDate?.toISOString().slice(0, 10) ?? null,
@@ -124,38 +132,6 @@ function termWhere(term: string): Prisma.IssueWhereInput {
   };
 }
 
-function cursorOf(issue: Issue) {
-  return Buffer.from(
-    JSON.stringify([issue.createdAt.toISOString(), issue.id])
-  ).toString('base64url');
-}
-
-function cursorWhere(cursor?: string): Prisma.IssueWhereInput {
-  if (!cursor) return {};
-  try {
-    const parsed: unknown = JSON.parse(
-      Buffer.from(cursor, 'base64url').toString()
-    );
-    if (
-      !Array.isArray(parsed) ||
-      parsed.length !== 2 ||
-      typeof parsed[0] !== 'string' ||
-      typeof parsed[1] !== 'string'
-    )
-      throw new Error('cursor');
-    const createdAt = new Date(parsed[0]);
-    if (!Number.isFinite(createdAt.getTime())) throw new Error('cursor');
-    return {
-      OR: [
-        { createdAt: { lt: createdAt } },
-        { createdAt, id: { lt: parsed[1] } },
-      ],
-    };
-  } catch {
-    throw issueError('NOT_FOUND');
-  }
-}
-
 const asJson = (changes: IssueChanges): Prisma.InputJsonObject =>
   JSON.parse(JSON.stringify(changes)) as Prisma.InputJsonObject;
 const date = (value: string | null) =>
@@ -163,6 +139,12 @@ const date = (value: string | null) =>
 
 class PrismaIssuesSession implements IssuesSession {
   constructor(private readonly tx: Prisma.TransactionClient) {}
+
+  async lockOrder(roomId: string) {
+    const key = `issue-order:${roomId}`;
+    await this.tx
+      .$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+  }
 
   async role(scope: IssueScope): Promise<WorkspaceRole | null> {
     const member = await this.tx.member.findFirst({
@@ -227,6 +209,11 @@ class PrismaIssuesSession implements IssuesSession {
     room: IssueRoom;
     workspaceRole: WorkspaceRole | null;
   } | null> {
+    // Rebalancing can update peers, so take the room lock before any issue or message lock.
+    await this.tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtextextended('issue-order:' || "channelId", 0))
+      FROM "Issue" WHERE "id" = ${id} AND "organizationId" = ${scope.organizationId}
+    `;
     type WriteLoadRow = {
       id: string;
       roomId: string;
@@ -237,6 +224,7 @@ class PrismaIssuesSession implements IssuesSession {
       title: string;
       description: string;
       status: Issue['status'];
+      rank: number;
       priority: Issue['priority'];
       assigneeId: string | null;
       dueDate: Date | null;
@@ -277,6 +265,7 @@ class PrismaIssuesSession implements IssuesSession {
         i."title",
         i."description",
         i."status",
+        i."rank",
         i."priority",
         i."assigneeId",
         i."dueDate",
@@ -381,6 +370,7 @@ class PrismaIssuesSession implements IssuesSession {
           title: row.title,
           description: row.description,
           status: row.status,
+          rank: row.rank,
           priority: row.priority,
           assigneeId: row.assigneeId,
           dueDate: row.dueDate
@@ -582,7 +572,7 @@ class PrismaIssuesSession implements IssuesSession {
       roomId: input.scope === 'room' ? input.roomId : undefined,
       creatorId: input.scope === 'created' ? scope.userId : undefined,
       AND: [
-        cursorWhere(input.cursor),
+        issueCursorWhere(input.cursor),
         ...(input.scope === 'assigned' ? [{ assigneeId: scope.userId }] : []),
         ...(input.scope === 'unassigned' ? [{ assigneeId: null }] : []),
         ...(filters?.assigneeId !== undefined
@@ -610,14 +600,14 @@ class PrismaIssuesSession implements IssuesSession {
     const rows = await this.tx.issue.findMany({
       where,
       include,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: issueOrder,
       take: input.limit + 1,
     });
     const issues = rows.slice(0, input.limit).map(toIssue);
     return {
       issues,
       nextCursor:
-        rows.length > input.limit ? cursorOf(issues[issues.length - 1]!) : null,
+        rows.length > input.limit ? issueCursor(rows[input.limit - 1]!) : null,
     };
   }
 
@@ -682,12 +672,78 @@ class PrismaIssuesSession implements IssuesSession {
     return `${issue.key} ${issue.title}\nStatus: ${issue.status}\nAssignee: ${assignee?.name ?? 'Unassigned'}`;
   }
 
+  private async rank(
+    scope: IssueScope,
+    roomId: string,
+    status: Issue['status'],
+    position: NonNullable<UpdateIssueInput['patch']['position']>,
+    movingId?: string
+  ): Promise<number> {
+    const where: Prisma.IssueWhereInput = {
+      organizationId: scope.organizationId,
+      roomId,
+      status,
+      deletedAt: null,
+      id: movingId ? { not: movingId } : undefined,
+    };
+    const select = { rank: true, createdAt: true, id: true } as const;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let lower: number | null = null;
+      let upper: number | null;
+      if ('top' in position) {
+        const first = await this.tx.issue.findFirst({
+          where,
+          orderBy: issueOrder,
+          select,
+        });
+        upper = first?.rank ?? null;
+      } else {
+        const before = 'beforeId' in position;
+        const anchorId = before ? position.beforeId : position.afterId;
+        const anchor = await this.tx.issue.findFirst({
+          where: { AND: [where, { id: anchorId }] },
+          select,
+        });
+        if (!anchor) throw issueError('INVALID_POSITION');
+        const neighbor = await this.tx.issue.findFirst({
+          where: {
+            AND: [where, issueSide(anchor, before ? 'before' : 'after')],
+          },
+          orderBy: before
+            ? [{ rank: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }]
+            : issueOrder,
+          select,
+        });
+        lower = before ? (neighbor?.rank ?? null) : anchor.rank;
+        upper = before ? anchor.rank : (neighbor?.rank ?? null);
+      }
+      const rank = rankBetween(lower, upper);
+      if (rank !== null) return rank;
+      await this.tx.$executeRaw`
+        WITH ordered AS (
+          SELECT "id", row_number() OVER (ORDER BY "rank", "createdAt" DESC, "id" DESC) * 1024.0 AS rank
+          FROM "Issue"
+          WHERE "organizationId" = ${scope.organizationId}
+            AND "channelId" = ${roomId} AND "status" = ${status}::"IssueStatus"
+            AND "deletedAt" IS NULL
+            AND (${movingId ?? null}::text IS NULL OR "id" <> ${movingId ?? null})
+        )
+        UPDATE "Issue" SET "rank" = ordered.rank FROM ordered WHERE "Issue"."id" = ordered."id"
+      `;
+    }
+    throw new Error('Could not allocate an issue rank after rebalancing.');
+  }
+
   async create(
     scope: IssueScope,
     input: CreateIssueInput,
     requestHash: string,
     changes: IssueChanges
   ) {
+    const rank = await this.rank(scope, input.roomId, input.fields.status, {
+      top: true,
+    });
+    changes.rank = { before: null, after: rank };
     const room = await this.tx.room.update({
       where: { id: input.roomId },
       data: { issueCounter: { increment: 1 } },
@@ -697,6 +753,7 @@ class PrismaIssuesSession implements IssuesSession {
     const row = await this.tx.issue.create({
       data: {
         ...fields,
+        rank,
         dueDate: date(fields.dueDate),
         number: room.issueCounter,
         organizationId: scope.organizationId,
@@ -745,9 +802,22 @@ class PrismaIssuesSession implements IssuesSession {
   async update(
     scope: IssueScope,
     input: UpdateIssueInput,
-    changes: IssueChanges
+    changes: IssueChanges,
+    issue: Issue
   ) {
-    const { labels, dueDate, ...patch } = input.patch;
+    const { labels, dueDate, position, ...patch } = input.patch;
+    const status = patch.status ?? issue.status;
+    const rank =
+      position || status !== issue.status
+        ? await this.rank(
+            scope,
+            issue.roomId,
+            status,
+            position ?? { top: true },
+            issue.id
+          )
+        : undefined;
+    if (rank !== undefined) changes.rank = { before: issue.rank, after: rank };
     const now = new Date();
     const sets: Prisma.Sql[] = [
       Prisma.sql`"revision" = "revision" + 1`,
@@ -759,6 +829,7 @@ class PrismaIssuesSession implements IssuesSession {
       sets.push(Prisma.sql`"description" = ${patch.description}`);
     if (patch.status !== undefined)
       sets.push(Prisma.sql`"status" = ${patch.status}::"IssueStatus"`);
+    if (rank !== undefined) sets.push(Prisma.sql`"rank" = ${rank}`);
     if (patch.priority !== undefined)
       sets.push(Prisma.sql`"priority" = ${patch.priority}::"IssuePriority"`);
     if (patch.assigneeId !== undefined)
@@ -777,6 +848,7 @@ class PrismaIssuesSession implements IssuesSession {
       title: string;
       description: string;
       status: Issue['status'];
+      rank: number;
       priority: Issue['priority'];
       assigneeId: string | null;
       dueDate: Date | null;
@@ -803,6 +875,7 @@ class PrismaIssuesSession implements IssuesSession {
           "title",
           "description",
           "status",
+          "rank",
           "priority",
           "assigneeId",
           "dueDate",
@@ -854,6 +927,7 @@ class PrismaIssuesSession implements IssuesSession {
         m."title",
         m."description",
         m."status",
+        m."rank",
         m."priority",
         m."assigneeId",
         m."dueDate",
@@ -894,6 +968,7 @@ class PrismaIssuesSession implements IssuesSession {
       title: row.title,
       description: row.description,
       status: row.status,
+      rank: row.rank,
       priority: row.priority,
       assigneeId: row.assigneeId,
       dueDate: row.dueDate
