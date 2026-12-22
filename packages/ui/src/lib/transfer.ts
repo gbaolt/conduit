@@ -15,21 +15,32 @@ export type TransferChange = {
   key: string;
   from: string;
   to: string;
+  index: number;
   cancel: () => void;
+};
+
+/** Where the moving item currently sits in the draft. */
+export type TransferPlacement = {
+  list: string;
+  index: number;
+  key: string;
 };
 
 type Options = {
   value: TransferLists;
   items: Named[];
   lists: Named[];
+  /** Whether items may also reorder within their own list. */
+  reorder?: boolean;
   accepts: (key: string, list: string) => boolean;
   onValueChange: (value: TransferLists, details: TransferChange) => void;
 };
 
-const sync = ({ value, items, lists, accepts }: Options) => ({
+const sync = ({ value, items, lists, reorder = false, accepts }: Options) => ({
   value,
   items,
   lists,
+  reorder,
   accepts,
 });
 
@@ -53,6 +64,7 @@ export const transferLists = definePrimitive({
     value: 'value',
     items: 'list',
     lists: 'list',
+    reorder: 'boolean',
     accepts: 'action',
     onValueChange: 'callback',
   },
@@ -74,9 +86,9 @@ export const transferLists = definePrimitive({
       accepts: (key, list) => context.store.get().accepts(key, list),
       label: (key) => label(context.store.get().items, key),
       listLabel: (list) => label(context.store.get().lists, list),
-      set: (value, { reason, event, key, from, to }) =>
+      set: (value, { reason, event, key, from, to, index }) =>
         (reason !== 'drag' || context.store.get().hovered === to) &&
-        change('value', value, { reason, event, key, from, to }),
+        change('value', value, { reason, event, key, from, to, index }),
     });
 
     let stopTracking = () => {};
@@ -137,12 +149,22 @@ export const transferLists = definePrimitive({
       },
       /** The list a dragging pointer would drop the item on, or null. */
       over(state: TransferListsState) {
-        const { moving, hovered } = state;
+        const { moving, hovered, reorder } = state;
         if (!moving?.pointer || !moving.keys.length || !hovered) return null;
-        return hovered !== moving.from &&
+        return (reorder || hovered !== moving.from) &&
           listOf(moving.lists, moving.key) === hovered
           ? hovered
           : null;
+      },
+      /** Where the moving item currently sits in the draft, or null when nothing is moving. */
+      placement(state: TransferListsState): TransferPlacement | null {
+        const { moving, hovered } = state;
+        if (!moving || !moving.keys.length) return null;
+        const list = listOf(moving.lists, moving.key);
+        if (!list) return null;
+        if (moving.pointer && hovered !== list) return null;
+        const index = moving.lists[list]!.indexOf(moving.key);
+        return index >= 0 ? { list, index, key: moving.key } : null;
       },
       // The bridge keeps only an item's value and label, so the label says where the item is and may go.
       items: () => {
@@ -160,17 +182,22 @@ export const transferLists = definePrimitive({
           };
         });
       },
-      move(key: string, list: string) {
-        const { value, lists, accepts } = context.store.get();
+      move(key: string, list: string, index?: number) {
+        const { value, lists, reorder, accepts } = context.store.get();
         const from = listOf(value, key);
         if (!from || !lists.some((one) => one.value === list))
           throw new Error('Choose an item and a list from the snapshot.');
-        if (from === list) return;
-        if (!accepts(key, list))
+        const targetIndex = index ?? value[list]?.length ?? 0;
+        if (
+          from === list &&
+          (!reorder || value[from]?.indexOf(key) === targetIndex)
+        )
+          return;
+        if (from !== list && !accepts(key, list))
           throw new Error(
             `${label(lists, list)} does not take ${label(context.store.get().items, key)}.`
           );
-        if (!transfer.move(key, list, value[list]?.length ?? 0))
+        if (!transfer.move(key, list, targetIndex))
           throw new Error('Cannot move that item.');
       },
     };
