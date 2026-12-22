@@ -15,9 +15,13 @@ describe('queryFor', () => {
       const { sql } = queryFor(stream, viewer);
       const selected = sql.slice('SELECT '.length, sql.indexOf(' FROM'));
 
-      expect(selected).toContain('"channelId" AS "roomId"');
-      expect(selected.split(', ')).toContain('"issueId"');
+      expect(selected).toContain('m."channelId" AS "roomId"');
+      expect(selected.split(', ')).toContain('m."issueId"');
+      expect(selected.split(', ')).toContain(
+        'i."assigneeId" AS "issueAssigneeId"'
+      );
       expect(selected.split(', ')).not.toContain('"roomId"');
+      expect(sql).toContain('LEFT JOIN "Issue" i ON i."id" = m."issueId"');
     }
   );
 

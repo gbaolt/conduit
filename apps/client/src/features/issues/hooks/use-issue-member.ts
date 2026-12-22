@@ -36,11 +36,17 @@ export function useIssueMember(roomId: string, userId: string | null) {
 }
 
 /**
- * The member an issue card names. The card's text holds no user id, so a name that two members share, deactivated
- * ones included, finds nobody.
+ * The member an issue card assigns. Uses `assigneeId` from the message's issue relation so two members with the
+ * same name still resolve to the right picture. Falls back to a unique name match only when no id was sent.
  */
-export function useIssueMemberByName(name: string | null) {
+export function useIssueCardAssignee(
+  assigneeId: string | null | undefined,
+  name: string | null
+) {
   const { data: members } = useWorkspaceMembers();
+  if (assigneeId) {
+    return members?.find((member) => member.userId === assigneeId);
+  }
   if (!name) return undefined;
   const matches = members?.filter((member) => member.name === name);
   return matches?.length === 1 ? matches[0] : undefined;

@@ -5,7 +5,7 @@ import { IconExternalLink } from '@tabler/icons-react';
 
 import { UserAvatar } from '@/components/user-avatar';
 
-import { useIssueMemberByName } from '../hooks/use-issue-member';
+import { useIssueCardAssignee } from '../hooks/use-issue-member';
 import type { IssueCard as IssueCardData } from '../lib/issue-card';
 import { issueStatusLabels } from '../lib/issue-fields';
 import { IssueLink } from './issue-link';
@@ -18,12 +18,14 @@ import { IssueStatusIcon } from './issue-status-icon';
 export function IssueCard({
   roomId,
   card,
+  assigneeId,
 }: {
   roomId: string;
   card: IssueCardData;
+  assigneeId?: string | null;
 }) {
   const status = issueStatusLabels[card.status];
-  const assignee = useIssueMemberByName(card.assignee);
+  const assignee = useIssueCardAssignee(assigneeId, card.assignee);
 
   return (
     <Card

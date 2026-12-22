@@ -77,9 +77,17 @@ function fixture() {
 }
 
 describe('PrismaMessagesRepository issue threads', () => {
-  it('projects the issue id on ordinary messages', () => {
-    expect(toMessage(row({ issueId: 'issue' })).issueId).toBe('issue');
-    expect(toMessage(row()).issueId).toBeNull();
+  it('projects the issue id and assignee id on ordinary messages', () => {
+    expect(
+      toMessage({
+        ...row({ issueId: 'issue' }),
+        issue: { assigneeId: 'assignee-1' },
+      })
+    ).toMatchObject({ issueId: 'issue', issueAssigneeId: 'assignee-1' });
+    expect(toMessage(row())).toMatchObject({
+      issueId: null,
+      issueAssigneeId: null,
+    });
   });
 
   it('preserves normal reply insertion when the parent is not an issue root', async () => {
