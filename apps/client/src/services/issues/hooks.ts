@@ -15,7 +15,6 @@ import { channelsQuery } from '@/services/channels/queries';
 import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 
-import type { UpdateIssueOrderInput } from './order';
 import {
   applyIssuePatch,
   patchCachedIssue,
@@ -82,12 +81,7 @@ export function conflictOf(error: unknown): Issue | null {
 export function useUpdateIssue() {
   const queryClient = useQueryClient();
 
-  return useMutation<
-    Issue,
-    Error,
-    UpdateIssueOrderInput,
-    { rollback: () => void }
-  >({
+  return useMutation<Issue, Error, UpdateIssueInput, { rollback: () => void }>({
     mutationKey: orpc.issues.update.mutationKey(),
     retry: false,
     // One save at a time, so a quick second edit does not race the first and conflict with it.
@@ -97,11 +91,10 @@ export function useUpdateIssue() {
         input.id,
         input.expectedRevision
       );
-      // Local compatibility cast until @conduit/contract exports patch.position.
       const issue = await client.issues.update({
         ...input,
         expectedRevision,
-      } as UpdateIssueInput);
+      });
       recordOwnRevision(input.id, expectedRevision, issue.revision);
       return issue;
     },
@@ -117,7 +110,7 @@ export function useUpdateIssue() {
           mutationKey: orpc.issues.update.mutationKey(),
           status: 'pending',
         })
-        .map((mutation) => mutation.state.variables as UpdateIssueOrderInput)
+        .map((mutation) => mutation.state.variables as UpdateIssueInput)
         .filter((each) => each && each !== input && each.id === issue.id);
       const shown = pending.reduce(
         (current, each) => applyIssuePatch(current, each.patch),

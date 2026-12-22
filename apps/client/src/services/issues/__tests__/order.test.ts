@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   capturePositionAnchor,
-  issueRank,
-  type IssueWithRank,
   positionForDrop,
   repackIssuePages,
   repositionIssue,
@@ -16,7 +14,7 @@ const make = (
   id: string,
   status: Issue['status'] = 'TODO',
   rank?: number
-): IssueWithRank =>
+): Issue =>
   ({
     id,
     key: `ENG-${id}`,
@@ -24,7 +22,7 @@ const make = (
     status,
     revision: 1,
     ...(rank !== undefined ? { rank } : {}),
-  }) as unknown as IssueWithRank;
+  }) as Issue;
 
 describe('positionForDrop', () => {
   it('returns { top: true } when dropping into an empty status', () => {
@@ -74,11 +72,11 @@ describe('repositionIssue and restoreIssuePosition', () => {
 
     const toTop = repositionIssue(initial, initial[2]!, { beforeId: 'a' });
     expect(toTop.issues.map((each) => each.id)).toEqual(['c', 'a', 'b']);
-    expect(issueRank(toTop.placed)).toBeLessThan(100);
+    expect(toTop.placed.rank).toBeLessThan(100);
 
     const toMiddle = repositionIssue(initial, initial[0]!, { afterId: 'b' });
     expect(toMiddle.issues.map((each) => each.id)).toEqual(['b', 'a', 'c']);
-    expect(issueRank(toMiddle.placed)).toBe(250);
+    expect(toMiddle.placed.rank).toBe(250);
 
     const toEmpty = repositionIssue(
       initial,
@@ -86,7 +84,7 @@ describe('repositionIssue and restoreIssuePosition', () => {
       { top: true }
     );
     expect(toEmpty.issues[0]!.id).toBe('b');
-    expect(issueRank(toEmpty.placed)).toBeLessThan(100);
+    expect(toEmpty.placed.rank).toBeLessThan(100);
   });
 
   it('reorders and restores legacy unranked issues without inventing a rank', () => {
@@ -94,11 +92,11 @@ describe('repositionIssue and restoreIssuePosition', () => {
     const anchor = capturePositionAnchor(initial, 'c')!;
     const moved = repositionIssue(initial, initial[2]!, { beforeId: 'a' });
     expect(moved.issues.map((each) => each.id)).toEqual(['c', 'a', 'b']);
-    expect(issueRank(moved.placed)).toBeUndefined();
+    expect(moved.placed.rank).toBeUndefined();
 
     const restored = restoreIssuePosition(moved.issues, moved.placed, anchor);
     expect(restored.map((each) => each.id)).toEqual(['a', 'b', 'c']);
-    expect(issueRank(restored[2]!)).toBeUndefined();
+    expect(restored[2]!.rank).toBeUndefined();
   });
 });
 

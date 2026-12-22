@@ -1,23 +1,7 @@
 import type { Issue, UpdateIssueInput } from '@conduit/contract';
 
-/** Where an issue moves relative to its neighbours in the target status, or to the top of an empty status. */
-export type IssuePosition =
-  | { beforeId: string }
-  | { afterId: string }
-  | { top: true };
-
-/** Compatibility view of an issue with the backend's optional ascending rank. */
-export type IssueWithRank = Issue & { rank?: number };
-
-/** An issue update patch that may also carry a manual order position. */
-export type IssueOrderPatch = UpdateIssueInput['patch'] & {
-  position?: IssuePosition;
-};
-
-/** Input for updating an issue, including optional manual positioning. */
-export type UpdateIssueOrderInput = Omit<UpdateIssueInput, 'patch'> & {
-  patch: IssueOrderPatch;
-};
+export type IssueOrderPatch = UpdateIssueInput['patch'];
+export type IssuePosition = NonNullable<IssueOrderPatch['position']>;
 
 export type IssuePositionAnchor = {
   index: number;
@@ -25,24 +9,6 @@ export type IssuePositionAnchor = {
   afterId?: string;
   rank?: number;
 };
-
-/** Reads the finite numeric rank from an issue, or undefined for legacy unranked payloads. */
-export function issueRank(issue: Issue): number | undefined {
-  const rank = (issue as IssueWithRank).rank;
-  return typeof rank === 'number' && Number.isFinite(rank) ? rank : undefined;
-}
-
-/** Returns a copy of `issue` with `rank` set, or without `rank` when undefined. */
-export function withIssueRank(issue: Issue, rank: number | undefined): Issue {
-  if (rank === undefined) {
-    if (!('rank' in issue)) return issue;
-    const copy = { ...(issue as IssueWithRank) };
-    delete copy.rank;
-    return copy;
-  }
-  const ranked: IssueWithRank = { ...(issue as IssueWithRank), rank };
-  return ranked;
-}
 
 /**
  * Computes the server position command for dropping `movedId` at `targetIndex` in a status list.
@@ -64,10 +30,10 @@ export function positionForDrop(
  * Stably sorts room issues by ascending `rank`. Legacy payloads without ranks keep their server order.
  */
 export function sortRoomIssues(issues: readonly Issue[]): Issue[] {
-  if (!issues.some((each) => issueRank(each) !== undefined)) return [...issues];
+  if (!issues.some((each) => each.rank !== undefined)) return [...issues];
   return [...issues].sort((a, b) => {
-    const rankA = issueRank(a) ?? Number.POSITIVE_INFINITY;
-    const rankB = issueRank(b) ?? Number.POSITIVE_INFINITY;
+    const rankA = a.rank ?? Number.POSITIVE_INFINITY;
+    const rankB = b.rank ?? Number.POSITIVE_INFINITY;
     return rankA - rankB;
   });
 }
@@ -76,8 +42,8 @@ function optimisticRankBetween(
   prev: Issue | undefined,
   next: Issue | undefined
 ): number | undefined {
-  const prevRank = prev ? issueRank(prev) : undefined;
-  const nextRank = next ? issueRank(next) : undefined;
+  const prevRank = prev?.rank;
+  const nextRank = next?.rank;
   if (prevRank !== undefined && nextRank !== undefined && prevRank < nextRank)
     return (prevRank + nextRank) / 2;
   if (nextRank !== undefined) return nextRank - 1;
@@ -96,7 +62,7 @@ export function capturePositionAnchor(
     index,
     beforeId: issues[index + 1]?.id,
     afterId: issues[index - 1]?.id,
-    rank: issueRank(issues[index]!),
+    rank: issues[index]!.rank,
   };
 }
 
@@ -126,7 +92,7 @@ export function repositionIssue(
         : Math.max(0, Math.min(originalIndex, rest.length));
   }
   const rank = optimisticRankBetween(rest[insertAt - 1], rest[insertAt]);
-  const placed = rank !== undefined ? withIssueRank(moved, rank) : moved;
+  const placed = rank !== undefined ? { ...moved, rank } : moved;
   const next = [...rest];
   next.splice(insertAt, 0, placed);
   return { issues: next, placed };
@@ -148,7 +114,7 @@ export function restoreIssuePosition(
     if (idx >= 0) insertAt = idx + 1;
   }
   const next = [...rest];
-  next.splice(insertAt, 0, withIssueRank(restored, anchor.rank));
+  next.splice(insertAt, 0, { ...restored, rank: anchor.rank });
   return next;
 }
 

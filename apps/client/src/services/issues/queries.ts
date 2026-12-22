@@ -12,7 +12,6 @@ import {
   type IssueOrderPatch,
   type IssuePosition,
   type IssuePositionAnchor,
-  issueRank,
   repackIssuePages,
   repositionIssue,
   restoreIssuePosition,
@@ -110,7 +109,7 @@ export function storeIssue(queryClient: QueryClient, issue: Issue) {
     (current: Issue | undefined) =>
       current && current.revision > issue.revision ? current : issue
   );
-  const ranked = issueRank(issue) !== undefined;
+  const ranked = issue.rank !== undefined;
   for (const [queryKey, data] of queryClient.getQueriesData<IssuePages>({
     queryKey: orpc.issues.list.key(),
   })) {
@@ -276,7 +275,7 @@ export function patchCachedIssue(
       applied,
       patch.position
     );
-    anchors.push({ queryKey, anchor, placedRank: issueRank(placed) });
+    anchors.push({ queryKey, anchor, placedRank: placed.rank });
     queryClient.setQueryData<IssuePages>(queryKey, {
       ...data,
       pages: repackIssuePages(data.pages, nextFlat),
@@ -322,10 +321,7 @@ export function patchCachedIssue(
       const cached = flat.find((each) => each.id === id);
       if (!cached) continue;
       const restored = restoreFields(cached);
-      if (
-        cached.revision !== current.revision ||
-        issueRank(cached) !== placedRank
-      ) {
+      if (cached.revision !== current.revision || cached.rank !== placedRank) {
         queryClient.setQueryData<IssuePages>(
           queryKey,
           replaceInPages(data, restored)
