@@ -73,6 +73,7 @@ export const IssueSchema = fields.extend({
   sourceMessageId: id.nullable(),
   revision,
   labels: z.array(IssueLabelSchema),
+  rank: z.number().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -156,6 +157,19 @@ export const DeleteIssueInputSchema = z.strictObject({
 export const UpdateIssueInputSchema = DeleteIssueInputSchema.extend({
   patch: fields
     .partial()
+    .extend({
+      position: z
+        .union([
+          z.strictObject({ beforeId: id }),
+          z.strictObject({ afterId: id }),
+          z.strictObject({ top: z.literal(true) }),
+        ])
+        .optional(),
+    })
+    .refine(
+      (value) => value.position === undefined || value.status !== undefined,
+      'Choose a destination status when moving an issue.'
+    )
     .refine(
       (value) => Object.values(value).some((v) => v !== undefined),
       'Change at least one field.'
@@ -207,5 +221,9 @@ export const issueErrors = {
   INVALID_LABEL: {
     status: 400,
     message: 'Choose a valid label for this channel.',
+  },
+  INVALID_POSITION: {
+    status: 400,
+    message: 'Choose an issue in the destination status and channel.',
   },
 } as const;
