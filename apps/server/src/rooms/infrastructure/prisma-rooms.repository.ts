@@ -3,6 +3,7 @@ import type {
   ChannelPermissions,
   CreateChannelInput,
   NotifyLevel,
+  ProfileChannel,
   Room,
   RoomMember,
   RoomMembership,
@@ -159,6 +160,29 @@ export class PrismaRoomsRepository implements RoomsRepository {
       orderBy: { name: 'asc' },
     });
     return rows.map(toChannel);
+  }
+
+  async sharedChannels(
+    scope: RoomScope,
+    targetUserId: string
+  ): Promise<ProfileChannel[]> {
+    const rows = await this.db.room.findMany({
+      where: {
+        organizationId: scope.organizationId,
+        kind: 'CHANNEL',
+        archivedAt: null,
+        AND: [
+          { members: { some: { userId: scope.userId } } },
+          { members: { some: { userId: targetUserId } } },
+        ],
+      },
+      include: include(scope),
+      orderBy: { name: 'asc' },
+    });
+    return rows.map((row) => {
+      const { id, name, visibility, memberCount } = toChannel(row);
+      return { id, name, visibility, memberCount };
+    });
   }
 
   /** Matches `channelPolicy.view`: public, or the user is in it. A DM is always private. */

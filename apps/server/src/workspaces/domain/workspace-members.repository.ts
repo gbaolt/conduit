@@ -13,6 +13,12 @@ export abstract class WorkspaceMembersRepository {
     userId: string
   ): Promise<WorkspaceRole | null>;
 
+  /** The member's status, or null when the user does not belong to the workspace. */
+  abstract findStatus(
+    organizationId: string,
+    userId: string
+  ): Promise<WorkspaceMember['status'] | null>;
+
   /** How many of `userIds` are active members of the workspace. */
   abstract count(organizationId: string, userIds: string[]): Promise<number>;
 

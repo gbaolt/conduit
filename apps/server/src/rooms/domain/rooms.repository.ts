@@ -2,6 +2,7 @@ import type {
   ChannelPermissions,
   CreateChannelInput,
   NotifyLevel,
+  ProfileChannel,
   Room,
   RoomMember,
 } from '@conduit/contract';
@@ -21,6 +22,12 @@ export type MembershipPatch = {
 export abstract class RoomsRepository {
   /** Public channels plus the private ones the scope's user belongs to. */
   abstract list(scope: RoomScope, archived: boolean): Promise<Room[]>;
+
+  /** Active channels that both the scope's user and the target belong to, by name. */
+  abstract sharedChannels(
+    scope: RoomScope,
+    targetUserId: string
+  ): Promise<ProfileChannel[]>;
 
   /**
    * Every room the scope's user may read: the workspace's public channels, archived ones included, and every

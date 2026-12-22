@@ -62,6 +62,7 @@ class FakeMembers extends WorkspaceMembersRepository {
   }
 
   findRole = vi.fn<WorkspaceMembersRepository['findRole']>();
+  findStatus = vi.fn<WorkspaceMembersRepository['findStatus']>();
   count = vi.fn<WorkspaceMembersRepository['count']>();
   list = vi.fn<WorkspaceMembersRepository['list']>();
   isDeactivated = vi.fn<WorkspaceMembersRepository['isDeactivated']>();

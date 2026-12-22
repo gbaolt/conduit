@@ -25,6 +25,7 @@ import { IssuesModule } from '@/issues/issues.module';
 import { MessagesModule } from '@/messages/messages.module';
 import { NotificationsModule } from '@/notifications/notifications.module';
 import { OrganizationsModule } from '@/organizations/organizations.module';
+import { ProfilesModule } from '@/profiles/profiles.module';
 import { RealtimeModule } from '@/realtime/realtime.module';
 import { RoomLibraryModule } from '@/room-library/room-library.module';
 import { RoomTabsModule } from '@/room-tabs/room-tabs.module';
@@ -55,6 +56,7 @@ import { WorkspacesModule } from '@/workspaces/workspaces.module';
     AskModule,
     CanvasesModule,
     RoomLibraryModule,
+    ProfilesModule,
     ArcjetModule.forRoot({
       isGlobal: true,
       key: process.env.ARCJET_KEY!,

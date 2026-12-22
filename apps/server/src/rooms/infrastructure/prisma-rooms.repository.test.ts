@@ -80,6 +80,8 @@ describe.skipIf(!connectionString)('PrismaRoomsRepository', () => {
     });
     await prisma.roomMember.createMany({
       data: [
+        { roomId: room('general'), userId: viewer! },
+        { roomId: room('general'), userId: a! },
         { roomId: room('secret'), userId: a! },
         { roomId: room('mine'), userId: viewer! },
         { roomId: room('their-dm'), userId: a! },
@@ -108,5 +110,14 @@ describe.skipIf(!connectionString)('PrismaRoomsRepository', () => {
     expect(ids.sort()).toEqual(
       [room('general'), room('archived'), room('mine'), room('my-dm')].sort()
     );
+  });
+
+  it('excludes a private channel only the target belongs to from shared channels', async () => {
+    const shared = await repository.sharedChannels(
+      { userId: viewer!, organizationId },
+      a!
+    );
+
+    expect(shared.map(({ id }) => id)).toEqual([room('general')]);
   });
 });
