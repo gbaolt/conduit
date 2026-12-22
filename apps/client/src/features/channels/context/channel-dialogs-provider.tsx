@@ -19,7 +19,8 @@ import { SectionNameDialog } from '../components/dialogs/section-name-dialog';
 
 /** Every dialog the channel UI can open. A new dialog adds one member here and one case in `OpenChannelDialog`. */
 export type ChannelDialog =
-  | { kind: 'create' }
+  /** Files the new channel in `section`, or under Channels when there is none. */
+  | { kind: 'create'; section?: ChannelSection }
   | { kind: 'delete'; channel: Room }
   /** `renaming` opens with the channel name already in edit. */
   | {
@@ -52,7 +53,7 @@ function OpenChannelDialog({ dialog }: { dialog: ChannelDialog }) {
 
   switch (dialog.kind) {
     case 'create':
-      return <CreateChannelDialog />;
+      return <CreateChannelDialog section={dialog.section} />;
     case 'delete':
       return <DeleteChannelDialog channel={dialog.channel} />;
     case 'details':

@@ -37,18 +37,23 @@ import {
 import { useChannelDialogs } from '../../context/channel-dialogs-provider';
 import { useCanCreateChannel } from '../../hooks/use-can-create-channel';
 
-function ChannelGroupCreateItems() {
+function ChannelGroupCreateItem({ section }: { section?: ChannelSection }) {
   const { open } = useChannelDialogs();
+
+  return (
+    <DropdownMenuItem onClick={() => open({ kind: 'create', section })}>
+      <IconPlus data-slot="icon" />
+      Create a new channel
+    </DropdownMenuItem>
+  );
+}
+
+function ChannelGroupCreateItems() {
   const canCreate = useCanCreateChannel('private');
 
   return (
     <>
-      {canCreate && (
-        <DropdownMenuItem onClick={() => open({ kind: 'create' })}>
-          <IconPlus data-slot="icon" />
-          Create a new channel
-        </DropdownMenuItem>
-      )}
+      {canCreate && <ChannelGroupCreateItem />}
       <DropdownMenuItem render={<Link href="/directories/channels" />}>
         <IconListSearch data-slot="icon" />
         Browse channels
@@ -161,9 +166,25 @@ function ChannelGroupSectionPicker({ section }: { section: ChannelSection }) {
   );
 }
 
+function ChannelGroupSectionAddItems({ section }: { section: ChannelSection }) {
+  const canCreate = useCanCreateChannel('private');
+
+  return (
+    <>
+      {canCreate && (
+        <>
+          <ChannelGroupCreateItem section={section} />
+          <DropdownMenuSeparator />
+        </>
+      )}
+      <ChannelGroupSectionPicker section={section} />
+    </>
+  );
+}
+
 /**
  * The "Add channels" row that ends a channel group. Under Channels it creates or browses. Under a section it
- * files one of the viewer's other channels there.
+ * creates a channel there, or files one of the viewer's other channels there.
  */
 export function ChannelGroupAdd({
   section,
@@ -177,7 +198,7 @@ export function ChannelGroupAdd({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         {section ? (
-          <ChannelGroupSectionPicker section={section} />
+          <ChannelGroupSectionAddItems section={section} />
         ) : (
           <ChannelGroupCreateItems />
         )}

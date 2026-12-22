@@ -1,6 +1,7 @@
 'use client';
 
 import { toast } from '@conduit/ui/components/toast';
+import { isDefinedError } from '@orpc/client';
 import {
   partialMatchKey,
   useMutation,
@@ -35,9 +36,18 @@ function useInvalidateChannels() {
 
 export function useCreateChannel() {
   const invalidate = useInvalidateChannels();
+  const invalidateSections = useInvalidateSections();
 
   return useMutation(
-    orpc.channels.create.mutationOptions({ onSuccess: () => invalidate() })
+    orpc.channels.create.mutationOptions({
+      onSuccess: () => invalidate(),
+      onError: (error) => {
+        // The section was deleted elsewhere, so the sidebar's list is stale.
+        if (isDefinedError(error) && error.code === 'NOT_FOUND') {
+          return invalidateSections();
+        }
+      },
+    })
   );
 }
 
