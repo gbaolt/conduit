@@ -4,10 +4,13 @@ import Image from 'next/image';
 export function UserAvatar({
   name,
   image,
+  loadSize = 32,
   className,
 }: {
   name: string;
   image?: string | null;
+  /** The width in pixels to request the photo at. `className` sets the drawn size. */
+  loadSize?: number;
   className?: string;
 }) {
   if (image) {
@@ -15,8 +18,8 @@ export function UserAvatar({
       <Image
         src={image}
         alt="User avatar"
-        width={32}
-        height={32}
+        width={loadSize}
+        height={loadSize}
         className={cn('size-8 rounded-full object-cover', className)}
       />
     );
