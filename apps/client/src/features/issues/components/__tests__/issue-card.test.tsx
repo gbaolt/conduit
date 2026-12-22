@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
+import type { WorkspaceMember } from '@conduit/contract';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { NuqsTestingAdapter, type UrlUpdateEvent } from 'nuqs/adapters/testing';
+import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+
+import { membersQuery } from '@/services/workspaces/queries';
 
 import { IssueCard } from '../issue-card';
 
@@ -18,13 +23,26 @@ const card = {
   assignee: 'Maya Chen',
 };
 
+function wrapper(members: Partial<WorkspaceMember>[] = []) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  client.setQueryData(membersQuery.queryKey, members as WorkspaceMember[]);
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+  };
+}
+
 it('shows the current title, status and assignee, and opens the issue in the Issues tab', async () => {
   const onUrlUpdate = vi.fn<(event: UrlUpdateEvent) => void>();
   const agent = createAgent();
   render(
     <NuqsTestingAdapter onUrlUpdate={onUrlUpdate}>
       <IssueCard roomId="r1" card={card} />
-    </NuqsTestingAdapter>
+    </NuqsTestingAdapter>,
+    { wrapper: wrapper() }
   );
 
   const group = screen.getByRole('group', {
@@ -47,11 +65,38 @@ it('links to the channel from any other page, and reads no assignee as Unassigne
   render(
     <NuqsTestingAdapter>
       <IssueCard roomId="r1" card={{ ...card, assignee: null }} />
-    </NuqsTestingAdapter>
+    </NuqsTestingAdapter>,
+    { wrapper: wrapper() }
   );
 
   expect(
     screen.getByRole('link', { name: 'Open ENG-42' }).getAttribute('href')
   ).toBe('/channels/r1?tab=issues&issue=ENG-42');
   expect(screen.getByText('Unassigned')).toBeTruthy();
+});
+
+it("shows the assignee's picture, or an initial when two members share the name", () => {
+  const maya = { name: 'Maya Chen', image: '/maya.png' };
+  const ui = (
+    <NuqsTestingAdapter>
+      <IssueCard roomId="r1" card={card} />
+    </NuqsTestingAdapter>
+  );
+
+  const { unmount } = render(ui, {
+    wrapper: wrapper([{ ...maya, userId: 'u1' }]),
+  });
+  expect(
+    screen.getByRole('img', { name: 'User avatar' }).getAttribute('src')
+  ).toContain('maya.png');
+  unmount();
+
+  render(ui, {
+    wrapper: wrapper([
+      { ...maya, userId: 'u1' },
+      { ...maya, userId: 'u2', status: 'deactivated' },
+    ]),
+  });
+  expect(screen.queryByRole('img', { name: 'User avatar' })).toBeNull();
+  expect(screen.getByText('M')).toBeTruthy();
 });
