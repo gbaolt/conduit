@@ -84,7 +84,7 @@ export function IssueAssigneeSelect({
           </ComboboxValue>
         </span>
       </ComboboxTrigger>
-      <ComboboxContent anchor={trigger}>
+      <ComboboxContent anchor={trigger} className="data-[chips=true]:min-w-52">
         <ComboboxInput
           autoFocus
           showTrigger={false}
