@@ -112,7 +112,6 @@ export class IssuesService {
     return { ...stored, room, viewer };
   }
 
-  /** Locks the issue and reads it with the caller's room access in one round-trip, then checks posting rights. */
   private async loadForWrite(
     tx: IssuesSession,
     viewer: RoomViewer,
@@ -237,6 +236,7 @@ export class IssuesService {
       viewer = await this.viewer(tx, viewer);
       const room = await this.room(tx, viewer, input.roomId, 'post');
       this.enabled(room);
+      await tx.lockOrder(input.roomId);
       const hash = createHash('sha256')
         .update(
           canonical({
@@ -299,7 +299,7 @@ export class IssuesService {
         throw issueError('ISSUE_CONFLICT', {
           current: await this.redact(tx, activeViewer, issue),
         });
-      const { labels, ...patch } = input.patch;
+      const { labels, position, ...patch } = input.patch;
       if (
         patch.assigneeId !== undefined &&
         patch.assigneeId !== issue.assigneeId
@@ -317,13 +317,17 @@ export class IssuesService {
         if (canonical(before) !== canonical(after))
           changes.labels = { before, after };
       }
-      const updated = Object.keys(changes).length
-        ? await tx.update(
-            activeViewer,
-            changes.labels ? input : { ...input, patch },
-            changes
-          )
-        : issue;
+      const updated =
+        Object.keys(changes).length || position
+          ? await tx.update(
+              activeViewer,
+              changes.labels
+                ? input
+                : { ...input, patch: { ...patch, position } },
+              changes,
+              issue
+            )
+          : issue;
       return {
         issue: await this.redact(tx, activeViewer, updated),
         before: issue.assigneeId,

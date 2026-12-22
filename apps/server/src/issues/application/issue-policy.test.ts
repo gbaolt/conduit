@@ -59,6 +59,7 @@ function fixture() {
     },
   };
   const tx: IssuesSession = {
+    lockOrder: vi.fn(),
     role: async () => 'member',
     room: async () => room,
     find: async () => ({
@@ -100,6 +101,33 @@ function fixture() {
 }
 
 describe('IssuesService write policy', () => {
+  it('persists and publishes a same-status move without recording position as an issue field', async () => {
+    const { service, tx, publish } = fixture();
+    const issue = { ...current, rank: 1024, sourceMessageId: null };
+    tx.find = async () => ({ issue, requestHash: 'hash', deletedAt: null });
+    tx.update = vi.fn(async (_scope, _input, changes) => {
+      expect(changes).toEqual({});
+      return { ...issue, rank: 0, revision: issue.revision + 1 };
+    });
+    const input = {
+      id: issue.id,
+      expectedRevision: issue.revision,
+      patch: { status: issue.status, position: { top: true as const } },
+    };
+    await expect(service.update(viewer, input)).resolves.toMatchObject({
+      rank: 0,
+      revision: 3,
+    });
+    expect(tx.update).toHaveBeenCalledWith(expect.anything(), input, {}, issue);
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'updated',
+        issueId: issue.id,
+        revision: 3,
+      })
+    );
+  });
+
   it('leaves the revision unchanged for equivalent labels and a former reader already assigned', async () => {
     const { service, tx, publish } = fixture();
     const issue = {

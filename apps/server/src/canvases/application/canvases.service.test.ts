@@ -2487,6 +2487,7 @@ describe('canvas issue references', () => {
       workspaceMembers: new Set(['alice', 'bob', 'carol']),
     };
     const tx: IssuesSession = {
+      lockOrder: vi.fn(),
       role: async (viewer) =>
         viewer.organizationId === organizationId &&
         state.workspaceMembers.has(viewer.userId)
