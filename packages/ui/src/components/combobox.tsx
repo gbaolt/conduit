@@ -6,6 +6,7 @@ import {
   InputGroupAddon,
   InputGroupButton,
 } from '@conduit/ui/components/input-group';
+import { ItemMarquee } from '@conduit/ui/components/item-marquee';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconCheck, IconChevronDown, IconX } from '@tabler/icons-react';
 import * as ComboboxPrimitive from '@ui-sdk/react/combobox';
@@ -196,7 +197,7 @@ function ComboboxItem({
       )}
       {...props}
     >
-      {children}
+      <ItemMarquee>{children}</ItemMarquee>
       <ComboboxPrimitive.ComboboxItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
         <IconCheck className="pointer-events-none" />
       </ComboboxPrimitive.ComboboxItemIndicator>

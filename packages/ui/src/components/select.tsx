@@ -1,5 +1,6 @@
 'use client';
 
+import { ItemMarquee } from '@conduit/ui/components/item-marquee';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconCheck, IconSelector } from '@tabler/icons-react';
 import * as SelectPrimitive from '@ui-sdk/react/select';
@@ -111,10 +112,12 @@ function SelectItem({
       )}
       {...props}
     >
-      <SelectPrimitive.SelectItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
-        {/* SelectItemText renders text only. Pass anything else as a function so it renders as written. */}
-        {typeof children === 'string' ? children : () => children}
-      </SelectPrimitive.SelectItemText>
+      <ItemMarquee>
+        <SelectPrimitive.SelectItemText className="flex flex-1 items-center gap-2">
+          {/* SelectItemText renders text only. Pass anything else as a function so it renders as written. */}
+          {typeof children === 'string' ? children : () => children}
+        </SelectPrimitive.SelectItemText>
+      </ItemMarquee>
       <SelectPrimitive.SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
         <IconCheck className="pointer-events-none" />
       </SelectPrimitive.SelectItemIndicator>
