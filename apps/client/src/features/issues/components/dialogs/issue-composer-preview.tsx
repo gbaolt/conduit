@@ -3,10 +3,17 @@
 import { Button } from '@conduit/ui/components/button';
 import { Card } from '@conduit/ui/components/card';
 import { DialogFooter } from '@conduit/ui/components/dialog';
-import { IconHash, IconLock } from '@tabler/icons-react';
+import { cn } from '@conduit/ui/lib/utils';
+import {
+  IconCalendar,
+  IconHash,
+  IconLock,
+  IconUserCircle,
+} from '@tabler/icons-react';
 import { type RefObject, useEffect, useRef } from 'react';
 
 import { StatusButton } from '@/components/async/status-button';
+import { UserAvatar } from '@/components/user-avatar';
 
 import { useIssueMember } from '../../hooks/use-issue-member';
 import {
@@ -18,6 +25,9 @@ import { IssueLabelDot } from '../issue-fields/issue-label-dot';
 import { IssuePriorityIcon } from '../issue-priority-icon';
 import { IssueStatusIcon } from '../issue-status-icon';
 import type { IssueComposerSource, IssuePreview } from './use-issue-composer';
+
+const previewChip =
+  'border-border inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md border px-2 text-[0.8rem] wrap-anywhere';
 
 const privacyNotice = (source: IssueComposerSource, channelName: string) =>
   source.roomKind === 'dm'
@@ -42,45 +52,65 @@ function IssueComposerPreviewCard({
       size="sm"
       role="group"
       aria-label="Channel preview"
-      className="focus-visible:ring-ring/50 gap-2 py-3 outline-none focus-visible:ring-2"
+      className="focus-visible:ring-ring/50 min-w-0 gap-1 p-3 outline-none focus-visible:ring-2"
     >
-      <span className="text-muted-foreground px-3 text-xs font-medium tabular-nums">
+      <span className="text-muted-foreground text-xs font-medium tabular-nums">
         {preview.issuePrefix}
       </span>
-      <p className="px-3 text-base font-medium wrap-break-word">
-        {fields.title}
-      </p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-sm">
-        <span className="flex items-center gap-1.5">
+      <p className="text-base font-medium wrap-anywhere">{fields.title}</p>
+      {fields.description.trim() && (
+        <p className="text-muted-foreground text-sm wrap-anywhere whitespace-pre-wrap">
+          {fields.description}
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <span className={previewChip}>
           <IssueStatusIcon status={fields.status} />
           {issueStatusLabels[fields.status]}
         </span>
         {fields.priority !== 'NONE' && (
-          <span className="flex items-center gap-1.5">
+          <span className={previewChip}>
             <IssuePriorityIcon priority={fields.priority} />
             {issuePriorityLabels[fields.priority]}
           </span>
         )}
-        <span className={fields.assigneeId ? '' : 'text-muted-foreground'}>
+        <span
+          className={cn(
+            previewChip,
+            !fields.assigneeId && 'text-muted-foreground'
+          )}
+        >
+          {assignee ? (
+            <UserAvatar
+              name={assignee.name}
+              image={assignee.image}
+              className="size-4 text-[0.625rem]"
+            />
+          ) : (
+            <IconUserCircle className="size-4 shrink-0" aria-hidden />
+          )}
           {fields.assigneeId ? (assignee?.name ?? 'Assignee') : 'Unassigned'}
         </span>
-        {fields.dueDate && <span>Due {formatDueDate(fields.dueDate)}</span>}
+        {fields.dueDate && (
+          <span className={previewChip}>
+            <IconCalendar
+              className="text-muted-foreground size-4"
+              aria-hidden
+            />
+            Due {formatDueDate(fields.dueDate)}
+          </span>
+        )}
+        {fields.labels.length > 0 && (
+          <ul aria-label="Labels" className="flex min-w-0 flex-wrap gap-1.5">
+            {fields.labels.map((label) => (
+              <li key={label.name} className={previewChip}>
+                <IssueLabelDot color={label.color} />
+                {label.name}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {fields.labels.length > 0 && (
-        <ul aria-label="Labels" className="flex flex-wrap gap-2 px-3 text-xs">
-          {fields.labels.map((label) => (
-            <li key={label.name} className="flex items-center gap-1">
-              <IssueLabelDot color={label.color} />
-              {label.name}
-            </li>
-          ))}
-        </ul>
-      )}
-      {fields.description.trim() && (
-        <p className="text-muted-foreground px-3 text-sm whitespace-pre-wrap">
-          {fields.description}
-        </p>
-      )}
     </Card>
   );
 }
