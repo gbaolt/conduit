@@ -14,6 +14,7 @@ import { IssueDetailHeader } from './issue-detail-header';
 import { IssueDetailState } from './issue-detail-state';
 import { IssueDetailDescription, IssueDetailTitle } from './issue-detail-text';
 import { IssueDetailThread } from './issue-detail-thread';
+import { IssueDetailValues } from './issue-detail-values';
 import { IssueHistory } from './issue-history';
 import { IssueSource } from './issue-source';
 
@@ -43,7 +44,11 @@ function IssueDetailBody({
         <IssueDetailThread issue={issue}>
           <div className="flex flex-col gap-1 border-b px-3 pt-3 pb-2">
             <IssueDetailTitle issue={issue} canEdit={canEdit} />
-            <IssueDetailFields issue={issue} canEdit={canEdit} />
+            {canEdit ? (
+              <IssueDetailFields issue={issue} />
+            ) : (
+              <IssueDetailValues issue={issue} />
+            )}
             <IssueDetailDescription issue={issue} canEdit={canEdit} />
             {issue.sourceMessageId && (
               <div className="px-2.5">

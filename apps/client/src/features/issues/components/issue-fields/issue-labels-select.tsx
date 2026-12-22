@@ -17,6 +17,7 @@ import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
 import {
   issueFieldTrigger,
+  type IssueFieldVariant,
   useComboboxTriggerFocus,
 } from './issue-field-trigger';
 import { IssueLabelDot, labelColorFor, labelKey } from './issue-label-dot';
@@ -33,17 +34,61 @@ function newLabel(name: string, options: Map<string, Label>) {
     : { name, color: labelColorFor(name) };
 }
 
+/** A field lists every label. A chip has room for the first one and a count of the rest. */
+function IssueLabelsValue({
+  labels,
+  variant,
+}: {
+  labels: Label[];
+  variant: IssueFieldVariant;
+}) {
+  const shown = variant === 'chip' ? labels.slice(0, 1) : labels;
+  const hidden = labels.length - shown.length;
+
+  return (
+    <>
+      {(variant === 'field' || labels.length === 0) && (
+        <IconTag data-icon="inline-start" />
+      )}
+      {labels.length === 0 ? (
+        <span className="flex-1 truncate text-left">
+          {variant === 'chip' ? 'No labels' : 'None'}
+        </span>
+      ) : (
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          {shown.map((each) => (
+            <span
+              key={labelKey(each.name)}
+              className="flex min-w-0 items-center gap-1"
+            >
+              <IssueLabelDot color={each.color} />
+              <span className="truncate">{each.name}</span>
+            </span>
+          ))}
+        </span>
+      )}
+      {hidden > 0 && (
+        <span className="text-muted-foreground shrink-0 tabular-nums">
+          +{hidden}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function IssueLabelsSelect({
   roomId,
   value,
   onValueChange,
   disabled,
+  variant = 'field',
   'aria-label': label = 'Labels',
 }: {
   roomId: string;
   value: Label[];
   onValueChange: (labels: Label[]) => void;
   disabled?: boolean;
+  variant?: IssueFieldVariant;
   'aria-label'?: string;
 }) {
   const { data } = useInfiniteQuery(roomIssuesQuery(roomId));
@@ -90,27 +135,12 @@ export function IssueLabelsSelect({
     >
       <ComboboxTrigger
         ref={setTrigger}
-        className={issueFieldTrigger}
+        className={issueFieldTrigger(variant, value.length === 0)}
         aria-label={label}
       >
-        <IconTag data-icon="inline-start" />
-        {value.length === 0 ? (
-          <span className="flex-1 truncate text-left">None</span>
-        ) : (
-          <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
-            {value.map((each) => (
-              <span
-                key={labelKey(each.name)}
-                className="flex min-w-0 items-center gap-1"
-              >
-                <IssueLabelDot color={each.color} />
-                <span className="truncate">{each.name}</span>
-              </span>
-            ))}
-          </span>
-        )}
+        <IssueLabelsValue labels={value} variant={variant} />
       </ComboboxTrigger>
-      <ComboboxContent anchor={trigger}>
+      <ComboboxContent anchor={trigger} className="data-[chips=true]:min-w-56">
         <ComboboxInput
           autoFocus
           showTrigger={false}

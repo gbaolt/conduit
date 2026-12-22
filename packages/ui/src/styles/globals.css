@@ -87,6 +87,20 @@
     }
   }
 
+  --animate-marquee: marquee var(--marquee-duration, 1s) linear 400ms infinite
+    alternate;
+
+  @keyframes marquee {
+    0%,
+    10% {
+      transform: translateX(0);
+    }
+    90%,
+    100% {
+      transform: translateX(var(--marquee-shift, 0px));
+    }
+  }
+
   --animate-typing-dot: typing-dot 1.2s cubic-bezier(0.23, 1, 0.32, 1) infinite;
   --animate-typing-dot-fade: typing-dot-fade 1.2s ease-in-out infinite;
 

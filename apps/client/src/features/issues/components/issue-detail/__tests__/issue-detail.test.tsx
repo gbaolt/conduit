@@ -92,22 +92,55 @@ test('the issue scrolls with its thread, above the log', async () => {
   expect(conversation.dataset.autofocus).toBe('false');
 });
 
-test('status, priority and assignee sit inline, and the due date only while overdue', async () => {
-  state.issues = [issue({ dueDate: '2099-01-01' })];
+test('every field sits inline with its value, and an unset field says so', async () => {
+  state.issues = [
+    issue({
+      priority: 'NONE',
+      assigneeId: null,
+      dueDate: null,
+      labels: [],
+    }),
+  ];
   await renderTab('?issue=ENG-1');
 
-  expect(screen.getByRole('combobox', { name: 'Status' }).textContent).toBe(
-    'In progress'
-  );
-  expect(screen.getByRole('combobox', { name: 'Priority' }).textContent).toBe(
-    'High'
-  );
-  expect(screen.getByLabelText('Assignee')).toBeTruthy();
-  expect(screen.queryByLabelText('Due date, overdue')).toBeNull();
-  expect(screen.queryByLabelText('Labels')).toBeNull();
+  const shown = (name: string) => screen.getByLabelText(name).textContent;
+  expect(shown('Status')).toBe('In progress');
+  expect(shown('Priority')).toBe('No priority');
+  expect(shown('Assignee')).toContain('Unassigned');
+  expect(shown('Due date')).toBe('No due date');
+  expect(shown('Labels')).toBe('No labels');
+  expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
 });
 
-test('an overdue open issue shows its due date inline', async () => {
+test('several labels show the first and a count', async () => {
+  state.issues = [
+    issue({
+      labels: ['Bug', 'Design', 'Mobile'].map((name) => ({
+        id: name,
+        name,
+        color: '#ef4444',
+      })),
+    }),
+  ];
+  await renderTab('?issue=ENG-1');
+
+  expect(screen.getByLabelText('Labels').textContent).toBe('Bug+2');
+});
+
+test('repeat clicks on a field do not select its text, and a first click keeps its default', async () => {
+  state.issues = [issue({ dueDate: null })];
+  await renderTab('?issue=ENG-1');
+
+  // fireEvent returns false when a handler prevented the default.
+  for (const name of ['Status', 'Priority', 'Due date']) {
+    const trigger = screen.getByLabelText(name);
+    expect(fireEvent.mouseDown(trigger, { detail: 1 })).toBe(true);
+    expect(fireEvent.mouseDown(trigger, { detail: 2 })).toBe(false);
+    expect(fireEvent.mouseDown(trigger, { detail: 3 })).toBe(false);
+  }
+});
+
+test('an overdue open issue says so on its due date', async () => {
   state.issues = [issue({ dueDate: '2020-01-02' })];
   await renderTab('?issue=ENG-1');
 
@@ -116,14 +149,33 @@ test('an overdue open issue shows its due date inline', async () => {
   );
 });
 
-test('Details holds every field in its editor', async () => {
-  await renderTab('?issue=ENG-1');
-  fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-  await settle();
+test('someone who cannot edit reads every set value and gets no controls', async () => {
+  const { room } = state;
+  state.room = { ...room, archivedAt: new Date('2026-12-01T00:00:00Z') };
+  state.issues = [
+    issue({
+      priority: 'NONE',
+      dueDate: '2020-01-02',
+      labels: ['Bug', 'Design'].map((name) => ({
+        id: name,
+        name,
+        color: '#ef4444',
+      })),
+    }),
+  ];
+  try {
+    await renderTab('?issue=ENG-1');
 
-  const details = screen.getByLabelText('Issue details');
-  for (const name of ['Status', 'Priority', 'Assignee', 'Labels', 'Due date'])
-    expect(details.querySelector(`[aria-label="${name}"]`)).toBeTruthy();
+    const fields = screen.getByRole('list', { name: 'Issue fields' });
+    expect(fields.textContent).toContain('Status: In progress');
+    expect(fields.textContent).toContain('Due date, overdue: Thu, Jan 2');
+    expect(fields.textContent).toContain('Label: Bug');
+    expect(fields.textContent).toContain('Label: Design');
+    expect(fields.textContent).not.toContain('No priority');
+    expect(fields.querySelector('button')).toBeNull();
+  } finally {
+    state.room = room;
+  }
 });
 
 test('an empty description is one line', async () => {
