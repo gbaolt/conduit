@@ -3,6 +3,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { parseAsString, useQueryStates } from 'nuqs';
 
+import { useOpenSplit } from '@/hooks/use-split';
 import { threadRootQuery } from '@/services/messages/queries';
 import { roomQuery } from '@/services/rooms/queries';
 
@@ -13,12 +14,11 @@ export function IssueSource({
   messageId: string;
   roomId: string;
 }) {
-  const [, navigate] = useQueryStates({
+  const [, setIssue] = useQueryStates({
     issue: parseAsString,
     tab: parseAsString,
-    thread: parseAsString,
-    message: parseAsString,
   });
+  const openSplit = useOpenSplit();
   const message = useQuery({ ...threadRootQuery(messageId), retry: false });
   const source = message.isSuccess ? message.data : undefined;
   const room = useQuery({
@@ -37,12 +37,8 @@ export function IssueSource({
       onNavigate={(event) => {
         if (source.roomId !== roomId) return;
         event.preventDefault();
-        void navigate({
-          issue: null,
-          tab: null,
-          thread: source.parentId,
-          message: source.id,
-        });
+        void setIssue({ issue: null, tab: null });
+        void openSplit({ thread: source.parentId, message: source.id });
       }}
       className="text-link text-sm hover:underline"
     >

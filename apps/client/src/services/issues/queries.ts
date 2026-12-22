@@ -6,6 +6,7 @@ import type {
 } from '@tanstack/react-query';
 
 import { orpc } from '@/lib/orpc';
+import { invalidateProfiles } from '@/services/profiles/queries';
 
 import {
   capturePositionAnchor,
@@ -337,6 +338,12 @@ export function patchCachedIssue(
   };
 }
 
-/** Refetches every issue list, detail and history on screen. Used when the channel's live stream reports a changed card. */
+/**
+ * Refetches every issue list, detail and history on screen, and the profiles that list them. Used when the channel's
+ * live stream reports a changed card.
+ */
 export const invalidateIssues = (queryClient: QueryClient) =>
-  queryClient.invalidateQueries({ queryKey: orpc.issues.key() });
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: orpc.issues.key() }),
+    invalidateProfiles(queryClient),
+  ]);

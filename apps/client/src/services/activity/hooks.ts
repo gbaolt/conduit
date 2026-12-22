@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { client, orpc } from '@/lib/orpc';
 import { useLiveRows } from '@/services/messages/live';
 import { messagesQuery } from '@/services/messages/queries';
+import { invalidateProfiles } from '@/services/profiles/queries';
 
 import {
   keepDraftCopy,
@@ -90,6 +91,7 @@ export function useSidebarStream() {
       void queryClient.invalidateQueries({ queryKey: orpc.channels.key() });
       void queryClient.invalidateQueries({ queryKey: orpc.rooms.key() });
       void queryClient.invalidateQueries({ queryKey: orpc.dms.key() });
+      void invalidateProfiles(queryClient);
       if ([...previous.keys()].some((id) => !latest.has(id))) {
         void queryClient.invalidateQueries({
           queryKey: orpc.issues.key(),

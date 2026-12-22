@@ -2,6 +2,8 @@ import type { Message } from '@conduit/contract';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 
+import { orpc } from '@/lib/orpc';
+
 import { trackIssueCards } from '../live';
 
 const card = (
@@ -17,17 +19,21 @@ const card = (
   }) as Message;
 
 describe('trackIssueCards', () => {
-  it('refetches issues when a card row is new, rewritten or deleted, and not for a row it has seen', () => {
+  it('refetches issues and profiles when a card row is new, rewritten or deleted, and not for a row it has seen', () => {
     const queryClient = new QueryClient();
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     const room = `room-${Math.random()}`;
+    const keys = [orpc.issues.list.key(), orpc.profiles.get.key()];
+    const refetches = (message: Message) => {
+      for (const key of keys) queryClient.setQueryData(key, {});
+      trackIssueCards(queryClient, room, [message]);
+      return keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
+    };
 
-    expect(trackIssueCards(queryClient, room, [card('i1', 1)])).toBe(true);
-    expect(trackIssueCards(queryClient, room, [card('i1', 1)])).toBe(false);
+    expect(refetches(card('i1', 1))).toEqual([true, true]);
+    expect(refetches(card('i1', 1))).toEqual([false, false]);
     // A label-only edit rewrites the card with the same text but a newer updatedAt.
-    expect(trackIssueCards(queryClient, room, [card('i1', 2)])).toBe(true);
-    expect(trackIssueCards(queryClient, room, [card('i1', 3, 3)])).toBe(true);
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(refetches(card('i1', 2))).toEqual([true, true]);
+    expect(refetches(card('i1', 3, 3))).toEqual([true, true]);
   });
 
   it('ignores ordinary messages', () => {

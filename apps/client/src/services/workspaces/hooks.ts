@@ -11,6 +11,7 @@ import {
 
 import { client, orpc } from '@/lib/orpc';
 import { authClient } from '@/services/auth/client';
+import { invalidateProfiles } from '@/services/profiles/queries';
 
 import {
   aiSettingsQuery,
@@ -210,7 +211,11 @@ export function useWorkspaceMembers() {
 function useInvalidateMembers() {
   const queryClient = useQueryClient();
 
-  return () => queryClient.invalidateQueries({ queryKey: orpc.members.key() });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: orpc.members.key() }),
+      invalidateProfiles(queryClient),
+    ]);
 }
 
 export function useUpdateMemberRole() {

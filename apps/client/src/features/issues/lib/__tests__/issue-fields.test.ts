@@ -2,6 +2,7 @@ import type { Issue } from '@conduit/contract';
 import { describe, expect, it } from 'vitest';
 
 import {
+  dueLabel,
   formatDueDate,
   fromDueDate,
   groupIssuesByStatus,
@@ -35,6 +36,12 @@ describe('due dates', () => {
   it('formats a date-only value without moving it a day', () => {
     expect(formatDueDate('2026-12-18')).toBe('Dec 18');
     expect(formatDueDate('2026-12-18', true)).toBe('Fri, Dec 18');
+  });
+
+  it('names the year of a due date only when it is another year', () => {
+    const now = new Date(2026, 11, 23, 12);
+    expect(dueLabel('2026-12-28', now)).toBe('Due Dec 28');
+    expect(dueLabel('2027-01-04', now)).toBe('Due Jan 4, 2027');
   });
 
   it('round-trips a picked calendar day', () => {

@@ -16,6 +16,7 @@ async function DashboardShell({ children }: { children: ReactNode }) {
     <HydrateClient client={getQueryClient()}>
       <AppShell
         user={{
+          id: session.user.id,
           name: session.user.name,
           email: session.user.email,
           image: session.user.image,

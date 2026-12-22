@@ -6,7 +6,7 @@ import { useWorkspaceMembers } from '@/services/workspaces/hooks';
 
 import type { Author } from '../components/message/message';
 
-const FORMER_MEMBER: Author = { name: 'Former member', image: null };
+export const FORMER_MEMBER: Author = { name: 'Former member', image: null };
 
 /**
  * The workspace's members by id: for the avatar and name on a row, and the name a `<@userId>` shows.

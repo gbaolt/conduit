@@ -53,7 +53,7 @@ const { fetchIssue, session, liveStream } = vi.hoisted(() => {
 vi.mock('next/navigation', () => ({ usePathname: () => '/channels/r1' }));
 vi.mock('@/lib/orpc', async () => {
   const { createTanstackQueryUtils } = await import('@orpc/tanstack-query');
-  const client = { issues: { get: fetchIssue } };
+  const client = { issues: { get: fetchIssue }, profiles: {} };
   return { client, orpc: createTanstackQueryUtils(client) };
 });
 vi.mock('@/services/messages/live', () => ({

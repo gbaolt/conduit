@@ -6,6 +6,7 @@ import { IconCornerDownRight, IconPin } from '@tabler/icons-react';
 import { memo, use } from 'react';
 
 import { Composer } from '@/components/composer/composer';
+import { useOpenProfile } from '@/components/open-profile';
 import { IssueCard } from '@/features/issues/components/issue-card';
 import { parseIssueCard } from '@/features/issues/lib/issue-card';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@/services/messages/hooks';
 
 import { OpenThread } from '../../context/thread';
+import { FORMER_MEMBER } from '../../hooks/use-authors';
 import {
   type Author,
   Message,
@@ -133,6 +135,11 @@ export const MessageRow = memo(function MessageRow({
   cardHiddenFor?: string;
 }) {
   const isAuthor = message.authorId === viewerId;
+  const openProfile = useOpenProfile();
+  const onOpenProfile =
+    openProfile && author && author !== FORMER_MEMBER
+      ? () => openProfile(message.authorId)
+      : undefined;
   // An issue's card is edited and deleted through its issue, never as a message.
   const card = message.issueId ? parseIssueCard(message.body) : null;
   const cardHidden = Boolean(card) && message.issueId === cardHiddenFor;
@@ -151,10 +158,10 @@ export const MessageRow = memo(function MessageRow({
       focused={focused}
       fresh={fresh && !isAuthor}
     >
-      <MessageAvatar author={author} />
+      <MessageAvatar author={author} onOpen={onOpenProfile} />
       <MessageContent className="pb-0.5">
         <MessageHeader>
-          <MessageAuthor author={author} />
+          <MessageAuthor author={author} onOpen={onOpenProfile} />
           <MessageTime date={message.createdAt} className="text-xs" />
         </MessageHeader>
         {message.deletedAt && (

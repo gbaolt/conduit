@@ -1,6 +1,7 @@
 'use client';
 
 import type { WorkspaceMember } from '@conduit/contract';
+import { Button } from '@conduit/ui/components/button';
 import * as UI from '@conduit/ui/components/message';
 import { Skeleton } from '@conduit/ui/components/skeleton';
 import { cn } from '@conduit/ui/lib/utils';
@@ -82,7 +83,14 @@ export function Message({
 }
 
 /** The avatar column. A grouped row shows its time there on hover instead. */
-export function MessageAvatar({ author }: { author: Author | null }) {
+export function MessageAvatar({
+  author,
+  onOpen,
+}: {
+  author: Author | null;
+  /** Makes the avatar a click target beside the author's name, which is the one in the tab order. */
+  onOpen?: () => void;
+}) {
   const { grouped, createdAt } = use(MessageContext);
   const avatar = author ? (
     <UserAvatar
@@ -94,6 +102,20 @@ export function MessageAvatar({ author }: { author: Author | null }) {
     <Skeleton className="size-9 rounded-md" />
   );
 
+  const face = onOpen ? (
+    <Button
+      variant="ghost"
+      aria-hidden
+      tabIndex={-1}
+      className="block size-9 rounded-md border-0 p-0 hover:bg-transparent dark:hover:bg-transparent"
+      onClick={onOpen}
+    >
+      {avatar}
+    </Button>
+  ) : (
+    avatar
+  );
+
   return (
     <UI.MessageAvatar className="relative">
       {grouped && createdAt ? (
@@ -103,7 +125,7 @@ export function MessageAvatar({ author }: { author: Author | null }) {
           className="invisible absolute top-0 right-0 text-[11px] leading-[calc(0.875rem*1.65)] whitespace-nowrap group-focus-within/message:visible group-hover/message:visible group-data-held/message:visible"
         />
       ) : (
-        avatar
+        face
       )}
     </UI.MessageAvatar>
   );
@@ -131,9 +153,26 @@ export function MessageHeader({ children }: { children: ReactNode }) {
 }
 
 /** The author's name, or a placeholder the width of a short name while the members load. */
-export function MessageAuthor({ author }: { author: Author | null }) {
+export function MessageAuthor({
+  author,
+  onOpen,
+}: {
+  author: Author | null;
+  onOpen?: () => void;
+}) {
   if (!author) return <Skeleton className="h-3.5 w-24 self-center" />;
 
+  if (onOpen) {
+    return (
+      <Button
+        variant="link"
+        className="text-foreground h-auto min-w-0 shrink rounded-sm border-0 p-0 text-left font-semibold whitespace-normal select-text!"
+        onClick={onOpen}
+      >
+        {author.name}
+      </Button>
+    );
+  }
   return (
     <span className="text-foreground text-sm font-semibold">{author.name}</span>
   );

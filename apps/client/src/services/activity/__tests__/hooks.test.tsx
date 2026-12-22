@@ -72,6 +72,23 @@ beforeEach(() => {
 });
 
 describe('useSidebarStream', () => {
+  it.each([
+    ['joins', ['r1'], ['r1', 'r2']],
+    ['leaves', ['r1', 'r2'], ['r1']],
+  ])(
+    'refreshes profiles when the viewer %s a room',
+    (_change, before, after) => {
+      const profileKey = orpc.profiles.key();
+      queryClient.setQueryData(profileKey, {});
+      const deliver = mountStream();
+      deliver(before.map(entry));
+      expect(queryClient.getQueryState(profileKey)?.isInvalidated).toBe(false);
+
+      deliver(after.map(entry));
+      expect(queryClient.getQueryState(profileKey)?.isInvalidated).toBe(true);
+    }
+  );
+
   it('invalidates issue queries except canvas embeds when a room disappears from the sidebar', () => {
     const { listKey, getKey, canvasEmbedKey } = seedIssueQueries();
     const deliver = mountStream();

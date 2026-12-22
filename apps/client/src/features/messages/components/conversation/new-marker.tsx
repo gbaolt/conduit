@@ -2,30 +2,23 @@
 
 import { Badge } from '@conduit/ui/components/badge';
 import { useMessageScrollerVisibility } from '@conduit/ui/components/message-scroller';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
+
+import { useOnScreen } from '../../hooks/use-on-screen';
 
 export const NEW_MARKER_MS = 5000;
 
-function subscribeToPageVisibility(onChange: () => void) {
-  document.addEventListener('visibilitychange', onChange);
-  return () => document.removeEventListener('visibilitychange', onChange);
-}
-
 /**
- * Tags the top of the first unread message, then fades out once the viewer has had it on screen, with the tab in
- * front, for `NEW_MARKER_MS`. It takes no height, so fading it never moves the log.
+ * Tags the top of the first unread message, then fades out once the viewer has had it on screen
+ * for `NEW_MARKER_MS`. It takes no height, so fading it never moves the log.
  */
 export function NewMarker({ messageId }: { messageId: string }) {
   const { visibleMessageIds } = useMessageScrollerVisibility();
-  const pageVisible = useSyncExternalStore(
-    subscribeToPageVisibility,
-    () => document.visibilityState === 'visible',
-    () => false
-  );
+  const onScreen = useOnScreen();
   const [seen, setSeen] = useState(false);
   const [expired, setExpired] = useState(false);
 
-  if (!seen && pageVisible && visibleMessageIds.includes(messageId)) {
+  if (!seen && onScreen && visibleMessageIds.includes(messageId)) {
     setSeen(true);
   }
 

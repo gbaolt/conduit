@@ -7,7 +7,7 @@ import { ConversationSplit } from '@/features/messages/components/conversation/c
 import { SummaryProvider } from '@/features/messages/context/summary';
 import { OpenThread } from '@/features/messages/context/thread';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { useSplit } from '@/hooks/use-split';
+import { useOpenSplit, useSplit } from '@/hooks/use-split';
 
 import { ThreadPanel } from './thread-panel';
 
@@ -27,6 +27,7 @@ export function ThreadLayout({
   children: ReactNode;
 }) {
   const [{ thread: threadId, room }, setSplit] = useSplit();
+  const openSplit = useOpenSplit();
   const docked = useMediaQuery('(min-width: 80rem)');
   // The page's own room beside itself would be the same log twice.
   const splitRoomId = room && room !== roomId ? room : null;
@@ -45,8 +46,9 @@ export function ThreadLayout({
   // A thread and a room share the one side card. The page's thread takes it; the split room's thread keeps
   // `room`, so closing that thread shows the room again.
   const openThread = (rootId: string) =>
-    void setSplit({ thread: rootId, room: null });
-  const openSplitThread = (rootId: string) => void setSplit({ thread: rootId });
+    void openSplit({ thread: rootId, room: null });
+  const openSplitThread = (rootId: string) =>
+    void openSplit({ thread: rootId });
 
   const panel = threadId ? (
     <ThreadPanel
@@ -77,7 +79,9 @@ export function ThreadLayout({
         )}
         {/* Keyed, so another thread mounts anew and shows over a panel that covered the last one. */}
         {panel && docked && (
-          <SidePanel key={threadId ?? splitRoomId}>{panel}</SidePanel>
+          <SidePanel key={threadId ?? splitRoomId} under="profile">
+            {panel}
+          </SidePanel>
         )}
       </div>
     </OpenThread>

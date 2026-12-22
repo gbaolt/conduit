@@ -1,6 +1,8 @@
 import type { RoomBookmark, RoomFolder } from '@conduit/contract';
 
-import { formatSharedOn, sharedByLine } from './room-library';
+import { formatSharedOn } from '@/lib/format';
+
+import { sharedByLine } from './room-library';
 
 /** The bookmarks filed in `folderId`, in their saved order. */
 export function folderItems(
