@@ -9,9 +9,9 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from '@conduit/ui/components/combobox';
-import { IconPlus, IconTag } from '@tabler/icons-react';
+import { IconTag } from '@tabler/icons-react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
@@ -20,19 +20,14 @@ import {
   type IssueFieldVariant,
   useComboboxTriggerFocus,
 } from './issue-field-trigger';
-import { IssueLabelDot, labelColorFor, labelKey } from './issue-label-dot';
+import { IssueLabelColorPicker } from './issue-label-color-picker';
+import { IssueLabelDot, labelKey, nextLabelColor } from './issue-label-dot';
 
 type Label = { name: string; color: string };
 
 const MAX_LABELS = 50;
 // The prefix cannot clash with a label key, which never starts with a control character.
 const CREATE = '\u0000create:';
-
-function newLabel(name: string, options: Map<string, Label>) {
-  return options.has(labelKey(name))
-    ? undefined
-    : { name, color: labelColorFor(name) };
-}
 
 /** A field lists every label. A chip has room for the first one and a count of the rest. */
 function IssueLabelsValue({
@@ -91,8 +86,11 @@ export function IssueLabelsSelect({
   variant?: IssueFieldVariant;
   'aria-label'?: string;
 }) {
-  const { data } = useInfiniteQuery(roomIssuesQuery(roomId));
+  const { data, isPending } = useInfiniteQuery(roomIssuesQuery(roomId));
   const [query, setQuery] = useState('');
+  const [pickedColor, setPickedColor] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const colorPicker = useRef<HTMLDivElement>(null);
   const { trigger, setTrigger, onOpenChange } = useComboboxTriggerFocus();
 
   const options = new Map<string, Label>();
@@ -105,8 +103,29 @@ export function IssueLabelsSelect({
   for (const each of value) options.set(labelKey(each.name), each);
 
   const typed = query.trim();
+  // Until the channel's issues load, every color looks unused.
   const canCreate =
-    typed !== '' && value.length < MAX_LABELS && !options.has(labelKey(typed));
+    !isPending &&
+    typed !== '' &&
+    value.length < MAX_LABELS &&
+    !options.has(labelKey(typed));
+  const newColor = pickedColor ?? nextLabelColor(options.values());
+
+  // The combobox closes when focus leaves its input, and the color picker sits outside it.
+  const movesToColorPicker = (event?: Event) => {
+    const picker = colorPicker.current;
+    if (!picker) return false;
+    if (event instanceof KeyboardEvent)
+      return (
+        event.key === 'Tab' &&
+        !event.shiftKey &&
+        !picker.contains(event.target as Node)
+      );
+    return (
+      event instanceof FocusEvent &&
+      picker.contains(event.relatedTarget as Node | null)
+    );
+  };
 
   return (
     <Combobox
@@ -116,12 +135,23 @@ export function IssueLabelsSelect({
       itemToLabel={(key) => options.get(key)?.name ?? key}
       query={query}
       onQueryChange={setQuery}
-      onOpenChange={onOpenChange}
+      onOpenChange={(open, details) => {
+        if (
+          !open &&
+          details.reason === 'focus-out' &&
+          movesToColorPicker(details.event)
+        ) {
+          details.cancel();
+          return;
+        }
+        onOpenChange(open, details);
+        if (!open) setPickedColor(null);
+      }}
       onValueChange={(keys) => {
         const picked: Label[] = [];
         for (const key of Array.isArray(keys) ? keys : []) {
           const found = key.startsWith(CREATE)
-            ? newLabel(key.slice(CREATE.length), options)
+            ? { name: key.slice(CREATE.length), color: newColor }
             : options.get(key);
           if (
             found &&
@@ -130,7 +160,10 @@ export function IssueLabelsSelect({
             picked.push(found);
         }
         onValueChange(picked.slice(0, MAX_LABELS));
-        if (picked.length > value.length) setQuery('');
+        if (picked.length > value.length) {
+          setQuery('');
+          setPickedColor(null);
+        }
       }}
     >
       <ComboboxTrigger
@@ -142,6 +175,7 @@ export function IssueLabelsSelect({
       </ComboboxTrigger>
       <ComboboxContent anchor={trigger} className="data-[chips=true]:min-w-56">
         <ComboboxInput
+          ref={input}
           autoFocus
           showTrigger={false}
           aria-label="Search labels"
@@ -160,11 +194,21 @@ export function IssueLabelsSelect({
               value={`${CREATE}${typed}`}
               label={`Create label “${typed}”`}
             >
-              <IconPlus />
+              <IssueLabelDot color={newColor} />
               Create label “{typed}”
             </ComboboxItem>
           )}
         </ComboboxList>
+        {canCreate && (
+          <IssueLabelColorPicker
+            ref={colorPicker}
+            value={newColor}
+            onValueChange={(color) => {
+              setPickedColor(color);
+              input.current?.focus();
+            }}
+          />
+        )}
       </ComboboxContent>
     </Combobox>
   );

@@ -138,7 +138,11 @@ function ColorPickerSwatchItem({
   return (
     <ColorPickerSwatchItemPrimitive
       className={cn(
-        'data-selected:ring-ring focus-visible:ring-ring/50 size-6 rounded-sm bg-(--color-picker-color) ring-1 ring-black/10 outline-none ring-inset focus-visible:ring-3 data-selected:ring-2 data-selected:ring-offset-1',
+        'ring-offset-popover focus-visible:ring-ring size-6 rounded-sm bg-(--color-picker-color) ring-1 ring-black/10 outline-none not-focus-visible:not-data-[selected]:ring-inset focus-visible:ring-3 focus-visible:ring-offset-2',
+        // shadcn's `data-selected:` matches only `="true"`, and ui-sdk sets the attribute empty.
+        'data-[selected]:ring-foreground data-[selected]:focus-visible:ring-ring data-[selected]:ring-2 data-[selected]:ring-offset-2 data-[selected]:focus-visible:ring-3',
+        // A menu or combobox around it tints a focused item, which would hide the color.
+        'focus:bg-(--color-picker-color)!',
         className
       )}
       {...props}

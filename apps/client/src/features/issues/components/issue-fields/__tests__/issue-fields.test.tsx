@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { IssueAssigneeSelect } from '../issue-assignee-select';
 import { IssueDueDatePicker } from '../issue-due-date-picker';
+import { nextLabelColor } from '../issue-label-dot';
 import { IssueLabelsSelect } from '../issue-labels-select';
 import { renderWithQuery } from './render';
 
@@ -69,7 +70,7 @@ function ControlledLabels({
 const comboboxRef = () =>
   agent.snapshot().find((entry) => entry.component === 'combobox')!.ref;
 
-test('creating a label adds it with a palette color', async () => {
+test('a new label takes the first color the channel does not use, and another takes the next', async () => {
   const onChange = vi.fn();
   renderWithQuery(<ControlledLabels initial={[]} onChange={onChange} />);
   await settle();
@@ -79,12 +80,51 @@ test('creating a label adds it with a palette color', async () => {
     steps: [
       { ref, action: 'setQuery', args: ['Design'] },
       { ref, action: 'setValue', args: ['Create label \u201cDesign\u201d'] },
+      { ref, action: 'setQuery', args: ['Docs'] },
+      {
+        ref,
+        action: 'setValue',
+        args: [['design', 'Create label \u201cDocs\u201d']],
+      },
     ],
   });
   expect(result.ok, result.error?.message).toBe(true);
-  expect(onChange).toHaveBeenCalledWith([
-    { name: 'Design', color: expect.stringMatching(/^#[0-9a-f]{6}$/i) },
+  expect(onChange).toHaveBeenLastCalledWith([
+    { name: 'Design', color: '#f97316' },
+    { name: 'Docs', color: '#eab308' },
   ]);
+});
+
+test('a picked color is used for that label only', async () => {
+  const onChange = vi.fn();
+  renderWithQuery(<ControlledLabels initial={[]} onChange={onChange} />);
+  await settle();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Labels' }));
+  const input = screen.getByRole('combobox', { name: 'Search labels' });
+  fireEvent.change(input, { target: { value: 'Design' } });
+  const orange = screen.getByRole('option', { name: 'Orange' });
+  expect(orange.getAttribute('aria-selected')).toBe('true');
+  fireEvent.click(screen.getByRole('option', { name: 'Pink' }));
+  expect(document.activeElement).toBe(input);
+  fireEvent.click(screen.getByRole('option', { name: /^Create label/ }));
+
+  fireEvent.change(input, { target: { value: 'Docs' } });
+  fireEvent.click(screen.getByRole('option', { name: /^Create label/ }));
+  expect(onChange).toHaveBeenLastCalledWith([
+    { name: 'Design', color: '#ec4899' },
+    { name: 'Docs', color: '#f97316' },
+  ]);
+});
+
+test('once every color is taken, a new label takes the least used one', () => {
+  const labels: { color: string }[] = [];
+  for (let i = 0; i < 8; i++) labels.push({ color: nextLabelColor(labels) });
+  expect(new Set(labels.map((label) => label.color)).size).toBe(8);
+
+  const [first, second] = labels;
+  labels.push({ color: first!.color.toUpperCase() });
+  expect(nextLabelColor(labels)).toBe(second!.color);
 });
 
 test('a name that already exists is not created again', async () => {

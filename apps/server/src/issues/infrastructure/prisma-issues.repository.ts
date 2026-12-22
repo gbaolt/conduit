@@ -660,20 +660,12 @@ class PrismaIssuesSession implements IssuesSession {
       };
     });
     if (!data.length) return [];
+    // A label keeps its first color: a client may not know a name the channel already has.
     await this.tx.issueLabel.createMany({ data, skipDuplicates: true });
     const rows = await this.tx.issueLabel.findMany({
       where: { roomId, normalizedName: { in: [...seen] } },
       orderBy: { id: 'asc' },
     });
-    const colors = new Map(
-      data.map((label) => [label.normalizedName, label.color])
-    );
-    if (
-      rows.some(
-        (row) => row.color.toLowerCase() !== colors.get(row.normalizedName)
-      )
-    )
-      throw issueError('INVALID_LABEL');
     await this.tx.issueLabelLink.createMany({
       data: rows.map((row) => ({ roomId, issueId, labelId: row.id })),
     });
