@@ -549,4 +549,77 @@ describe('useUpdateIssue', () => {
       ).toBe('TODO')
     );
   });
+
+  it('keeps a queued reorder position on top of an earlier server response', async () => {
+    const i1: Issue = {
+      ...base,
+      id: 'ord-1',
+      key: 'ENG-11',
+      rank: 100,
+    } as Issue;
+    const i2: Issue = {
+      ...base,
+      id: 'ord-2',
+      key: 'ENG-12',
+      rank: 200,
+    } as Issue;
+    const i3: Issue = {
+      ...base,
+      id: 'ord-3',
+      key: 'ENG-13',
+      rank: 300,
+    } as Issue;
+    const answers: ((issue: Issue) => void)[] = [];
+    update.mockImplementation(
+      () => new Promise<Issue>((resolve) => answers.push(resolve))
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: 0 } },
+    });
+    const listQuery = roomIssuesQuery('room');
+    queryClient.setQueryData(listQuery.queryKey, {
+      pages: [{ issues: [i1, i2, i3], nextCursor: null }],
+      pageParams: [undefined],
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useUpdateIssue(), { wrapper });
+    const order = () =>
+      queryClient
+        .getQueryData<{ pages: { issues: Issue[] }[] }>(listQuery.queryKey)
+        ?.pages[0]?.issues.map((each) => each.id);
+
+    act(() => {
+      result.current.mutate({
+        id: i3.id,
+        expectedRevision: 1,
+        patch: { status: 'TODO', position: { beforeId: i2.id } },
+      });
+      result.current.mutate({
+        id: i3.id,
+        expectedRevision: 1,
+        patch: { status: 'TODO', position: { beforeId: i1.id } },
+      });
+    });
+
+    expect(order()).toEqual(['ord-3', 'ord-1', 'ord-2']);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+    // When the first move settles at rank 150, the still-pending second move keeps ord-3 before ord-1.
+    await act(async () =>
+      answers[0]!({ ...i3, revision: 2, rank: 150 } as Issue)
+    );
+    expect(order()).toEqual(['ord-3', 'ord-1', 'ord-2']);
+
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(update.mock.calls[1]![0]).toMatchObject({
+      expectedRevision: 2,
+      patch: { status: 'TODO', position: { beforeId: i1.id } },
+    });
+    await act(async () =>
+      answers[1]!({ ...i3, revision: 3, rank: 50 } as Issue)
+    );
+    expect(order()).toEqual(['ord-3', 'ord-1', 'ord-2']);
+  });
 });
