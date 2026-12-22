@@ -52,7 +52,7 @@ describe('openRawLiveStream', () => {
     const onStatus = vi.fn();
     const onRefused = vi.fn();
     const stop = openRawLiveStream({
-      stream: { kind: 'canvasAwareness', canvasId: 'c1' },
+      stream: { kind: 'canvasAwareness', canvasId: 'c1', since: new Date(0) },
       onStatus,
       onUpdate: vi.fn(),
       onRefused,

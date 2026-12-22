@@ -50,8 +50,8 @@ export function queryFor(stream: LiveStream, viewer: StreamViewer): LiveQuery {
       };
     case 'canvasAwareness':
       return {
-        sql: 'SELECT "canvasId", "clientId"::text AS "clientId", "userId", "canWrite", update, "seenAt" FROM "CanvasAwareness" WHERE "canvasId" = $1',
-        parameters: [stream.canvasId],
+        sql: 'SELECT "canvasId", "clientId"::text AS "clientId", "userId", "canWrite", update, "seenAt" FROM "CanvasAwareness" WHERE "canvasId" = $1 AND "seenAt" >= $2 AND "userId" <> $3',
+        parameters: [stream.canvasId, stream.since, viewer.userId],
       };
     case 'canvasActivity':
       return {
