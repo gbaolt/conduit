@@ -95,7 +95,7 @@ function DmDetailsPerson({
           <span className="flex size-4 items-center justify-center">
             <PresenceDot userId={person.userId} className="ring-card" />
           </span>
-          {status === 'online' ? 'Active now' : 'Away'}
+          {status === 'online' ? 'Online' : 'Away'}
         </p>
         <p className="flex min-w-0 items-center gap-2">
           <IconMail
