@@ -10,7 +10,7 @@ import { IssueDueDatePicker } from '../issue-due-date-picker';
 import { IssueLabelsSelect } from '../issue-labels-select';
 import { renderWithQuery } from './render';
 
-vi.mock('../../issues-tab/use-issue-member', () => ({
+vi.mock('../../../hooks/use-issue-member', () => ({
   useIssueMembers: () => [{ userId: 'u1', name: 'Mai Tran', image: null }],
 }));
 
