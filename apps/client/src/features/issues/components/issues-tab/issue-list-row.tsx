@@ -82,7 +82,7 @@ export function IssueListRow({
           {issue.labels.length > 0 && (
             <span className="flex min-w-0 flex-wrap items-center gap-2 sm:order-last sm:flex-nowrap">
               {issue.labels.map((label) => (
-                <Badge key={label.id} variant="outline">
+                <Badge key={label.id} variant="outline" className="label-badge">
                   <span
                     aria-hidden
                     className="size-2 rounded-full"

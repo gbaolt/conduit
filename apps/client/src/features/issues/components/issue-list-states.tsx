@@ -1,4 +1,3 @@
-import { Button } from '@conduit/ui/components/button';
 import {
   Empty,
   EmptyContent,
@@ -9,6 +8,8 @@ import {
 } from '@conduit/ui/components/empty';
 import { Skeleton } from '@conduit/ui/components/skeleton';
 import { IconCloudOff } from '@tabler/icons-react';
+
+import { StatusButton } from '@/components/async/status-button';
 
 const SKELETON_TITLE_WIDTHS = ['w-48', 'w-64', 'w-40', 'w-56', 'w-44', 'w-60'];
 
@@ -31,7 +32,13 @@ export function IssueListSkeleton() {
 }
 
 /** The first page failed. Never shown as an empty list. */
-export function IssueListError({ onRetry }: { onRetry: () => void }) {
+export function IssueListError({
+  onRetry,
+  retrying = false,
+}: {
+  onRetry: () => void;
+  retrying?: boolean;
+}) {
   return (
     <Empty role="alert">
       <EmptyHeader>
@@ -44,9 +51,14 @@ export function IssueListError({ onRetry }: { onRetry: () => void }) {
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button variant="outline" size="sm" onClick={onRetry}>
+        <StatusButton
+          variant="outline"
+          size="sm"
+          status={retrying ? 'loading' : 'idle'}
+          onClick={onRetry}
+        >
           Try again
-        </Button>
+        </StatusButton>
       </EmptyContent>
     </Empty>
   );
@@ -66,14 +78,14 @@ export function IssueListLoadMore({
 
   return (
     <div className="flex justify-center p-4">
-      <Button
+      <StatusButton
         variant="outline"
         size="sm"
-        disabled={query.isFetchingNextPage}
+        status={query.isFetchingNextPage ? 'loading' : 'idle'}
         onClick={() => void query.fetchNextPage()}
       >
         Load more
-      </Button>
+      </StatusButton>
     </div>
   );
 }

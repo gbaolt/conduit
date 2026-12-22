@@ -6,7 +6,6 @@ import {
   AlertAction,
   AlertDescription,
 } from '@conduit/ui/components/alert';
-import { Button } from '@conduit/ui/components/button';
 import {
   Select,
   SelectContent,
@@ -17,6 +16,7 @@ import {
 import { IconHash } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 
+import { StatusButton } from '@/components/async/status-button';
 import { channelsQuery } from '@/services/channels/queries';
 import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
@@ -52,14 +52,15 @@ export function IssueDestinationSelect({
       <Alert variant="destructive" className="items-center">
         <AlertDescription>Could not load channels.</AlertDescription>
         <AlertAction>
-          <Button
+          <StatusButton
             type="button"
             variant="outline"
             size="xs"
+            status={query.isFetching ? 'loading' : 'idle'}
             onClick={() => void query.refetch()}
           >
             Try again
-          </Button>
+          </StatusButton>
         </AlertAction>
       </Alert>
     );

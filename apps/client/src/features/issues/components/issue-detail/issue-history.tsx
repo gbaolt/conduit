@@ -1,5 +1,4 @@
 import type { Issue } from '@conduit/contract';
-import { Button } from '@conduit/ui/components/button';
 import {
   Empty,
   EmptyContent,
@@ -12,6 +11,7 @@ import { Skeleton } from '@conduit/ui/components/skeleton';
 import { IconCloudOff } from '@tabler/icons-react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
+import { StatusButton } from '@/components/async/status-button';
 import { issueHistoryQuery } from '@/services/issues/queries';
 
 import { isShownEvent, IssueHistoryItem } from './issue-history-item';
@@ -33,13 +33,14 @@ export function IssueHistory({ issue }: { issue: Issue }) {
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button
+          <StatusButton
             variant="outline"
             size="sm"
+            status={query.isFetching ? 'loading' : 'idle'}
             onClick={() => void query.refetch()}
           >
             Try again
-          </Button>
+          </StatusButton>
         </EmptyContent>
       </Empty>
     );
@@ -75,14 +76,14 @@ export function IssueHistory({ issue }: { issue: Issue }) {
       </ul>
       {query.hasNextPage && (
         <div className="flex justify-center p-4">
-          <Button
+          <StatusButton
             variant="outline"
             size="sm"
-            disabled={query.isFetchingNextPage}
+            status={query.isFetchingNextPage ? 'loading' : 'idle'}
             onClick={() => void query.fetchNextPage()}
           >
             Load more history
-          </Button>
+          </StatusButton>
         </div>
       )}
     </div>

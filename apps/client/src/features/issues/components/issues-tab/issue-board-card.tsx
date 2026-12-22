@@ -106,11 +106,7 @@ export function IssueBoardCard({
       <span className="flex min-h-6 items-center gap-2">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {issue.labels.map((label) => (
-            <Badge
-              key={label.id}
-              variant="outline"
-              className="dark:bg-muted shadow-sm"
-            >
+            <Badge key={label.id} variant="outline" className="label-badge">
               <IssueLabelDot color={label.color} />
               {label.name}
             </Badge>

@@ -21,6 +21,7 @@ import { toast } from '@conduit/ui/components/toast';
 import { isDefinedError } from '@orpc/client';
 import { useState } from 'react';
 
+import { StatusButton } from '@/components/async/status-button';
 import { useEnableIssues } from '@/services/issues/hooks';
 
 import { IssueStatusIcon } from '../issue-status-icon';
@@ -110,9 +111,13 @@ function EnableIssuesForm({
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!prefix || enable.isPending}>
+        <StatusButton
+          type="submit"
+          status={enable.isPending ? 'loading' : 'idle'}
+          disabled={!prefix}
+        >
           Turn on Issues
-        </Button>
+        </StatusButton>
       </DialogFooter>
     </form>
   );
