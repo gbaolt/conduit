@@ -71,7 +71,7 @@ test('groups issues by status in order, with counts and row details', async () =
   expect(screen.getByRole('button', { name: 'New issue' })).toBeTruthy();
 });
 
-test('an archived channel shows the banner, no New issue, and a disabled Status', async () => {
+test('an archived channel shows the banner, no New issue, and a read-only Status', async () => {
   state.room = { ...state.room, archivedAt: new Date() };
   await renderTab('?issue=ENG-1');
 
@@ -79,13 +79,10 @@ test('an archived channel shows the banner, no New issue, and a disabled Status'
     screen.getByText('This channel is archived. Issues are read only.')
   ).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'New issue' })).toBeNull();
-  const status = visibleEntries(agent.snapshot()).find(
-    (entry) => entry.label === 'Status'
-  );
-  expect(status).toBeTruthy();
   expect(
-    screen.getByRole('combobox', { name: 'Status' }).hasAttribute('disabled')
-  ).toBe(true);
+    screen.getByRole('list', { name: 'Issue fields' }).textContent
+  ).toContain('Status: In progress');
+  expect(screen.queryByRole('combobox', { name: 'Status' })).toBeNull();
 });
 
 test('a channel with Issues on and no issues shows the first-issue empty state', async () => {

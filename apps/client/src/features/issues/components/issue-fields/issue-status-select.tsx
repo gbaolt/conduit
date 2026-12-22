@@ -8,24 +8,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@conduit/ui/components/select';
-import { cn } from '@conduit/ui/lib/utils';
 
 import { issueStatuses, issueStatusLabels } from '../../lib/issue-fields';
 import { IssueStatusIcon } from '../issue-status-icon';
-import { issueSelectTriggerClass } from './issue-field-trigger';
+import {
+  type IssueFieldVariant,
+  issueSelectTrigger,
+} from './issue-field-trigger';
 
 export function IssueStatusSelect({
   value,
   onValueChange,
   disabled,
-  className,
+  variant = 'field',
   'aria-label': label = 'Status',
 }: {
   value: IssueStatus;
   onValueChange: (value: IssueStatus) => void;
   disabled?: boolean;
-  /** Merged into the trigger, such as a compact inline size. */
-  className?: string;
+  variant?: IssueFieldVariant;
   'aria-label'?: string;
 }) {
   return (
@@ -37,10 +38,7 @@ export function IssueStatusSelect({
         if (parsed.success) onValueChange(parsed.data);
       }}
     >
-      <SelectTrigger
-        aria-label={label}
-        className={cn(issueSelectTriggerClass, className)}
-      >
+      <SelectTrigger aria-label={label} className={issueSelectTrigger(variant)}>
         <IssueStatusIcon status={value} />
         <SelectValue />
       </SelectTrigger>

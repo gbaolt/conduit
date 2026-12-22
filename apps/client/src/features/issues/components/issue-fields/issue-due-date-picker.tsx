@@ -12,34 +12,40 @@ import { IconCalendar, IconChevronDown } from '@tabler/icons-react';
 import { useState } from 'react';
 
 import { formatDueDate } from '../../lib/issue-fields';
-import { issueFieldTrigger } from './issue-field-trigger';
+import {
+  issueFieldTrigger,
+  type IssueFieldVariant,
+} from './issue-field-trigger';
 
 export function IssueDueDatePicker({
   value,
   onValueChange,
   disabled,
+  variant = 'field',
   className,
   'aria-label': label = 'Due date',
 }: {
   value: string | null;
   onValueChange: (date: string | null) => void;
   disabled?: boolean;
-  /** Merged into the trigger, such as a compact inline size. */
+  variant?: IssueFieldVariant;
+  /** Merged into the trigger, such as an overdue color. */
   className?: string;
   'aria-label'?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const unset = variant === 'chip' ? 'No due date' : 'None';
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        className={cn(issueFieldTrigger, className)}
+        className={cn(issueFieldTrigger(variant, !value), className)}
         disabled={disabled}
         aria-label={label}
       >
         <IconCalendar data-icon="inline-start" />
         <span className="flex-1 truncate text-left">
-          {value ? formatDueDate(value, true) : 'None'}
+          {value ? formatDueDate(value, true) : unset}
         </span>
         <IconChevronDown
           data-icon="inline-end"

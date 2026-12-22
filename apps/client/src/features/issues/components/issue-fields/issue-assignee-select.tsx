@@ -10,7 +10,6 @@ import {
   ComboboxTrigger,
   ComboboxValue,
 } from '@conduit/ui/components/combobox';
-import { cn } from '@conduit/ui/lib/utils';
 import { IconUserCircle } from '@tabler/icons-react';
 import { useState } from 'react';
 
@@ -19,6 +18,7 @@ import { UserAvatar } from '@/components/user-avatar';
 import { useIssueMembers } from '../../hooks/use-issue-member';
 import {
   issueFieldTrigger,
+  type IssueFieldVariant,
   useComboboxTriggerFocus,
 } from './issue-field-trigger';
 
@@ -29,15 +29,14 @@ export function IssueAssigneeSelect({
   value,
   onValueChange,
   disabled,
-  className,
+  variant = 'field',
   'aria-label': label = 'Assignee',
 }: {
   roomId: string;
   value: string | null;
   onValueChange: (userId: string | null) => void;
   disabled?: boolean;
-  /** Merged into the trigger, such as a compact inline size. */
-  className?: string;
+  variant?: IssueFieldVariant;
   'aria-label'?: string;
 }) {
   const members = useIssueMembers(roomId) ?? [];
@@ -66,14 +65,14 @@ export function IssueAssigneeSelect({
     >
       <ComboboxTrigger
         ref={setTrigger}
-        className={cn(issueFieldTrigger, className)}
+        className={issueFieldTrigger(variant, !selected)}
         aria-label={label}
       >
         {selected ? (
           <UserAvatar
             name={selected.name}
             image={selected.image}
-            className="size-5"
+            className={variant === 'chip' ? 'size-4 text-[0.625rem]' : 'size-5'}
           />
         ) : (
           <IconUserCircle data-icon="inline-start" />
