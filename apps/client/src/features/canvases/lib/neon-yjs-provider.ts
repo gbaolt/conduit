@@ -14,6 +14,7 @@ import {
   applyAwarenessUpdate,
   Awareness,
   encodeAwarenessUpdate,
+  outdatedTimeout,
   removeAwarenessStates,
 } from 'y-protocols/awareness';
 import { applyUpdate, type Doc } from 'yjs';
@@ -295,6 +296,17 @@ export function createNeonYjsProvider({
     }
   };
 
+  // `disconnect` destroys the awareness, which stops its own expiry timer even if Lexical connects again.
+  const forgetQuietPeers = () => {
+    const quietSince = Date.now() - outdatedTimeout;
+    forgetPeers(
+      [...peerRows.keys()].filter(
+        (id) => (awareness.meta.get(id)?.lastUpdated ?? 0) <= quietSince
+      )
+    );
+    notifyPeers();
+  };
+
   const onAwarenessUpdate = (update: RawLiveUpdate) => {
     if (update.type === 'rows') {
       const before = new Set(peerRows.keys());
@@ -471,6 +483,7 @@ export function createNeonYjsProvider({
     const heartbeat = setInterval(() => {
       const state = awareness.getLocalState();
       if (state !== null) awareness.setLocalState(state);
+      forgetQuietPeers();
     }, AWARENESS_HEARTBEAT_MS);
 
     awareness.on('update', onLocalAwareness);
@@ -536,7 +549,11 @@ export function createNeonYjsProvider({
         onRefused: onStreamRefused,
       });
       stopAwareness = openStream({
-        stream: { kind: 'canvasAwareness', canvasId },
+        stream: {
+          kind: 'canvasAwareness',
+          canvasId,
+          since: new Date(Date.now() - outdatedTimeout),
+        },
         onStatus: () => undefined,
         onUpdate: onAwarenessUpdate,
         onRefused: onStreamRefused,

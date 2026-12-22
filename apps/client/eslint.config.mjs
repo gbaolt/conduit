@@ -25,6 +25,8 @@ const featureDeps = {
   ask: ['rooms', 'messages'],
   // A canvas embeds issues by id, loaded with each viewer's own access.
   canvases: ['rooms', 'workspace', 'messages', 'issues'],
+  // A member's profile, opened from anywhere, joins the issues and files shared with them.
+  profiles: ['messages', 'issues'],
 };
 
 const services = [
@@ -39,6 +41,7 @@ const services = [
   'issues',
   'messages',
   'notifications',
+  'profiles',
   'room-library',
   'room-tabs',
   'rooms',

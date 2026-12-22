@@ -45,7 +45,11 @@ export const LiveStreamSchema = z.discriminatedUnion('kind', [
     kind: z.literal('canvasYjs'),
     after: CanvasYjsWatermarkSchema,
   }),
-  CanvasIdInputSchema.extend({ kind: z.literal('canvasAwareness') }),
+  /** Who is on a canvas, other than the caller. Rows from `since` on arrive live. */
+  CanvasIdInputSchema.extend({
+    kind: z.literal('canvasAwareness'),
+    since: z.coerce.date(),
+  }),
   CanvasIdInputSchema.extend({ kind: z.literal('canvasActivity') }),
 ]);
 export type LiveStream = z.infer<typeof LiveStreamSchema>;

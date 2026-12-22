@@ -48,6 +48,12 @@ const dueFormat = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
   timeZone: 'UTC',
 });
+const dueFormatYear = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 const dueFormatLong = new Intl.DateTimeFormat('en-US', {
   weekday: 'short',
   month: 'short',
@@ -58,6 +64,14 @@ const dueFormatLong = new Intl.DateTimeFormat('en-US', {
 /** A date-only `YYYY-MM-DD` as "Dec 18", read in UTC so no time zone moves it a day. */
 export const formatDueDate = (date: string, long = false) =>
   (long ? dueFormatLong : dueFormat).format(new Date(`${date}T00:00:00Z`));
+
+/** "Due Dec 28", with the year once it is not this one. */
+export function dueLabel(date: string, now = new Date()) {
+  const due = new Date(`${date}T00:00:00Z`);
+  const format =
+    due.getUTCFullYear() === now.getFullYear() ? dueFormat : dueFormatYear;
+  return `Due ${format.format(due)}`;
+}
 
 /** A calendar day picked in the browser's zone, as the contract's `YYYY-MM-DD`. */
 export const toDueDate = (day: Date) =>

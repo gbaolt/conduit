@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { orpc } from '@/lib/orpc';
 import { isUnread, sidebarStateQuery } from '@/services/activity/queries';
+import { invalidateProfiles } from '@/services/profiles/queries';
 import { useOptimisticMembership } from '@/services/rooms/hooks';
 
 import { dmsQuery } from './queries';
@@ -54,6 +55,7 @@ export function useConvertDm() {
           invalidateDms(),
           queryClient.invalidateQueries({ queryKey: orpc.channels.key() }),
           queryClient.invalidateQueries({ queryKey: orpc.rooms.key() }),
+          invalidateProfiles(queryClient),
         ]),
     })
   );

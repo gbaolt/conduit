@@ -459,6 +459,57 @@ describe('createNeonYjsProvider', () => {
     peerAwareness.destroy();
   });
 
+  it('asks only for people seen in the last 30 seconds', async () => {
+    const { provider, stream } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(stream('canvasAwareness').stream).toEqual({
+      kind: 'canvasAwareness',
+      canvasId: 'c1',
+      since: new Date(Date.now() - 30_000),
+    });
+  });
+
+  it('drops a peer that goes quiet, even when it connects after a release', async () => {
+    const { provider, stream } = setup();
+    provider.disconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const peerDoc = new Doc();
+    const peerAwareness = new Awareness(peerDoc);
+    peerAwareness.setLocalState({
+      name: 'Peer',
+      color: '#123456',
+      focusing: false,
+      anchorPos: null,
+      focusPos: null,
+      awarenessData: {},
+    });
+    stream('canvasAwareness').onUpdate({
+      type: 'rows',
+      rows: [
+        {
+          rowId: 'a1',
+          row: {
+            clientId: String(peerDoc.clientID),
+            userId: 'user-b',
+            canWrite: true,
+            update: encodeAwarenessUpdate(peerAwareness, [peerDoc.clientID]),
+          },
+        },
+      ],
+    });
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(provider.getPeers()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(provider.getPeers()).toEqual([]);
+    peerAwareness.destroy();
+  });
+
   it.each([
     ['a state missing its cursor fields', { name: 'Peer' }],
     [

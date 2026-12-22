@@ -32,7 +32,6 @@ import {
   useInfiniteQuery,
   useQuery,
 } from '@tanstack/react-query';
-import type { Route } from 'next';
 import Link from 'next/link';
 import { useQueryStates } from 'nuqs';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -40,39 +39,17 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { FileKindIcon } from '@/components/file-kind-icon';
 import { FileViewer } from '@/components/file-viewer';
 import { useRoomName } from '@/features/messages/hooks/use-room-name';
+import { messagePath } from '@/features/messages/lib/message-link';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { formatSharedOn } from '@/lib/format';
 import { filesQuery, fileUrlsQuery } from '@/services/files/queries';
 
 import { filesParams } from '../lib/files-params';
 
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-});
-const yearFormat = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
 const fullFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'full',
   timeStyle: 'short',
 });
-
-const sharedOn = (date: Date) =>
-  (date.getFullYear() === new Date().getFullYear()
-    ? dayFormat
-    : yearFormat
-  ).format(date);
-
-/** The message that carried the file, in its conversation, or in its thread panel for a reply. */
-function messageHref(file: ListedFile): Route {
-  const base = `${file.room.kind === 'dm' ? '/dms' : '/channels'}/${file.room.id}`;
-  const params = new URLSearchParams();
-  if (file.parentId) params.set('thread', file.parentId);
-  params.set('message', file.messageId);
-  return `${base}?${params}` as Route;
-}
 
 /** "#design", or the other person's name for a DM, which only the viewer's DM list knows. */
 function FileRoom({ file }: { file: ListedFile }) {
@@ -173,12 +150,17 @@ function FileRow({ file, onOpen }: { file: ListedFile; onOpen: () => void }) {
           dateTime={file.createdAt.toISOString()}
           title={fullFormat.format(file.createdAt)}
         >
-          {sharedOn(file.createdAt)}
+          {formatSharedOn(file.createdAt)}
         </time>
       </TableCell>
       <TableCell className="pe-2 text-right sm:pe-4">
         <Link
-          href={messageHref(file)}
+          href={messagePath({
+            id: file.messageId,
+            roomId: file.room.id,
+            parentId: file.parentId,
+            kind: file.room.kind,
+          })}
           aria-label={`Jump to the message with ${file.name}`}
           title="Jump to message"
           className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}

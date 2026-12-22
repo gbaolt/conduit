@@ -14,7 +14,7 @@ import { canvasIssueQuery } from '../queries';
 
 vi.mock('@/lib/orpc', async () => {
   const { createTanstackQueryUtils } = await import('@orpc/tanstack-query');
-  const client = { issues: { get: vi.fn(), list: vi.fn() } };
+  const client = { issues: { get: vi.fn(), list: vi.fn() }, profiles: {} };
   return { client, orpc: createTanstackQueryUtils(client) };
 });
 

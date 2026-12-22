@@ -1,11 +1,11 @@
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { usePathname } from 'next/navigation';
-import { parseAsString, useQueryStates } from 'nuqs';
 import { type ComponentProps, memo, use, useMemo } from 'react';
 import type { Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 
 import { dom, Markdown, MarkdownLink } from '@/components/markdown';
+import { useOpenSplit } from '@/hooks/use-split';
 
 import { MentionViewer, useMentionName } from '../../context/mention-names';
 import { remarkHighlight } from '../../lib/remark-highlight';
@@ -31,8 +31,6 @@ function Mention({ target }: { target: string }) {
   );
 }
 
-const linkParams = { thread: parseAsString, message: parseAsString };
-
 /**
  * A link to a message in the conversation on screen, such as a shared summary's source, sets `?thread=` and
  * `?message=` through nuqs. A router navigation changes the URL but not the state nuqs holds once the conversation
@@ -41,7 +39,7 @@ const linkParams = { thread: parseAsString, message: parseAsString };
 function MessageLink(props: ComponentProps<'a'>) {
   const { href } = props;
   const pathname = usePathname();
-  const [, setLinked] = useQueryStates(linkParams);
+  const openSplit = useOpenSplit();
   const target =
     href?.startsWith('/') && !href.startsWith('//')
       ? new URL(href, 'http://conduit.local')
@@ -62,7 +60,10 @@ function MessageLink(props: ComponentProps<'a'>) {
           event.altKey;
         if (newTab) return;
         event.preventDefault();
-        void setLinked({ thread: target.searchParams.get('thread'), message });
+        void openSplit({
+          thread: target.searchParams.get('thread'),
+          message,
+        });
       }}
     />
   );

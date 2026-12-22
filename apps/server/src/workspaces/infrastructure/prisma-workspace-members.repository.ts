@@ -27,6 +27,18 @@ export class PrismaWorkspaceMembersRepository implements WorkspaceMembersReposit
     return member ? toWorkspaceRole(member.role) : null;
   }
 
+  async findStatus(
+    organizationId: string,
+    userId: string
+  ): Promise<WorkspaceMember['status'] | null> {
+    const member = await this.db.member.findFirst({
+      where: { organizationId, userId },
+      select: { deactivation: { select: { memberId: true } } },
+    });
+    if (!member) return null;
+    return member.deactivation ? 'deactivated' : 'active';
+  }
+
   count(organizationId: string, userIds: string[]) {
     return this.db.member.count({
       where: { organizationId, userId: { in: userIds }, deactivation: null },

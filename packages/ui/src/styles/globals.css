@@ -252,6 +252,11 @@
     cursor: pointer;
   }
 
+  /* ui-sdk renders popups and their backdrops in place, so they would inherit `none` from a parent that ignores clicks. */
+  [popover] {
+    pointer-events: auto;
+  }
+
   /* Custom scrollbar */
   ::-webkit-scrollbar {
     width: 5px;

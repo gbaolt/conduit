@@ -22,14 +22,14 @@ import {
   MessageActionsBar,
 } from '@/features/messages/components/message/message-actions';
 import { MessageActionsMoreTrigger } from '@/features/messages/components/message/message-actions-menu';
-import { useSplit } from '@/hooks/use-split';
+import { useOpenSplit } from '@/hooks/use-split';
 import { useSavedMessage } from '@/services/messages/hooks';
 
 /** A saved row's toolbar: Remove from saved, and a menu that opens the message where it was sent or beside the list. */
 export function SavedMessageActions({ item }: { item: SavedMessage }) {
   const { message, channelName } = item;
   const { saved, toggle } = useSavedMessage(message.id);
-  const [, setSplit] = useSplit();
+  const openSplit = useOpenSplit();
   const isDm = channelName === null;
 
   return (
@@ -48,7 +48,7 @@ export function SavedMessageActions({ item }: { item: SavedMessage }) {
             // A thread already opens beside the list, so it is its own split view.
             <DropdownMenuItem
               onClick={() =>
-                void setSplit({
+                void openSplit({
                   thread: message.parentId,
                   room: null,
                   message: message.id,
@@ -76,7 +76,7 @@ export function SavedMessageActions({ item }: { item: SavedMessage }) {
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() =>
-                  void setSplit({
+                  void openSplit({
                     room: message.roomId,
                     thread: null,
                     message: message.id,

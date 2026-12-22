@@ -5,7 +5,9 @@ import {
   ISSUE_PREVIEW_SECRET,
   IssuesService,
 } from './application/issues.service';
+import { AssignedIssuesRepository } from './domain/assigned-issues.repository';
 import { IssuesRepository } from './domain/issues.repository';
+import { PrismaAssignedIssuesRepository } from './infrastructure/prisma-assigned-issues.repository';
 import { PrismaIssuesRepository } from './infrastructure/prisma-issues.repository';
 import { IssuesController } from './presentation/issues.controller';
 
@@ -23,7 +25,11 @@ import { IssuesController } from './presentation/issues.controller';
       },
     },
     { provide: IssuesRepository, useClass: PrismaIssuesRepository },
+    {
+      provide: AssignedIssuesRepository,
+      useClass: PrismaAssignedIssuesRepository,
+    },
   ],
-  exports: [IssuesService, IssueEventsService],
+  exports: [IssuesService, IssueEventsService, AssignedIssuesRepository],
 })
 export class IssuesModule {}

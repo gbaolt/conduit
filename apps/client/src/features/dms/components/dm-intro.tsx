@@ -6,63 +6,22 @@ import { cn } from '@conduit/ui/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
-import { PresenceDot } from '@/components/presence-dot';
-import { UserAvatar } from '@/components/user-avatar';
+import { useOpenProfile } from '@/components/open-profile';
+import { PresenceLine } from '@/components/presence-dot';
+import { UserBubble, userBubbleShape } from '@/components/user-bubble';
 import { startedOn } from '@/features/rooms/lib/started-on';
-import { usePresenceStatus } from '@/services/activity/hooks';
 import { sessionQuery } from '@/services/auth/queries';
 import { dmTitle } from '@/services/dms/dm-title';
 import { useDm } from '@/services/dms/hooks';
 
 import { useDmDialogs } from '../context/dm-dialogs-provider';
 
-/** A bubble's corners are 26% of its size and its initial 42%, so each size sets all three. */
-const BUBBLE = {
-  lg: { px: 136, className: 'size-34 rounded-[35px] text-[57px]' },
-  md: { px: 96, className: 'size-24 rounded-[25px] text-[40px]' },
-  sm: { px: 72, className: 'size-18 rounded-[19px] text-[30px]' },
-} as const;
-
-/** The square corner is the bubble's tail: bottom left for them, bottom right for the viewer. */
-const TAIL = {
-  theirs: 'rounded-bl-[4px]',
-  yours: 'rounded-br-[4px]',
-} as const;
-
-/** Someone's photo cut to the shape of a message bubble. */
-function DmIntroBubble({
-  person,
-  side,
-  size,
-  className,
-}: {
-  person: DmMember;
-  side: keyof typeof TAIL;
-  size: keyof typeof BUBBLE;
-  className?: string;
-}) {
-  return (
-    <UserAvatar
-      name={person.name}
-      image={person.image}
-      loadSize={BUBBLE[size].px}
-      className={cn(
-        'ring-background shrink-0 font-semibold ring-[5px]',
-        BUBBLE[size].className,
-        TAIL[side],
-        side === 'yours' && 'bg-primary text-primary-foreground',
-        className
-      )}
-    />
-  );
-}
-
 /** Two people facing each other. In the self DM both are the viewer. */
 function DmIntroPair({ them, you }: { them: DmMember; you: DmMember }) {
   return (
     <div aria-hidden className="relative h-42 w-54 shrink-0">
-      <DmIntroBubble person={them} side="theirs" size="lg" />
-      <DmIntroBubble
+      <UserBubble person={them} side="theirs" size="lg" />
+      <UserBubble
         person={you}
         side="yours"
         size="md"
@@ -82,10 +41,10 @@ function DmIntroGroup({ others, you }: { others: DmMember[]; you: DmMember }) {
       aria-hidden
       className="grid w-54 shrink-0 grid-cols-[auto_auto] justify-start gap-[5px]"
     >
-      {first && <DmIntroBubble person={first} side="theirs" size="md" />}
-      {second && <DmIntroBubble person={second} side="theirs" size="md" />}
+      {first && <UserBubble person={first} side="theirs" size="md" />}
+      {second && <UserBubble person={second} side="theirs" size="md" />}
       {rest === 1 && third && (
-        <DmIntroBubble
+        <UserBubble
           person={third}
           side="theirs"
           size="sm"
@@ -96,34 +55,15 @@ function DmIntroGroup({ others, you }: { others: DmMember[]; you: DmMember }) {
         <span
           className={cn(
             'bg-muted text-muted-foreground flex items-center justify-center justify-self-end font-semibold',
-            BUBBLE.sm.className,
-            TAIL.theirs,
+            userBubbleShape({ size: 'sm', side: 'theirs' }),
             'text-xl'
           )}
         >
           +{rest}
         </span>
       )}
-      <DmIntroBubble
-        person={you}
-        side="yours"
-        size="sm"
-        className="col-start-2"
-      />
+      <UserBubble person={you} side="yours" size="sm" className="col-start-2" />
     </div>
-  );
-}
-
-function DmIntroPresence({ userId }: { userId: string }) {
-  const status = usePresenceStatus(userId);
-
-  return (
-    <p className="mt-1 flex items-center gap-2 text-sm">
-      <span aria-hidden>
-        <PresenceDot userId={userId} />
-      </span>
-      {status === 'online' ? 'Online' : 'Away'}
-    </p>
   );
 }
 
@@ -167,6 +107,7 @@ export function DmIntro({ roomId }: { roomId: string }) {
   const dm = useDm(roomId);
   const { data: session } = useQuery(sessionQuery);
   const { open } = useDmDialogs();
+  const openProfile = useOpenProfile();
   const viewerId = session?.user.id;
   const you = dm?.members.find((member) => member.userId === viewerId);
 
@@ -199,10 +140,14 @@ export function DmIntro({ roomId }: { roomId: string }) {
         title={title}
         picture={<DmIntroPair them={them} you={you} />}
       >
-        <DmIntroPresence userId={them.userId} />
+        <PresenceLine userId={them.userId} />
         <DmIntroText>Just the two of you. {started}</DmIntroText>
         <DmIntroActions>
-          <Button variant="secondary" size="sm" onClick={viewDetails}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => openProfile?.(them.userId)}
+          >
             View profile
           </Button>
           <Button variant="ghost" size="sm" onClick={addPeople}>

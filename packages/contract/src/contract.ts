@@ -153,6 +153,7 @@ import {
   updateMemberRolesContract,
   updateOrganizationContract,
 } from './contracts/organizations';
+import { getProfileContract } from './contracts/profiles';
 import {
   subscribePushContract,
   unsubscribePushContract,
@@ -236,6 +237,9 @@ export const contract = {
   notificationSettings: {
     get: getNotificationSettingsContract,
     update: updateNotificationSettingsContract,
+  },
+  profiles: {
+    get: getProfileContract,
   },
   push: {
     subscribe: subscribePushContract,

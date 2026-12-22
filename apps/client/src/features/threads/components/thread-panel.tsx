@@ -20,6 +20,7 @@ import { ConversationLoading } from '@/features/messages/components/conversation
 import { SummaryThreadItem } from '@/features/messages/components/summary/summary-menu';
 import { SummaryProvider } from '@/features/messages/context/summary';
 import { useRoomName } from '@/features/messages/hooks/use-room-name';
+import { OPEN_OVERLAY_SELECTOR } from '@/lib/overlay';
 import { threadRootQuery } from '@/services/messages/queries';
 import { useAiSettings } from '@/services/workspaces/hooks';
 
@@ -62,9 +63,6 @@ function ThreadPanelMenu({ children }: { children?: ReactNode }) {
     </DropdownMenu>
   );
 }
-
-const OPEN_OVERLAY_SELECTOR =
-  '[role="dialog"]:not([hidden]):not([data-closed]), [role="alertdialog"]:not([hidden]):not([data-closed]), [role="menu"]:not([hidden]):not([data-closed])';
 
 /** One thread: its root, the replies, and a composer that replies in it. */
 export function ThreadPanel({

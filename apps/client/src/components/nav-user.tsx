@@ -25,6 +25,7 @@ import {
 } from '@tabler/icons-react';
 import Link from 'next/link';
 
+import { useOpenProfile } from '@/components/open-profile';
 import { UserAvatar } from '@/components/user-avatar';
 import { useWorkspace } from '@/features/workspace/context/workspace-provider';
 import { useSignOut } from '@/services/auth/hooks';
@@ -35,7 +36,7 @@ import {
 
 export type NavUserInfo = Pick<
   NonNullable<SessionOutput>['user'],
-  'name' | 'email' | 'image'
+  'id' | 'name' | 'email' | 'image'
 >;
 
 const MINUTE_MS = 60_000;
@@ -59,6 +60,7 @@ export function NavUser({ user }: { user: NavUserInfo }) {
   const { activeWorkspace } = useWorkspace();
   const signOut = useSignOut();
   const dnd = useDnd();
+  const openProfile = useOpenProfile();
   const { mutate: updateSettings } = useUpdateNotificationSettings();
   const upgradeLabel = activeWorkspace
     ? `Upgrade ${activeWorkspace.name}`
@@ -149,7 +151,7 @@ export function NavUser({ user }: { user: NavUserInfo }) {
               {dnd.label}
             </p>
           )}
-          <DropdownMenuItem>
+          <DropdownMenuItem onClick={() => openProfile?.(user.id)}>
             <IconUser data-slot="icon" />
             Profile
           </DropdownMenuItem>

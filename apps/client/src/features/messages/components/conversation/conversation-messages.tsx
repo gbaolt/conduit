@@ -22,6 +22,7 @@ import {
 
 import { usePendingMessages } from '@/services/messages/hooks';
 
+import { useOnScreen } from '../../hooks/use-on-screen';
 import { buildLog, dayLabel } from '../../lib/group-messages';
 import type { Author } from '../message/message';
 import { MessagePending } from '../message/message-pending';
@@ -66,7 +67,7 @@ function ReplyDivider({ count }: { count: number }) {
   );
 }
 
-/** Reports the newest message once the viewer has scrolled to it with the tab in front. */
+/** Reports the newest message once the viewer has scrolled to it with the conversation on screen. */
 function ReadThrough({
   newestId,
   onRead,
@@ -75,18 +76,12 @@ function ReadThrough({
   onRead: ((messageId: string) => void) | undefined;
 }) {
   const { visibleMessageIds } = useMessageScrollerVisibility();
+  const onScreen = useOnScreen();
   const atEnd = newestId !== undefined && visibleMessageIds.includes(newestId);
 
   useEffect(() => {
-    if (!atEnd || !newestId || !onRead) return;
-
-    const read = () => {
-      if (document.visibilityState === 'visible') onRead(newestId);
-    };
-    read();
-    document.addEventListener('visibilitychange', read);
-    return () => document.removeEventListener('visibilitychange', read);
-  }, [atEnd, newestId, onRead]);
+    if (onScreen && atEnd && newestId) onRead?.(newestId);
+  }, [onScreen, atEnd, newestId, onRead]);
 
   return null;
 }

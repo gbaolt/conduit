@@ -12,6 +12,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { client, orpc } from '@/lib/orpc';
 import { channelsQuery } from '@/services/channels/queries';
+import { invalidateProfiles } from '@/services/profiles/queries';
 import { roomTabsQuery } from '@/services/room-tabs/queries';
 import { roomQuery } from '@/services/rooms/queries';
 
@@ -58,6 +59,7 @@ export function useCreateIssue() {
     orpc.issues.create.mutationOptions({
       onSuccess: (issue) => {
         storeIssue(queryClient, issue);
+        void invalidateProfiles(queryClient);
         return queryClient.invalidateQueries({
           queryKey: orpc.issues.list.key(),
         });
@@ -124,6 +126,7 @@ export function useUpdateIssue() {
       void queryClient.invalidateQueries({
         queryKey: orpc.issues.history.key({ input: { id: issue.id } }),
       });
+      void invalidateProfiles(queryClient);
       return queryClient.invalidateQueries({
         queryKey: orpc.issues.list.key(),
       });
@@ -161,8 +164,12 @@ export function useDeleteIssue() {
         const current = conflictOf(error);
         if (current) storeIssue(queryClient, current);
       },
-      onSuccess: () =>
-        queryClient.invalidateQueries({ queryKey: orpc.issues.list.key() }),
+      onSuccess: () => {
+        void invalidateProfiles(queryClient);
+        return queryClient.invalidateQueries({
+          queryKey: orpc.issues.list.key(),
+        });
+      },
     })
   );
 }

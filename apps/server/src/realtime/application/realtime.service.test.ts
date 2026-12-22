@@ -22,7 +22,7 @@ const stream = { kind: 'conversation', roomId: 'c1', since } as const;
 
 const canvasStreams = [
   { kind: 'canvasYjs', canvasId: 'canvas', after: '9007199254740993' },
-  { kind: 'canvasAwareness', canvasId: 'canvas' },
+  { kind: 'canvasAwareness', canvasId: 'canvas', since },
 ] as const satisfies readonly LiveStream[];
 const canvasActivity = { kind: 'canvasActivity', canvasId: 'canvas' } as const;
 
@@ -75,7 +75,7 @@ describe('RealtimeService.seal', () => {
         expect(sealed[0]?.parameters).toEqual(['canvas', stream.after]);
       } else {
         expect(sealed[0]?.sql).toContain('FROM "CanvasAwareness"');
-        expect(sealed[0]?.parameters).toEqual(['canvas']);
+        expect(sealed[0]?.parameters).toEqual(['canvas', since, 'u1']);
       }
     }
   );

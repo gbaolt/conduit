@@ -34,3 +34,17 @@ export function PresenceDot({
     />
   );
 }
+
+/** The dot with its word beside it, as in "Online". */
+export function PresenceLine({ userId }: { userId: string }) {
+  const status = usePresenceStatus(userId);
+
+  return (
+    <p className="mt-1 flex items-center gap-2 text-sm">
+      <span aria-hidden>
+        <PresenceDot userId={userId} />
+      </span>
+      {LABEL[status]}
+    </p>
+  );
+}

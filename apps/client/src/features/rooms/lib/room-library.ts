@@ -1,5 +1,7 @@
 import type { RoomLibraryFilter, RoomLibrarySort } from '@conduit/contract';
 
+import { formatSharedOn } from '@/lib/format';
+
 export const LIBRARY_FILTERS: { value: RoomLibraryFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'files', label: 'Files' },
@@ -43,23 +45,6 @@ export function libraryEmptyCopy(filter: RoomLibraryFilter, query: string) {
     };
   }
   return EMPTY_COPY[filter];
-}
-
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-});
-const yearFormat = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
-
-/** "Mar 4", with the year once it is not this year. */
-export function formatSharedOn(date: Date) {
-  const format =
-    date.getFullYear() === new Date().getFullYear() ? dayFormat : yearFormat;
-  return format.format(date);
 }
 
 /** "Shared by Ada on Mar 4". */

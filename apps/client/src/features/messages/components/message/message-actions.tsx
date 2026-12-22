@@ -16,7 +16,7 @@ import {
   IconMoodPlus,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, use } from 'react';
+import { type ReactNode, use, useState } from 'react';
 
 import { useSavedMessage, useToggleReaction } from '@/services/messages/hooks';
 import { roomQuery } from '@/services/rooms/queries';
@@ -24,6 +24,7 @@ import { roomQuery } from '@/services/rooms/queries';
 import { OpenThread } from '../../context/thread';
 import { useQuickReactions } from '../../hooks/use-quick-reactions';
 import { MessageActionsMenu } from './message-actions-menu';
+import { MessageDeleteDialog } from './message-delete-dialog';
 import { ReactionPickerButton } from './reaction-picker';
 
 /** One icon button in the toolbar, with its label as the tooltip. */
@@ -106,67 +107,76 @@ export function MessageActions({
   const { saved, toggle: toggleSaved } = useSavedMessage(message.id);
   const { reactions: quickReactions } = useQuickReactions();
   const { data: room } = useQuery(roomQuery(message.roomId));
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   return (
-    <MessageActionsBar>
-      {canPost && (
-        <>
-          {quickReactions.map((emoji) => {
-            const reacted =
-              viewerId !== null &&
-              Boolean(message.reactions[emoji]?.includes(viewerId));
-            return (
-              <MessageActionButton
-                key={emoji}
-                label={reacted ? `Remove ${emoji}` : `React with ${emoji}`}
-                pressed={reacted}
-                className="aria-pressed:bg-primary/15 aria-pressed:hover:bg-primary/25"
-                onClick={() => toggleReaction(message, emoji)}
-              >
-                <Twemoji className="button-magnify m-0 size-4 align-middle">
-                  {emoji}
-                </Twemoji>
-              </MessageActionButton>
-            );
-          })}
-          <ReactionPickerButton
-            label="Add reaction"
-            variant="ghost"
-            size="icon-xs"
-            className="group/button pointer-coarse:size-9"
-            onPick={(emoji) => toggleReaction(message, emoji)}
-          >
-            <IconMoodPlus className="button-magnify" />
-          </ReactionPickerButton>
-        </>
-      )}
-      {canReplyInThread && openThread && (
-        <MessageActionButton
-          label="Reply in thread"
-          onClick={() => openThread(message.id)}
-        >
-          <IconMessageDots className="button-magnify" />
-        </MessageActionButton>
-      )}
-      <MessageActionButton
-        label={saved ? 'Remove from saved' : 'Save for later'}
-        pressed={saved}
-        onClick={toggleSaved}
-      >
-        {saved ? (
-          <IconBookmarkFilled className="button-magnify" />
-        ) : (
-          <IconBookmark className="button-magnify" />
+    <>
+      <MessageActionsBar>
+        {canPost && (
+          <>
+            {quickReactions.map((emoji) => {
+              const reacted =
+                viewerId !== null &&
+                Boolean(message.reactions[emoji]?.includes(viewerId));
+              return (
+                <MessageActionButton
+                  key={emoji}
+                  label={reacted ? `Remove ${emoji}` : `React with ${emoji}`}
+                  pressed={reacted}
+                  className="aria-pressed:bg-primary/15 aria-pressed:hover:bg-primary/25"
+                  onClick={() => toggleReaction(message, emoji)}
+                >
+                  <Twemoji className="button-magnify m-0 size-4 align-middle">
+                    {emoji}
+                  </Twemoji>
+                </MessageActionButton>
+              );
+            })}
+            <ReactionPickerButton
+              label="Add reaction"
+              variant="ghost"
+              size="icon-xs"
+              className="group/button pointer-coarse:size-9"
+              onPick={(emoji) => toggleReaction(message, emoji)}
+            >
+              <IconMoodPlus className="button-magnify" />
+            </ReactionPickerButton>
+          </>
         )}
-      </MessageActionButton>
-      <MessageActionsMenu
+        {canReplyInThread && openThread && (
+          <MessageActionButton
+            label="Reply in thread"
+            onClick={() => openThread(message.id)}
+          >
+            <IconMessageDots className="button-magnify" />
+          </MessageActionButton>
+        )}
+        <MessageActionButton
+          label={saved ? 'Remove from saved' : 'Save for later'}
+          pressed={saved}
+          onClick={toggleSaved}
+        >
+          {saved ? (
+            <IconBookmarkFilled className="button-magnify" />
+          ) : (
+            <IconBookmark className="button-magnify" />
+          )}
+        </MessageActionButton>
+        <MessageActionsMenu
+          message={message}
+          room={room}
+          canPost={canPost}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          onEdit={onEdit}
+          onDelete={() => setConfirmingDelete(true)}
+        />
+      </MessageActionsBar>
+      <MessageDeleteDialog
         message={message}
-        room={room}
-        canPost={canPost}
-        canEdit={canEdit}
-        canDelete={canDelete}
-        onEdit={onEdit}
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
       />
-    </MessageActionsBar>
+    </>
   );
 }

@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query';
 
 import { orpc } from '@/lib/orpc';
+import { invalidateProfiles } from '@/services/profiles/queries';
 import { useOptimisticMembership } from '@/services/rooms/hooks';
 
 function useInvalidateChannels() {
@@ -30,6 +31,7 @@ function useInvalidateChannels() {
         predicate,
       }),
       queryClient.invalidateQueries({ queryKey: orpc.rooms.key(), predicate }),
+      invalidateProfiles(queryClient),
     ]);
   };
 }

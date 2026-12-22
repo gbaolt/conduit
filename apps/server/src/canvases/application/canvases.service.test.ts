@@ -2101,6 +2101,53 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     ).toBe(0);
   });
 
+  it('streams who else is on the canvas now, not the viewer or people who left', async () => {
+    const canvas = await service.create(owner, {});
+    await service.share(owner, {
+      canvasId: canvas.id,
+      userIds: [member.userId],
+      role: 'viewer',
+    });
+    const set = (viewer: typeof owner, clientId: number) =>
+      service.setAwareness(
+        viewer,
+        {
+          canvasId: canvas.id,
+          clientId: String(clientId),
+          update: awarenessUpdateOf(clientId),
+        },
+        'Name'
+      );
+    await Promise.all([
+      set(owner, 1),
+      set(owner, 2),
+      set(member, 3),
+      set(member, 4),
+    ]);
+    await prisma.canvasAwareness.updateMany({
+      where: { canvasId: canvas.id, clientId: 4n },
+      data: { seenAt: new Date(Date.now() - 60_000) },
+    });
+    const clientsSeenBy = async (viewer: typeof owner) => {
+      const { sql, parameters } = queryFor(
+        {
+          kind: 'canvasAwareness',
+          canvasId: canvas.id,
+          since: new Date(Date.now() - 30_000),
+        },
+        viewer
+      );
+      const rows = await prisma.$queryRawUnsafe<{ clientId: string }[]>(
+        sql,
+        ...parameters
+      );
+      return rows.map((row) => row.clientId).sort();
+    };
+
+    expect(await clientsSeenBy(owner)).toEqual(['3']);
+    expect(await clientsSeenBy(member)).toEqual(['1', '2']);
+  });
+
   it('removes awareness rows and keeps Yjs updates when deleting a canvas', async () => {
     const canvas = await service.create(owner, {});
     const { clientId, updates } = textUpdates(1);
