@@ -1,5 +1,6 @@
 'use client';
 
+import type { ChannelSection } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import { DialogFooter } from '@conduit/ui/components/dialog';
 import { FieldGroup } from '@conduit/ui/components/field';
@@ -25,8 +26,17 @@ const CreateChannelFormSchema = z.object({
 type CreateChannelInput = z.input<typeof CreateChannelFormSchema>;
 type CreateChannelValues = z.output<typeof CreateChannelFormSchema>;
 
-/** Creates a channel and opens it. */
-export function CreateChannelForm({ onClose }: { onClose: () => void }) {
+/** Creates a channel, in `section` when given, and opens it. */
+export function CreateChannelForm({
+  section,
+  onSectionMissing,
+  onClose,
+}: {
+  section?: ChannelSection;
+  /** Called when `section` no longer exists, so the caller can drop it. */
+  onSectionMissing: () => void;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const createChannel = useCreateChannel();
   // A member who cannot create public channels can only make private ones.
@@ -44,7 +54,11 @@ export function CreateChannelForm({ onClose }: { onClose: () => void }) {
 
   const onSubmit = handleSubmit(({ name, isPrivate }) => {
     createChannel.mutate(
-      { name, visibility: isPrivate ? 'private' : 'public' },
+      {
+        name,
+        visibility: isPrivate ? 'private' : 'public',
+        sectionId: section?.id,
+      },
       {
         onSuccess: (channel) => {
           onClose();
@@ -53,6 +67,11 @@ export function CreateChannelForm({ onClose }: { onClose: () => void }) {
         onError: (error) => {
           if (isDefinedError(error) && error.code === 'NAME_TAKEN') {
             setError('name', { message: error.message });
+          } else if (isDefinedError(error) && error.code === 'NOT_FOUND') {
+            onSectionMissing();
+            toast.error(
+              'That section was deleted. You can still create the channel under Channels.'
+            );
           } else {
             toast.error(error.message);
           }

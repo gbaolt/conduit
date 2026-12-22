@@ -14,6 +14,7 @@ import {
   SetChannelPermissionsInputSchema,
   SetChannelVisibilityInputSchema,
 } from '@/schemas/channels';
+import { channelSectionErrors } from '@/contracts/channel-sections';
 import { roomErrors } from '@/contracts/rooms';
 import { RoomIdInputSchema, RoomSchema } from '@/schemas/rooms';
 
@@ -47,7 +48,11 @@ export const listChannelsContract = oc
 
 export const createChannelContract = oc
   .meta(openapi({ method: 'POST', path: '/channels' }))
-  .errors({ NAME_TAKEN, FORBIDDEN })
+  .errors({
+    NAME_TAKEN,
+    FORBIDDEN,
+    NOT_FOUND: channelSectionErrors.NOT_FOUND,
+  })
   .input(CreateChannelInputSchema)
   .output(RoomSchema);
 

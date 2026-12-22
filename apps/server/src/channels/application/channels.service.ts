@@ -3,6 +3,7 @@ import {
   type ChannelAction,
   type ChannelPermissions,
   checkChannel,
+  type CreateChannelInput,
   type Room,
   type RoomMember,
 } from '@conduit/contract';
@@ -36,13 +37,13 @@ export class ChannelsService {
     return this.channels.list(viewer, archived);
   }
 
-  async create(
-    viewer: RoomViewer,
-    input: { name: string; visibility: Room['visibility'] }
-  ) {
+  async create(viewer: RoomViewer, input: CreateChannelInput) {
     const settings = await this.workspaceSettings.get(viewer.organizationId);
     if (!canCreateChannel(viewer.workspaceRole, input.visibility, settings)) {
       throw channelError('FORBIDDEN');
+    }
+    if (input.sectionId !== undefined) {
+      await this.assertOwnSection(viewer, input.sectionId);
     }
     return this.channels.create(viewer, input);
   }
@@ -109,10 +110,7 @@ export class ChannelsService {
     sectionId: string | null
   ) {
     await this.authorize(viewer, roomId, 'moveToSection');
-    // Another user's section is as good as missing.
-    if (sectionId && !(await this.sections.exists(viewer, sectionId))) {
-      throw sectionError('NOT_FOUND');
-    }
+    if (sectionId !== null) await this.assertOwnSection(viewer, sectionId);
     await this.channels.updateMembership(roomId, viewer.userId, {
       sectionId,
     });
@@ -187,5 +185,12 @@ export class ChannelsService {
       throw channelError(denial);
     }
     return channel;
+  }
+
+  // Another user's section is as good as missing.
+  private async assertOwnSection(viewer: RoomViewer, sectionId: string) {
+    if (!(await this.sections.exists(viewer, sectionId))) {
+      throw sectionError('NOT_FOUND');
+    }
   }
 }

@@ -1,6 +1,7 @@
 import type {
   ChannelAudience,
   ChannelPermissions,
+  CreateChannelInput,
   NotifyLevel,
   Room,
   RoomMember,
@@ -281,10 +282,7 @@ export class PrismaRoomsRepository implements RoomsRepository {
   }
 
   /** Creates the channel with its creator as a manager, in one transaction. */
-  async create(
-    scope: RoomScope,
-    input: { name: string; visibility: Room['visibility'] }
-  ) {
+  async create(scope: RoomScope, input: CreateChannelInput) {
     const row = await this.db.room
       .create({
         data: {
@@ -292,7 +290,13 @@ export class PrismaRoomsRepository implements RoomsRepository {
           name: input.name,
           visibility: input.visibility === 'private' ? 'PRIVATE' : 'PUBLIC',
           createdById: scope.userId,
-          members: { create: { userId: scope.userId, role: 'MANAGER' } },
+          members: {
+            create: {
+              userId: scope.userId,
+              role: 'MANAGER',
+              sectionId: input.sectionId,
+            },
+          },
         },
         include: include(scope),
       })

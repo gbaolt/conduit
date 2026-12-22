@@ -33,5 +33,5 @@ Preconditions:
 - A member without the permission to create public channels sees "this channel will be private" in place of the `Make private` checkbox. The journey's account is the owner, so it never sees this.
 - Channels the journey creates stay in the test workspace in the shared dev database.
 - A channel's sidebar link name includes `, unread`, `, draft`, or `, muted` suffixes when those states apply, so an exact-name match fails once someone else posts or a draft exists.
-- Each custom sidebar section also renders an `Add channels` button, which files one of your channels into that section instead of creating one, and each group has its own `More actions for <name>` menu. Scope both to `group "Channels"`.
+- Each custom sidebar section also renders an `Add channels` button, which creates a channel in that section or files one of your channels into it, and each group has its own `More actions for <name>` menu. Scope both to `group "Channels"`.
 - Right after sign-in, the sidebar renders a `Workspace` placeholder with an empty channel list for a moment, even after the network goes idle. Wait for the workspace's name before looking for channel links.
