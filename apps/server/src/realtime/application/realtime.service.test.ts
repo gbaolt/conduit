@@ -136,7 +136,8 @@ describe('RealtimeService.seal', () => {
     });
     expect(sealed).toHaveLength(1);
     expect(sealed[0]?.parameters).toEqual(['c1', since]);
-    expect(sealed[0]?.sql).toContain('FROM "Message" WHERE "channelId" = $1');
+    expect(sealed[0]?.sql).toContain('FROM "Message" m');
+    expect(sealed[0]?.sql).toContain('WHERE m."channelId" = $1');
   });
 
   it('seals the thread query for the root and its replies', async () => {
@@ -150,7 +151,7 @@ describe('RealtimeService.seal', () => {
     });
 
     expect(sealed[0]?.parameters).toEqual(['c1', 'm1', since]);
-    expect(sealed[0]?.sql).toContain('"parentId" = $2 OR "id" = $2');
+    expect(sealed[0]?.sql).toContain('m."parentId" = $2 OR m."id" = $2');
   });
 
   it('refuses a thread of a private channel the viewer is not in', async () => {
