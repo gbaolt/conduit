@@ -1,26 +1,76 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { Issue } from '@conduit/contract';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useInfiniteQuery,
+} from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { drag, lift } from '@/lib/__tests__/pointer';
+import type * as IssueHooks from '@/services/issues/hooks';
+import type * as IssueQueries from '@/services/issues/queries';
+import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
+
+import { IssueBoard } from '../issue-board';
 import { IssueList } from '../issue-list';
 import {
   card,
   focusedKey,
   issue,
+  listGroupPoint,
   mutate,
   press,
   renderWith,
   resetHarness,
   settle,
   state,
+  stubListLayout,
+  threeIssues,
 } from './issue-commands-harness';
 
-vi.mock('@/services/issues/hooks', async () =>
-  (await import('./issue-commands-harness')).mocks.hooks()
-);
-vi.mock('@/services/issues/queries', async () =>
-  (await import('./issue-commands-harness')).mocks.queries()
-);
+const realUpdate = vi.hoisted(() => vi.fn());
+const useRealHooks = vi.hoisted(() => ({ value: false }));
+
+vi.mock('@/lib/orpc', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  client: { issues: { update: realUpdate } },
+}));
+vi.mock('@conduit/ui/components/toast', () => ({
+  toast: { error: vi.fn() },
+}));
+vi.mock('@/services/issues/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof IssueHooks>();
+  const harness = (await import('./issue-commands-harness')).mocks.hooks();
+  return {
+    useUpdateIssue: () =>
+      useRealHooks.value ? actual.useUpdateIssue() : harness.useUpdateIssue(),
+    conflictOf: (error: unknown) =>
+      useRealHooks.value ? actual.conflictOf(error) : harness.conflictOf(error),
+  };
+});
+vi.mock('@/services/issues/queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof IssueQueries>();
+  const harness = (await import('./issue-commands-harness')).mocks.queries();
+  return {
+    ...actual,
+    roomIssuesQuery: (...args: Parameters<typeof actual.roomIssuesQuery>) =>
+      useRealHooks.value
+        ? actual.roomIssuesQuery(...args)
+        : harness.roomIssuesQuery(args[0]),
+    flattenIssues: (data: Parameters<typeof actual.flattenIssues>[0]) =>
+      useRealHooks.value
+        ? actual.flattenIssues(data)
+        : harness.flattenIssues(data),
+  };
+});
 vi.mock('@/services/rooms/queries', async () =>
   (await import('./issue-commands-harness')).mocks.rooms()
 );
@@ -34,15 +84,19 @@ vi.mock('@/services/workspaces/hooks', async () =>
 const onOpen = vi.fn();
 
 /** The workspace form: no `canEdit`, so access is read for the issue a command targets. */
-const renderList = (canEdit?: boolean) =>
+const renderList = (canEdit?: boolean, reorderable = false) =>
   renderWith((issues) => (
     <IssueList
       issues={issues}
       selectedKey={null}
       onOpen={onOpen}
       canEdit={canEdit}
+      reorderable={reorderable}
     />
   ));
+
+const groupOf = (key: string) =>
+  card(key).closest('[data-issue-group]')?.getAttribute('data-issue-group');
 
 const saved = (patch: object) =>
   expect(mutate).toHaveBeenCalledWith({
@@ -52,10 +106,16 @@ const saved = (patch: object) =>
   });
 
 beforeEach(() => {
+  useRealHooks.value = false;
+  realUpdate.mockReset();
   resetHarness();
   onOpen.mockReset();
+  stubListLayout();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('navigation', () => {
   test('J, K and the up and down arrows walk the rows across groups', async () => {
@@ -270,5 +330,235 @@ describe('access', () => {
 
     expect(screen.queryByRole('option')).toBeNull();
     expect(focusedKey()).toBe('ENG-3');
+  });
+});
+
+describe('reorder', () => {
+  test('reorders within a status group by pointer drag and saves status and position', async () => {
+    state.issues = [
+      ...threeIssues(),
+      issue({
+        id: 'id-4',
+        number: 4,
+        key: 'ENG-4',
+        title: 'Triage',
+        status: 'TODO',
+      }),
+    ];
+    await renderList(true, true);
+
+    const from = card('ENG-4').getBoundingClientRect();
+    const above = card('ENG-2').getBoundingClientRect();
+    const target = { x: above.left + 40, y: above.top + 4 };
+    await drag(
+      card('ENG-4'),
+      [
+        { x: from.left + 40, y: from.top + 10 },
+        { x: from.left + 40, y: from.top + 2 },
+        target,
+      ],
+      { release: false }
+    );
+    expect(
+      document.querySelector('[data-issue-group="TODO"] [data-drop-indicator]')
+    ).not.toBeNull();
+
+    await lift(card('ENG-4'), target);
+
+    expect(mutate).toHaveBeenCalledWith({
+      id: 'id-4',
+      expectedRevision: 3,
+      patch: { status: 'TODO', position: { beforeId: 'id-2' } },
+    });
+  });
+
+  test('reveals empty status destinations during drag and drops onto an empty group with { top: true }', async () => {
+    await renderList(true, true);
+    expect(document.querySelector('[data-issue-group="BACKLOG"]')).toBeNull();
+
+    const from = card('ENG-2').getBoundingClientRect();
+    await drag(
+      card('ENG-2'),
+      [
+        { x: from.left + 40, y: from.top + 10 },
+        { x: from.left + 40, y: from.top + 20 },
+      ],
+      { release: false }
+    );
+    expect(
+      document.querySelector('[data-issue-group="BACKLOG"]')
+    ).not.toBeNull();
+    expect(
+      document.querySelector(
+        '[data-issue-group="BACKLOG"] [data-empty-drop-target]'
+      )
+    ).not.toBeNull();
+
+    const backlogPoint = listGroupPoint('BACKLOG');
+    fireEvent.pointerMove(card('ENG-2'), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      isPrimary: true,
+      button: -1,
+      buttons: 1,
+      clientX: backlogPoint.x,
+      clientY: backlogPoint.y,
+    });
+    await settle();
+    await lift(card('ENG-2'), backlogPoint);
+
+    expect(mutate).toHaveBeenCalledWith({
+      id: 'id-2',
+      expectedRevision: 3,
+      patch: { status: 'BACKLOG', position: { top: true } },
+    });
+  });
+
+  test('Space and arrows reorder within and across status groups, including empty destinations, while ignoring shortcuts', async () => {
+    state.issues = [
+      ...threeIssues(),
+      issue({
+        id: 'id-4',
+        number: 4,
+        key: 'ENG-4',
+        title: 'Triage',
+        status: 'TODO',
+      }),
+    ];
+    await renderList(true, true);
+
+    await press(card('ENG-2'), ' ');
+    expect(card('ENG-2').hasAttribute('data-moving')).toBe(true);
+    // Shortcuts are ignored while picked up.
+    await press(card('ENG-2'), 's');
+    expect(screen.queryByRole('option')).toBeNull();
+    // Move down within TODO past ENG-4, then down again into empty BACKLOG.
+    await press(card('ENG-2'), 'ArrowDown');
+    expect(groupOf('ENG-2')).toBe('TODO');
+    await press(card('ENG-2'), 'ArrowDown');
+    expect(groupOf('ENG-2')).toBe('BACKLOG');
+    await press(card('ENG-2'), ' ');
+
+    expect(mutate).toHaveBeenCalledWith({
+      id: 'id-2',
+      expectedRevision: 3,
+      patch: { status: 'BACKLOG', position: { top: true } },
+    });
+  });
+
+  test('Escape cancels a keyboard move without saving', async () => {
+    await renderList(true, true);
+
+    await press(card('ENG-2'), ' ');
+    await press(card('ENG-2'), 'ArrowRight');
+    expect(groupOf('ENG-2')).toBe('BACKLOG');
+    await press(card('ENG-2'), 'Escape');
+
+    expect(groupOf('ENG-2')).toBe('TODO');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  test('read-only room list ignores drag and Space moves', async () => {
+    await renderList(false, true);
+
+    await press(card('ENG-2'), ' ');
+    expect(card('ENG-2').hasAttribute('data-moving')).toBe(false);
+    await press(card('ENG-2'), 'ArrowDown');
+    await press(card('ENG-2'), ' ');
+
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  test('shared QueryClient optimistic reorder in List reflects immediately in Board and rolls back on failure', async () => {
+    useRealHooks.value = true;
+    let rejectMove!: (error: Error) => void;
+    realUpdate.mockImplementation(
+      () =>
+        new Promise<Issue>((_resolve, reject) => {
+          rejectMove = reject;
+        })
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const initial = [
+      {
+        ...issue({ id: 'id-1', number: 1, key: 'ENG-1', status: 'TODO' }),
+        rank: 100,
+      } as Issue,
+      {
+        ...issue({ id: 'id-2', number: 2, key: 'ENG-2', status: 'TODO' }),
+        rank: 200,
+      } as Issue,
+    ];
+    queryClient.setQueryData(roomIssuesQuery('room-1').queryKey, {
+      pages: [{ issues: initial, nextCursor: null }],
+      pageParams: [undefined],
+    });
+
+    function LiveSharedViews() {
+      const { data } = useInfiniteQuery({
+        ...roomIssuesQuery('room-1'),
+        staleTime: Infinity,
+      });
+      const issues = flattenIssues(data);
+      return (
+        <>
+          <IssueList
+            issues={issues}
+            selectedKey={null}
+            onOpen={onOpen}
+            canEdit
+            reorderable
+          />
+          <IssueBoard
+            issues={issues}
+            selectedKey={null}
+            onOpen={onOpen}
+            canEdit
+          />
+        </>
+      );
+    }
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LiveSharedViews />
+      </QueryClientProvider>
+    );
+    await settle();
+
+    const listOrder = () =>
+      [
+        ...document.querySelectorAll(
+          '[data-issue-group="TODO"] [data-issue-key]'
+        ),
+      ].map((el) => el.getAttribute('data-issue-key'));
+    const boardOrder = () =>
+      [
+        ...document.querySelectorAll(
+          '[data-issue-column="TODO"] [data-issue-key]'
+        ),
+      ].map((el) => el.getAttribute('data-issue-key'));
+
+    expect(listOrder()).toEqual(['ENG-1', 'ENG-2']);
+    expect(boardOrder()).toEqual(['ENG-1', 'ENG-2']);
+
+    const row2 = document.querySelector<HTMLElement>(
+      '[data-issue-group="TODO"] [data-issue-key="ENG-2"]'
+    )!;
+    await press(row2, ' ');
+    await press(row2, 'ArrowUp');
+    await press(row2, ' ');
+
+    expect(realUpdate).toHaveBeenCalledTimes(1);
+    expect(listOrder()).toEqual(['ENG-2', 'ENG-1']);
+    expect(boardOrder()).toEqual(['ENG-2', 'ENG-1']);
+
+    rejectMove(new Error('Network down'));
+    await waitFor(() => {
+      expect(listOrder()).toEqual(['ENG-1', 'ENG-2']);
+      expect(boardOrder()).toEqual(['ENG-1', 'ENG-2']);
+    });
   });
 });

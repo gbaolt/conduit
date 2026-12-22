@@ -27,7 +27,7 @@ export const issueStatuses = IssueStatusSchema.options;
 export const issuePriorities = IssuePrioritySchema.options;
 
 /** The list groups open work first, then finished work. */
-const groupOrder: IssueStatus[] = [
+export const listStatuses: readonly IssueStatus[] = [
   'IN_PROGRESS',
   'TODO',
   'BACKLOG',
@@ -35,9 +35,9 @@ const groupOrder: IssueStatus[] = [
   'CANCELED',
 ];
 
-/** The issues in one group per status that has any, in `groupOrder`, each keeping the server's order. */
+/** The issues in one group per status that has any, in `listStatuses` order, each keeping the server's order. */
 export function groupIssuesByStatus(issues: readonly Issue[]) {
-  return groupOrder.flatMap((status) => {
+  return listStatuses.flatMap((status) => {
     const inStatus = issues.filter((issue) => issue.status === status);
     return inStatus.length ? [{ status, issues: inStatus }] : [];
   });

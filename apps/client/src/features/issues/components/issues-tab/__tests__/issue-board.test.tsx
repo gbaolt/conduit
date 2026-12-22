@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { drag, lift } from '@/lib/__tests__/pointer';
 import type * as IssueHooks from '@/services/issues/hooks';
+import type { IssuePosition } from '@/services/issues/order';
 import type * as IssueQueries from '@/services/issues/queries';
 import { flattenIssues, roomIssuesQuery } from '@/services/issues/queries';
 
@@ -116,11 +117,16 @@ async function dragTo(key: string, status: IssueStatus) {
   await lift(card(key), columnPoint(status));
 }
 
-const moveSaved = (key: string, status: IssueStatus, expectedRevision = 3) =>
+const moveSaved = (
+  key: string,
+  status: IssueStatus,
+  position?: IssuePosition,
+  expectedRevision = 3
+) =>
   expect(mutate).toHaveBeenCalledWith({
     id: `id-${key.split('-')[1]}`,
     expectedRevision,
-    patch: { status },
+    patch: position ? { status, position } : { status },
   });
 
 beforeEach(() => {
@@ -175,17 +181,58 @@ test('a board the viewer cannot edit has no column New issue buttons', async () 
 });
 
 describe('pointer drag', () => {
-  test.each<IssueStatus>(['BACKLOG', 'IN_PROGRESS', 'DONE', 'CANCELED'])(
-    'dropping a Todo card on %s saves that status against the revision on screen',
-    async (status) => {
+  test.each<[IssueStatus, IssuePosition]>([
+    ['BACKLOG', { top: true }],
+    ['IN_PROGRESS', { afterId: 'id-1' }],
+    ['DONE', { afterId: 'id-3' }],
+    ['CANCELED', { top: true }],
+  ])(
+    'dropping a Todo card on %s saves that status and position against the revision on screen',
+    async (status, position) => {
       await renderBoard();
 
       await dragTo('ENG-2', status);
 
       expect(mutate).toHaveBeenCalledTimes(1);
-      moveSaved('ENG-2', status);
+      moveSaved('ENG-2', status, position);
     }
   );
+
+  test('reordering within a column saves status and position and shows insertion feedback during drag', async () => {
+    state.issues = [
+      ...threeIssues(),
+      issue({
+        id: 'id-4',
+        number: 4,
+        key: 'ENG-4',
+        title: 'Triage',
+        status: 'TODO',
+      }),
+    ];
+    await renderBoard();
+
+    const from = card('ENG-4').getBoundingClientRect();
+    const above = card('ENG-2').getBoundingClientRect();
+    const dropPoint = { x: above.left + 10, y: above.top + 5 };
+    await drag(
+      card('ENG-4'),
+      [
+        { x: from.left + 10, y: from.top + 10 },
+        { x: from.left + 10, y: from.top + 2 },
+        dropPoint,
+      ],
+      { release: false }
+    );
+    expect(
+      column('TODO').querySelector('[data-drop-indicator]')
+    ).not.toBeNull();
+    expect(column('TODO').hasAttribute('data-over')).toBe(true);
+
+    await lift(card('ENG-4'), dropPoint);
+
+    expect(mutate).toHaveBeenCalledTimes(1);
+    moveSaved('ENG-4', 'TODO', { beforeId: 'id-2' });
+  });
 
   test('a drop back on its own column or a press that barely moves saves nothing', async () => {
     await renderBoard();
@@ -264,7 +311,7 @@ describe('touch drag', () => {
     await lift(card('ENG-2'), columnPoint('DONE'));
 
     expect(mutate).toHaveBeenCalledTimes(1);
-    moveSaved('ENG-2', 'DONE');
+    moveSaved('ENG-2', 'DONE', { afterId: 'id-3' });
   });
 
   test('the board stays still while a held card moves to another column', async () => {
@@ -283,7 +330,7 @@ describe('touch drag', () => {
     expect(swipe.defaultPrevented).toBe(true);
 
     await lift(card('ENG-2'), columnPoint('DONE'));
-    moveSaved('ENG-2', 'DONE');
+    moveSaved('ENG-2', 'DONE', { afterId: 'id-3' });
   });
 
   test('a quick swipe over a card scrolls instead of moving it', async () => {
@@ -335,12 +382,38 @@ describe('keyboard', () => {
 
     await press(card('ENG-2'), ' ');
     expect(card('ENG-2').hasAttribute('data-moving')).toBe(true);
+    expect(
+      column('TODO').querySelector('[data-drop-indicator]')
+    ).not.toBeNull();
     await press(card('ENG-2'), 'ArrowRight');
     expect(columnOf('ENG-2')).toBe('IN_PROGRESS');
+    expect(
+      column('IN_PROGRESS').querySelector('[data-drop-indicator]')
+    ).not.toBeNull();
     expect(mutate).not.toHaveBeenCalled();
     await press(card('ENG-2'), ' ');
 
-    moveSaved('ENG-2', 'IN_PROGRESS');
+    moveSaved('ENG-2', 'IN_PROGRESS', { beforeId: 'id-1' });
+  });
+
+  test('Space and Up/Down reorder cards within the same column', async () => {
+    state.issues = [
+      ...threeIssues(),
+      issue({
+        id: 'id-4',
+        number: 4,
+        key: 'ENG-4',
+        title: 'Triage',
+        status: 'TODO',
+      }),
+    ];
+    await renderBoard();
+
+    await press(card('ENG-2'), ' ');
+    await press(card('ENG-2'), 'ArrowDown');
+    await press(card('ENG-2'), ' ');
+
+    moveSaved('ENG-2', 'TODO', { afterId: 'id-4' });
   });
 
   test('Escape puts a picked-up card back without saving', async () => {
@@ -538,7 +611,7 @@ describe('conflicts', () => {
     await settle();
 
     expect(mutate).toHaveBeenCalledTimes(2);
-    moveSaved('ENG-2', 'IN_PROGRESS', 5);
+    moveSaved('ENG-2', 'IN_PROGRESS', { beforeId: 'id-1' }, 5);
   });
 
   test('keeping the winning state sends nothing and returns focus to the card', async () => {

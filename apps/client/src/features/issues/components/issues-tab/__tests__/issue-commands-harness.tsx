@@ -229,3 +229,41 @@ export const columnPoint = (status: string) => ({
   x: columnOrder.indexOf(status) * COLUMN_WIDTH + 90,
   y: 500,
 });
+
+const listGroupOrder = ['IN_PROGRESS', 'TODO', 'BACKLOG', 'DONE', 'CANCELED'];
+const LIST_GROUP_HEIGHT = 200;
+
+function listRect(el: Element) {
+  if (el.closest('[data-drag-preview]')) return rect(0, 0, 0, 0);
+  const group = el.closest('[data-issue-group]');
+  if (!group) return rect(0, 0, 0, 0);
+  const status = group.getAttribute('data-issue-group')!;
+  const y = listGroupOrder.indexOf(status) * LIST_GROUP_HEIGHT;
+  if (el === group) return rect(0, y, 600, LIST_GROUP_HEIGHT - 10);
+  if (!el.hasAttribute('data-issue-key')) return rect(0, 0, 0, 0);
+  const index = [...group.querySelectorAll('[data-issue-key]')].indexOf(el);
+  return rect(0, y + 40 + index * 44, 600, 40);
+}
+
+/** jsdom lays nothing out: list status groups stack vertically 200px apart, and rows stack 44px apart inside them. */
+export function stubListLayout() {
+  stubPointerApis(({ x, y }) =>
+    [...document.querySelectorAll('[data-issue-group],[data-issue-key]')]
+      .filter((el) => {
+        const box = listRect(el);
+        return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+      })
+      .reverse()
+  );
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+    function getBoundingClientRect(this: Element) {
+      return listRect(this);
+    }
+  );
+}
+
+/** The bottom of a list status group, below its rows (or inside an empty group). */
+export const listGroupPoint = (status: string) => ({
+  x: 120,
+  y: listGroupOrder.indexOf(status) * LIST_GROUP_HEIGHT + 160,
+});

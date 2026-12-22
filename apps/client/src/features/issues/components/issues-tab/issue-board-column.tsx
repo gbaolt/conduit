@@ -3,15 +3,16 @@
 import type { Issue, IssueStatus } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import { IconPlus } from '@tabler/icons-react';
-import { useCallback } from 'react';
+import { Fragment, useCallback } from 'react';
 
 import {
-  useIssueBoardState,
-  useIssueBoardTransfer,
-} from '../../hooks/use-issue-board';
+  useIssueTransfer,
+  useIssueTransferState,
+} from '../../hooks/use-issue-transfer';
 import { issueStatusLabels } from '../../lib/issue-fields';
 import { IssueStatusIcon } from '../issue-status-icon';
 import { IssueBoardCard } from './issue-board-card';
+import { IssueTransferIndicator } from './issue-transfer';
 
 /**
  * One status, in a lane that holds its header and cards. It shows even with no issues, so a card can always be
@@ -32,10 +33,16 @@ export function IssueBoardColumn({
   onOpen: (key: string) => void;
   onNew?: (status: IssueStatus) => void;
 }) {
-  const transfer = useIssueBoardTransfer();
-  const over = useIssueBoardState(
-    (each, state) => each.api.over(state) === status
+  const transfer = useIssueTransfer();
+  const over = useIssueTransferState(
+    (each, state) =>
+      each.api.over(state) === status ||
+      each.api.placement(state)?.list === status
   );
+  const placementIndex = useIssueTransferState((each, state) => {
+    const placement = each.api.placement(state);
+    return placement?.list === status ? placement.index : -1;
+  });
   const bind = useCallback(
     (el: HTMLDivElement | null) =>
       (el && transfer?.api.bindList(el, status)) || undefined,
@@ -74,15 +81,26 @@ export function IssueBoardColumn({
           </Button>
         )}
       </div>
-      {issues.map((issue) => (
-        <IssueBoardCard
-          key={issue.id}
-          issue={issue}
-          selected={issue.key === selectedKey}
-          describedBy={describedBy}
-          onOpen={onOpen}
-        />
+      {issues.map((issue, index) => (
+        <Fragment key={issue.id}>
+          {placementIndex === index && <IssueTransferIndicator />}
+          <IssueBoardCard
+            issue={issue}
+            selected={issue.key === selectedKey}
+            describedBy={describedBy}
+            onOpen={onOpen}
+          />
+        </Fragment>
       ))}
+      {issues.length === 0 && over && (
+        <div
+          aria-hidden
+          data-empty-drop-target=""
+          className="border-primary/40 text-muted-foreground flex min-h-16 items-center justify-center rounded-md border border-dashed text-xs"
+        >
+          Drop to move to {label}
+        </div>
+      )}
     </div>
   );
 }
