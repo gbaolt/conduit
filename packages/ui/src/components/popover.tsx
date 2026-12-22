@@ -1,5 +1,6 @@
 'use client';
 
+import { preventRepeatClickSelection } from '@conduit/ui/lib/prevent-repeat-click-selection';
 import { cn } from '@conduit/ui/lib/utils';
 import {
   Popover as PopoverPrimitive,
@@ -16,9 +17,18 @@ function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive>) {
 }
 
 function PopoverTrigger({
+  onMouseDown,
   ...props
 }: React.ComponentProps<typeof PopoverTriggerPrimitive>) {
-  return <PopoverTriggerPrimitive {...props} />;
+  return (
+    <PopoverTriggerPrimitive
+      onMouseDown={(event) => {
+        preventRepeatClickSelection(event);
+        onMouseDown?.(event);
+      }}
+      {...props}
+    />
+  );
 }
 
 function PopoverContent({

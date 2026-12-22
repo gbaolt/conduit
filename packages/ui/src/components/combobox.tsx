@@ -7,6 +7,7 @@ import {
   InputGroupButton,
 } from '@conduit/ui/components/input-group';
 import { ItemMarquee } from '@conduit/ui/components/item-marquee';
+import { preventRepeatClickSelection } from '@conduit/ui/lib/prevent-repeat-click-selection';
 import { cn } from '@conduit/ui/lib/utils';
 import { IconCheck, IconChevronDown, IconX } from '@tabler/icons-react';
 import * as ComboboxPrimitive from '@ui-sdk/react/combobox';
@@ -19,6 +20,7 @@ const ComboboxValue = ComboboxPrimitive.ComboboxValue;
 function ComboboxTrigger({
   className,
   children,
+  onMouseDown,
   ...props
 }: Omit<
   React.ComponentProps<typeof ComboboxPrimitive.ComboboxTrigger>,
@@ -28,6 +30,10 @@ function ComboboxTrigger({
 }) {
   return (
     <ComboboxPrimitive.ComboboxTrigger
+      onMouseDown={(event) => {
+        preventRepeatClickSelection(event);
+        onMouseDown?.(event);
+      }}
       className={cn(
         "active:scale-none! [&_svg:not([class*='size-'])]:size-4",
         className

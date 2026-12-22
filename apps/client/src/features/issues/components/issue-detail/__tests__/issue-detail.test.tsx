@@ -127,6 +127,19 @@ test('several labels show the first and a count', async () => {
   expect(screen.getByLabelText('Labels').textContent).toBe('Bug+2');
 });
 
+test('repeat clicks on a field do not select its text, and a first click keeps its default', async () => {
+  state.issues = [issue({ dueDate: null })];
+  await renderTab('?issue=ENG-1');
+
+  // fireEvent returns false when a handler prevented the default.
+  for (const name of ['Status', 'Priority', 'Due date']) {
+    const trigger = screen.getByLabelText(name);
+    expect(fireEvent.mouseDown(trigger, { detail: 1 })).toBe(true);
+    expect(fireEvent.mouseDown(trigger, { detail: 2 })).toBe(false);
+    expect(fireEvent.mouseDown(trigger, { detail: 3 })).toBe(false);
+  }
+});
+
 test('an overdue open issue says so on its due date', async () => {
   state.issues = [issue({ dueDate: '2020-01-02' })];
   await renderTab('?issue=ENG-1');
