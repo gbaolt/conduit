@@ -19,6 +19,7 @@ import {
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useLayoutEffect,
   useState,
 } from 'react';
 
@@ -156,6 +157,20 @@ export type LogScroller = { scrollToEnd: () => void };
 function ScrollerHandle({ ref }: { ref: Ref<LogScroller> }) {
   const { scrollToEnd } = useMessageScroller();
   useImperativeHandle(ref, () => ({ scrollToEnd }), [scrollToEnd]);
+  return null;
+}
+
+/**
+ * Opens the log at its start. When React shows a hidden page again it re-runs the scroller's layout effects before
+ * the viewport is attached, and the scroller would then follow the end. Render it after the viewport.
+ */
+function OpenAtStart() {
+  const { scrollToStart } = useMessageScroller();
+
+  useLayoutEffect(() => {
+    scrollToStart();
+  }, [scrollToStart]);
+
   return null;
 }
 
@@ -314,6 +329,7 @@ export function ConversationMessages({
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-height,8rem)+0.5rem)]" />
+        {leading && <OpenAtStart />}
         <ScrollerHandle ref={scrollerRef} />
         <ScrollToTarget
           target={scrollTarget}
