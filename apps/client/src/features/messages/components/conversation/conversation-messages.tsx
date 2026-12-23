@@ -15,8 +15,11 @@ import {
 import {
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
   useState,
 } from 'react';
 
@@ -148,6 +151,29 @@ function ScrollToTarget({
   return null;
 }
 
+export type LogScroller = { scrollToEnd: () => void };
+
+/** Hands the log's scroller to the composer, which sits outside the scroller's provider. */
+function ScrollerHandle({ ref }: { ref: Ref<LogScroller> }) {
+  const { scrollToEnd } = useMessageScroller();
+  useImperativeHandle(ref, () => ({ scrollToEnd }), [scrollToEnd]);
+  return null;
+}
+
+/**
+ * Opens the log at its start. When React shows a hidden page again it re-runs the scroller's layout effects before
+ * the viewport is attached, and the scroller would then follow the end. Render it after the viewport.
+ */
+function OpenAtStart() {
+  const { scrollToStart } = useMessageScroller();
+
+  useLayoutEffect(() => {
+    scrollToStart();
+  }, [scrollToStart]);
+
+  return null;
+}
+
 /** Up and Down move between focusable message rows. Escape hands focus back to the composer. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const row = (event.target as HTMLElement).closest<HTMLElement>(
@@ -193,6 +219,7 @@ export function ConversationMessages({
   onScrollReached,
   newMarkerId,
   onRead,
+  scrollerRef,
 }: {
   roomId: string;
   /** Set when the list is a thread: `messages` then starts with its root. */
@@ -228,6 +255,7 @@ export function ConversationMessages({
   newMarkerId: string | null;
   /** Called with the newest message once the viewer has read to the end. */
   onRead: ((messageId: string) => void) | undefined;
+  scrollerRef: Ref<LogScroller>;
 }) {
   const pending = usePendingMessages(roomId, parentId);
   const entries = buildLog(messages, pending, viewerId ?? '', newMarkerId).map(
@@ -301,6 +329,8 @@ export function ConversationMessages({
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-height,8rem)+0.5rem)]" />
+        {leading && <OpenAtStart />}
+        <ScrollerHandle ref={scrollerRef} />
         <ScrollToTarget
           target={scrollTarget}
           loaded={messages.some((message) => message.id === scrollTarget)}

@@ -56,7 +56,10 @@ import { SummaryDialog } from '../summary/summary-dialog';
 import { ConversationComposer } from './conversation-composer';
 import { ConversationDropOverlay, useFileDrop } from './conversation-drop';
 import { ConversationLoading } from './conversation-loading';
-import { ConversationMessages } from './conversation-messages';
+import {
+  ConversationMessages,
+  type LogScroller,
+} from './conversation-messages';
 
 const OFFLINE_AFTER_MS = 10_000;
 // A normal connect takes a moment, so the line waits before it appears.
@@ -180,6 +183,7 @@ export function Conversation({
   const uploads = useFileUploads(useMemo(() => roomUploads(roomId), [roomId]));
   const composerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<LogScroller>(null);
 
   // The log pads its end and lifts its jump button by the composer's height, which grows with a long draft.
   useEffect(() => {
@@ -336,6 +340,7 @@ export function Conversation({
                 }}
                 newMarkerId={markerId}
                 onRead={markRead}
+                scrollerRef={scrollerRef}
               />
             ) : (
               <div
@@ -403,6 +408,7 @@ export function Conversation({
                     send(body, alsoSend, uploads.ready);
                     uploads.clear();
                     setAlsoSend(false);
+                    scrollerRef.current?.scrollToEnd();
                   }}
                   onEditLast={
                     lastOwn ? () => setEditingId(lastOwn.id) : undefined
