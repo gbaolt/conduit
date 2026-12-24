@@ -28,6 +28,7 @@ import {
   hasSameAttributes,
   idAt,
   indexIn,
+  insertText,
   isLive,
   isTextNode,
   itemsFrom,
@@ -184,6 +185,50 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       row.insert(at, text);
       bringBack(letter, length, back, transaction);
       start = end;
+    }
+  };
+
+  /**
+   * Types the letters again behind the letter that each one followed, in the row where that one is now. Letters that
+   * go behind the same one keep their order.
+   */
+  const typeBehind = (
+    letters: { letter: ID; left: ID }[],
+    transaction: Transaction
+  ) => {
+    const runs: { from: ID; length: number; left: ID }[] = [];
+    for (const { letter, left } of letters) {
+      const last = runs.at(-1);
+      if (
+        last &&
+        compareIDs(last.left, left) &&
+        compareIDs(letter, idAt(last.from, last.length))
+      ) {
+        last.length++;
+      } else {
+        runs.push({ from: letter, length: 1, left });
+      }
+    }
+    const isInFront = (a: ID, b: ID) => {
+      const other = getItem(doc.store, b);
+      let item: Item | null = getItem(doc.store, a) as Item;
+      if (item === other) return a.clock < b.clock;
+      while (item && item !== other) item = item.right;
+      return item !== null;
+    };
+    // The last one first, so each goes in front of those behind it.
+    runs.sort((a, b) => (isInFront(a.from, b.from) ? 1 : -1));
+    for (const { from, length, left } of runs) {
+      const text = itemsIn(from, length, transaction).map(textOf).join('');
+      let node: Item | null = getItem(doc.store, from) as Item;
+      while (node && !isTextNode(node)) node = node.left;
+      const back = insertText(
+        rowOf(doc, left)!,
+        offsetOf(doc, left) + 1,
+        text,
+        node ? attributesOf(node) : PLAIN_TEXT
+      );
+      bringBack(from, length, back, transaction);
     }
   };
 
@@ -393,14 +438,31 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     }
     const isMoving = new Set(moves.map(({ letter }) => letter));
     const known = new Map<Item, boolean>();
+    /** Where the letter in front of this one went, if it left the row that this one comes back to. */
+    const findLeft = (letter: ID) => {
+      const keep = index.findBefore(letter, isOwn)?.keep;
+      if (!keep || rowOf(doc, keep) === rowOf(doc, letter)) return null;
+      return canHold(keep) ? keep : null;
+    };
+    const behind: { letter: ID; left: ID }[] = [];
+    let last: { letter: ID; left: ID | null } | null = null;
     for (const { letter } of restoring) {
       if (isMoving.has(letter) || !canHold(letter)) continue;
       if (isBack.has(keyOf(letter))) continue;
+      const follows: boolean =
+        last !== null && compareIDs(idAt(last.letter, 1), letter);
+      const left: ID | null = follows ? last!.left : findLeft(letter);
+      last = { letter, left };
+      if (left) {
+        behind.push({ letter, left });
+        continue;
+      }
       const item = getItem(doc.store, letter) as Item;
       if (!known.has(item)) known.set(item, hasNode(item, step));
       if (!known.get(item)) moves.push({ letter, place: letter });
     }
     typeAgain(moves, step, transaction);
+    typeBehind(behind, transaction);
   };
 
   /**

@@ -127,6 +127,24 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     expect(people.an.rows()).toEqual(['', 'abcd']);
   });
 
+  it('puts text back behind the letter it followed when that one is in another row by then', async () => {
+    const people = await twoPeople(['abcde', 'fg'], [0, 2], ids);
+    const { an, binh, meet } = people;
+    binh.caret(0, 3);
+    await binh.enter();
+    await meet();
+    await an.enter();
+    await meet();
+    expect(an.rows()).toEqual(['ab', 'c', 'de', 'fg']);
+    await binh.undo();
+    await meet();
+    expect(an.rows()).toEqual(['ab', 'cde', 'fg']);
+    binh.undoManager.redo();
+    await settle();
+    await meet();
+    expect(an.rows()).toEqual(['ab', 'c', 'de', 'fg']);
+  });
+
   it('shows a letter once when a redone Enter takes it along', async () => {
     const people = await twoPeople(['abc', 'defgh'], [1, 0], ids);
     const { server, an, binh, meet } = people;
