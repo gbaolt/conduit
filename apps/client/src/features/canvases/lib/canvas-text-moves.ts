@@ -222,8 +222,6 @@ export function trackTextMoves(
       stranded.push(...findCircled(transaction));
       if (transaction.origin !== REPAIR) {
         unsettled.overtaken.push(...findOvertaken(transaction, index.isCopy));
-      }
-      if (transaction.origin !== REPAIR) {
         order.doubt(findUnplaced(transaction, index, order.isDoubted));
       }
       if (followCaret(stranded, transaction)) {

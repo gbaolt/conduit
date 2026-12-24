@@ -1,4 +1,6 @@
-import { ContentType, type Doc, getItem, type ID, Item, XmlText } from 'yjs';
+import { type Doc, getItem, type ID, Item, XmlText } from 'yjs';
+
+import { rowIn } from './canvas-text-rows';
 
 /**
  * Compares two letters by where their rows are in the document, and letters of one row by who wrote them. Yjs never
@@ -10,10 +12,8 @@ export function createRowOrder(doc: Doc) {
   const number = (row: XmlText) => {
     places.set(row, places.size);
     for (let item = row._start; item; item = item.right) {
-      const { content } = item;
-      if (content instanceof ContentType && content.type instanceof XmlText) {
-        number(content.type);
-      }
+      const inner = rowIn(item);
+      if (inner) number(inner);
     }
   };
 

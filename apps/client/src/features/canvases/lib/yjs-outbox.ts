@@ -82,7 +82,7 @@ export function createYjsOutbox({
     onRefused(reason);
   };
 
-  /** Moves pending updates into batches, never merging the seed with another edit. False once refused. */
+  /** Moves pending updates into batches, never merging the seed with another edit. False once the outbox stopped. */
   const formBatches = () => {
     while (pending.length > 0) {
       const { seed } = pending[0]!;
