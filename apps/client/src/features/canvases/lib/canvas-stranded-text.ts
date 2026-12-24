@@ -36,7 +36,9 @@ import {
   PLAIN_ROW,
   removeLetters,
   rowOf,
+  skipText,
   type Stretch,
+  textNodeBefore,
   textOf,
   wasText,
 } from './canvas-text-rows';
@@ -329,8 +331,7 @@ export function keepLetters(ids: ID[], doc: Doc) {
       last.ids.push(id);
       continue;
     }
-    let node: Item | null = item;
-    while (node && !isTextNode(node)) node = node.left;
+    const node = textNodeBefore(item, true);
     kept.push({
       text: letter,
       ids: [id],
@@ -360,8 +361,7 @@ const rowPositionOf = (doc: Doc, id: ID) => {
 /** Whether a text node in front of this letter holds what is typed here. */
 function isInNode(doc: Doc, id: ID) {
   const item = getItem(doc.store, id);
-  let node: Item | null = item instanceof Item ? item : null;
-  while (node && (node.deleted || textOf(node) !== null)) node = node.left;
+  const node = skipText(item instanceof Item ? item : null);
   return node !== null && isTextNode(node);
 }
 

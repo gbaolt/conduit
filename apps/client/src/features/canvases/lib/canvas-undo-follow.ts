@@ -39,6 +39,7 @@ import {
   removeItem,
   rowIn,
   rowOf,
+  textNodeBefore,
   textOf,
   tidyRows,
 } from './canvas-text-rows';
@@ -183,8 +184,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       let at = offsetInRow(place, row);
       if (!hasNode(own, step)) {
         // The node that held the letter, even if it is deleted.
-        let node: Item | null = own;
-        while (node && !isTextNode(node)) node = node.left;
+        const node = textNodeBefore(own, true);
         row.insertEmbed(at, new YMap(node ? attributesOf(node) : PLAIN_TEXT));
         at++;
       }
@@ -227,8 +227,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     runs.sort((a, b) => (isInFront(a.from, b.from) ? 1 : -1));
     for (const { from, length, left } of runs) {
       const text = itemsIn(from, length, transaction).map(textOf).join('');
-      let node: Item | null = getItem(doc.store, from) as Item;
-      while (node && !isTextNode(node)) node = node.left;
+      const node = textNodeBefore(getItem(doc.store, from) as Item, true);
       const back = insertText(
         rowOf(doc, left)!,
         offsetOf(doc, left) + 1,
@@ -410,8 +409,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     for (const { from, to: live, length } of toMoves(
       joined.map(({ letter, live }) => [letter, live])
     )) {
-      let node = getItem(doc.store, live) as Item | null;
-      while (node && !isLiveNode(node)) node = node.left;
+      const node = textNodeBefore(getItem(doc.store, live) as Item);
       if (node !== last || !last) {
         const attributes = node ? attributesOf(node) : PLAIN_TEXT;
         if (!last || !hasSameAttributes(attributesOf(last), attributes)) {

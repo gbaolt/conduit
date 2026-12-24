@@ -58,6 +58,22 @@ export const isTextNode = ({ content }: Item) =>
   content.type instanceof YMap &&
   content.type._map.get('__type')?.content.getContent()[0] !== 'linebreak';
 
+/** The nearest text node at or in front of an item. `isDeletedToo` also finds one that is gone. */
+export function textNodeBefore(from: Item, isDeletedToo = false) {
+  let node: Item | null = from;
+  while (node && (!isTextNode(node) || (node.deleted && !isDeletedToo))) {
+    node = node.left;
+  }
+  return node;
+}
+
+/** The nearest item at or in front of this one that is there and is not text. */
+export function skipText(from: Item | null) {
+  let item = from;
+  while (item && (item.deleted || textOf(item) !== null)) item = item.left;
+  return item;
+}
+
 /** The attributes of a text node, also of a deleted one if Yjs still has them. */
 export function attributesOf({ content }: Item) {
   const attributes = [...(content as ContentType).type._map].map(
@@ -295,8 +311,7 @@ export function insertText(
 
 /** The attributes of the text node that holds a letter. */
 export function nodeAttributesOf(letter: Item) {
-  let node: Item | null = letter;
-  while (node && (node.deleted || !isTextNode(node))) node = node.left;
+  const node = textNodeBefore(letter);
   return node ? attributesOf(node) : PLAIN_TEXT;
 }
 
@@ -317,8 +332,7 @@ export function splitRow(letter: ID, gone: ID, transaction: Transaction) {
   const row = first.parent as XmlText;
   const parent = row.parent as XmlText;
   const old = getItem(doc.store, gone).parent as XmlText;
-  let node = first.left;
-  while (node && (node.deleted || textOf(node) !== null)) node = node.left;
+  const node = skipText(first.left);
   const rest = itemsFrom(first);
   const below = new XmlText();
   parent.insertEmbed(indexIn(parent, row._item!) + 1, below);
@@ -520,8 +534,7 @@ export const moveBehind = (row: Item, last: Item, doc: Doc) =>
 export function joinNewNodes(transaction: Transaction) {
   for (const item of insertedBy(transaction.doc.clientID, transaction)) {
     if (item.deleted || !isTextNode(item)) continue;
-    let left = item.left;
-    while (left && (left.deleted || textOf(left) !== null)) left = left.left;
+    const left = skipText(item.left);
     if (!left || !isTextNode(left)) continue;
     if (hasSameAttributes(attributesOf(left), attributesOf(item))) {
       removeItem(item, transaction);
