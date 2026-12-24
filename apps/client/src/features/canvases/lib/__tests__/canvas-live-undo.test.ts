@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+
+import { clientIds, settle, twoPeople } from './canvas-editors';
+
+const TEXT = 'onetwothree';
+
+type People = Awaited<ReturnType<typeof twoPeople>>;
+
+/** When the two people undo: before they see each other's edit, at the same moment after it, or one after the other. */
+const moments = ['unseen', 'crossing', 'in turn'] as const;
+
+async function bothUndo(
+  { server, an, binh }: People,
+  moment: (typeof moments)[number]
+) {
+  if (moment !== 'unseen') {
+    server.release();
+    await settle();
+  }
+  if (moment === 'crossing') server.hold();
+  await an.undo();
+  if (moment === 'in turn') await settle();
+  await binh.undo();
+}
+
+describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
+  const spots = [
+    { first: 3, second: 6, withoutFirst: ['onetwo', 'three'] },
+    { first: 6, second: 3, withoutFirst: ['one', 'twothree'] },
+    { first: 3, second: 3, withoutFirst: ['one', 'twothree'] },
+    { first: 6, second: 0, withoutFirst: [TEXT] },
+  ];
+
+  /** An splits the row at one place and Binh at another, before either sees the other's break. */
+  const splitTwice = async (first: number, second: number) => {
+    const people = await twoPeople([TEXT], [0, first], ids);
+    people.binh.caret(0, second);
+    await people.an.enter();
+    await people.binh.enter();
+    return people;
+  };
+
+  it.each(spots)(
+    'takes back only the row break of the person who undoes it (at $first, the other at $second)',
+    async ({ first, second, withoutFirst }) => {
+      const people = await splitTwice(first, second);
+      await people.meet();
+      await people.an.undo();
+      expect(await people.meet()).toEqual(withoutFirst);
+    }
+  );
+
+  it.each(
+    spots.flatMap(({ first, second }) =>
+      moments.map((moment) => ({ first, second, moment }))
+    )
+  )(
+    'puts the row together when both undo their break (at $first and $second, $moment)',
+    async ({ first, second, moment }) => {
+      const people = await splitTwice(first, second);
+      await bothUndo(people, moment);
+      expect(await people.meet()).toEqual([TEXT]);
+    }
+  );
+
+  it.each([
+    [6, 3],
+    [0, 6],
+  ])(
+    'keeps every letter when someone redoes a break after both undid theirs (at %i and %i)',
+    async (first, second) => {
+      const people = await splitTwice(first, second);
+      await bothUndo(people, 'crossing');
+      await people.meet();
+      people.an.undoManager.redo();
+      await settle();
+      expect((await people.meet()).join('')).toBe(TEXT);
+    }
+  );
+
+  it.each(moments)(
+    'brings text back once when both deleted it and both undo that (%s)',
+    async (moment) => {
+      const people = await twoPeople(['abcdef'], [0, 4], ids);
+      for (const person of [people.an, people.binh]) {
+        await person.backspace();
+        await person.backspace();
+      }
+      await bothUndo(people, moment);
+      expect(await people.meet()).toEqual(['abcdef']);
+    }
+  );
+
+  it.each(moments)(
+    'brings a row back once when both removed it and both undo that (%s)',
+    async (moment) => {
+      const people = await twoPeople(['ab', 'cd', 'ef'], [0, 0], ids);
+      await people.an.removeRow(1);
+      await people.binh.removeRow(1);
+      await bothUndo(people, moment);
+      await people.meet();
+      expect(people.an.rows()).toEqual(['ab', 'cd', 'ef']);
+    }
+  );
+});

@@ -34,6 +34,7 @@ import {
 import { TableExtension } from '@lexical/table';
 import {
   $createParagraphNode,
+  $getEditor,
   $getNodeByKey,
   $getRoot,
   $hasUpdateTag,
@@ -316,6 +317,13 @@ export function $selectNewFirstLine() {
   line.select();
 }
 
+/** Editors whose next commit replaces the whole document. */
+const replacing = new WeakSet<LexicalEditor>();
+
+/** Whether the commit an editor is making replaces the whole document. True once for each replacement. */
+export const takeReplacement = (editor: LexicalEditor) =>
+  replacing.delete(editor);
+
 /**
  * Replaces the document with a saved editor state as one ordinary edit, so a live editor sends it to everyone
  * on the canvas and each person can still undo it. Call inside `editor.update()`.
@@ -325,6 +333,7 @@ export function $replaceCanvasContent(snapshotJson: Record<string, unknown>) {
   const next = $getRoot().clear();
   next.append(...root.children.map((child) => $parseSerializedNode(child)));
   if (next.isEmpty()) next.append($createParagraphNode());
+  replacing.add($getEditor());
 }
 
 /**

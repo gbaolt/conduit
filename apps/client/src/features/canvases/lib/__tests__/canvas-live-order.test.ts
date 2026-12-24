@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+
+import { clientIds, openCanvas, settle, twoPeople } from './canvas-editors';
+
+describe.each(clientIds)('the order of letters (%i, %i)', (...ids) => {
+  it('puts a letter after the one it was typed after when that one moved', async () => {
+    const { an, binh, meet } = await twoPeople(['abcde', 'fghij'], [1, 0], ids);
+    await binh.backspace();
+    binh.caret(0, 10);
+    await an.enter();
+    await binh.backspace();
+    await an.backspace();
+    await an.type('L');
+    expect((await meet()).join('')).toBe('abcdeLfghi');
+  });
+
+  it('keeps two letters in the order they were typed when an Enter arrives between them', async () => {
+    const { server, an, binh, meet } = await twoPeople(['abcde'], [0, 0], ids);
+    await binh.enter();
+    await an.type('L');
+    server.deliver('an');
+    await settle();
+    await an.type('M');
+    expect(await meet()).toEqual(['LMabcde']);
+  });
+
+  it.each([
+    [3, 6],
+    [6, 3],
+  ])(
+    'keeps both row breaks when two people split a row at %i and at %i',
+    async (first, second) => {
+      const { an, binh, server } = await twoPeople(
+        ['onetwothree'],
+        [0, first],
+        ids
+      );
+      binh.caret(0, second);
+      await an.enter();
+      await binh.enter();
+      server.release();
+      await settle();
+      for (const person of [an, binh]) {
+        expect(person.rows()).toEqual(['one', 'two', 'three']);
+        expect(person.errors).toEqual([]);
+      }
+    }
+  );
+
+  it('keeps the caret and what was typed at the start of a row when the split above it wins', async () => {
+    const { an, binh, meet } = await twoPeople(['onetwothree'], [0, 3], ids);
+    binh.caret(0, 6);
+    await an.enter();
+    await binh.enter();
+    await binh.type('X');
+    expect(await meet()).toEqual(['one', 'two', 'Xthree']);
+    expect(binh.textBeforeCaret()).toBe('X');
+  });
+
+  it('keeps the caret of someone who pressed Enter at the start of their row', async () => {
+    const { an, binh, meet } = await twoPeople(['onetwothree'], [0, 3], ids);
+    binh.caret(0, 6);
+    await an.enter();
+    await binh.enter();
+    await meet();
+    await binh.type('X');
+    expect(await meet()).toEqual(['one', 'two', 'Xthree']);
+  });
+
+  it('keeps a row break in a row that someone else joins to the one above', async () => {
+    const { an, binh, meet } = await twoPeople(['ab', 'cdef'], [1, 0], ids);
+    binh.caret(1, 2);
+    await an.backspace();
+    await binh.enter();
+    await meet();
+    expect(an.rows()).toEqual(['abcd', 'ef']);
+  });
+
+  it('keeps a letter typed into the text after a row break that someone else splits off too', async () => {
+    const { an, binh, meet } = await twoPeople(['abcdef'], [0, 1], ids);
+    binh.caret(0, 4);
+    await binh.type('L');
+    binh.caret(0, 3);
+    await an.enter();
+    await binh.enter();
+    const letters = [...(await meet()).join('')];
+    expect(letters.sort().join('')).toBe('Labcdef');
+  });
+
+  it('keeps a row together when someone joins it to one that is made bold', async () => {
+    const { an, binh, meet } = await twoPeople(['abcde', 'fghij'], [1, 0], ids);
+    await an.backspace();
+    await binh.boldStart();
+    expect(await meet()).toEqual(['abcdefghij']);
+  });
+
+  it('keeps a joined row behind the text that someone else pushes down', async () => {
+    const { an, binh, meet } = await twoPeople(['abcde', 'fghij'], [1, 0], ids);
+    binh.caret(0, 1);
+    await an.backspace();
+    await binh.enter();
+    expect(await meet()).toEqual(['a', 'bcdefghij']);
+  });
+
+  it.each([100_002, 500_002, 950_002])(
+    'keeps the row breaks of three people (the third is %i)',
+    async (third) => {
+      const { server, an, binh, meet } = await twoPeople(
+        ['abcdefgh'],
+        [0, 2],
+        ids
+      );
+      server.release();
+      const chi = openCanvas(server, 'chi', third);
+      await settle();
+      binh.caret(0, 4);
+      chi.caret(0, 6);
+      await settle();
+      server.hold();
+      for (const person of [an, binh, chi]) await person.enter();
+      await meet();
+      for (const person of [an, binh, chi]) {
+        expect(person.rows()).toEqual(['ab', 'cd', 'ef', 'gh']);
+        expect(person.errors).toEqual([]);
+      }
+    }
+  );
+});
+
+it.each([
+  [500_001, 900_001],
+  [900_001, 500_001],
+])(
+  'adds no blank row when three people split one row (%i, %i)',
+  async (second, third) => {
+    const { server, an, binh, meet } = await twoPeople(
+      ['abcdef'],
+      [0, 5],
+      [100_001, second]
+    );
+    server.release();
+    const chi = openCanvas(server, 'chi', third);
+    await settle();
+    binh.caret(0, 3);
+    chi.caret(0, 1);
+    await settle();
+    server.hold();
+    for (const person of [an, binh, chi]) await person.enter();
+    await meet();
+    for (const person of [an, binh, chi]) {
+      expect(person.rows()).toEqual(['a', 'bc', 'de', 'f']);
+      expect(person.errors).toEqual([]);
+    }
+  }
+);
+
+it('leaves a letter alone when the text beside it moves away and comes back', async () => {
+  // With these client ids Yjs already puts the letter after the text that came back.
+  const { server, an, binh, meet } = await twoPeople(
+    ['wxyz'],
+    [0, 0],
+    [100_000, 900_001]
+  );
+  binh.caret(0, 4);
+  await an.type('A');
+  await an.enter();
+  await binh.type('L');
+  await an.backspace();
+  server.sent.length = 0;
+  expect(await meet()).toEqual(['AwxyzL']);
+
+  expect(server.sent).toEqual([]);
+});
+
+it('takes about as long for the 40th Enter in one row as for the first ones', async () => {
+  const { server, an, binh } = await twoPeople(
+    ['lorem ipsum '.repeat(16)],
+    [0, 50]
+  );
+  server.release();
+  const enters: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    const start = performance.now();
+    await an.enter();
+    await settle();
+    enters.push(performance.now() - start);
+    expect(binh.rows()).toHaveLength(2);
+    await an.backspace();
+    await settle();
+  }
+
+  // Noise on the machine only adds time, so the quickest of several is the honest one.
+  const first = Math.min(...enters.slice(0, 10));
+  const last = Math.min(...enters.slice(-5));
+  expect(last / first).toBeLessThan(10);
+}, 60_000);

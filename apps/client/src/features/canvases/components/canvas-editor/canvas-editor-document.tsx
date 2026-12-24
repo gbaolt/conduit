@@ -31,6 +31,21 @@ import { CanvasEditorSharePrompt } from './canvas-editor-share-prompt';
 import type { CanvasSaveStatus } from './canvas-editor-snapshot';
 import { CanvasEditorSurface } from './canvas-editor-surface';
 
+/** An editor that fails again this soon after a reopen would only fail in a loop. */
+const REOPEN_AFTER_ERROR_MS = 30_000;
+
+/** Returns false, without a reopen, when the last failure was too recent. */
+function useReopenAfterError(reopen: () => void) {
+  const failedAt = useRef(-Infinity);
+  return useCallback(() => {
+    const now = Date.now();
+    if (now - failedAt.current < REOPEN_AFTER_ERROR_MS) return false;
+    failedAt.current = now;
+    reopen();
+    return true;
+  }, [reopen]);
+}
+
 export type CanvasEditorDocumentProps = {
   canvas: CanvasDocument;
   active: boolean;
@@ -118,6 +133,7 @@ export function CanvasEditorDocument({
     onLiveLoadingChange(true);
     rebuildEditor();
   }, [rebuildEditor, onLiveLoadingChange]);
+  const reopenAfterError = useReopenAfterError(reopen);
 
   const preview = (versionId: string | null) => {
     onPreviewIdChange(versionId);
@@ -157,6 +173,7 @@ export function CanvasEditorDocument({
                 checkpoint={checkpoint}
                 names={namesAtMount}
                 onReopen={reopen}
+                onEditorError={reopenAfterError}
                 cursorsRef={cursorsRef}
                 presenceSlot={presenceSlot}
                 onStateChange={handleLiveStateChange}

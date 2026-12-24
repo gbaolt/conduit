@@ -16,7 +16,7 @@ import {
   outdatedTimeout,
   removeAwarenessStates,
 } from 'y-protocols/awareness';
-import { applyUpdate, type Doc } from 'yjs';
+import type { Doc } from 'yjs';
 
 import type {
   LiveStatus,
@@ -24,6 +24,8 @@ import type {
   RawLiveUpdate,
 } from '@/services/messages/live';
 
+import { createCursorSync } from './canvas-cursor-sync';
+import { createRemoteEdits } from './canvas-remote-edits';
 import { createYjsOutbox, type YjsOutbox } from './yjs-outbox';
 
 export type CanvasYjsCheckpoint = OpenCanvasYjsResult;
@@ -190,6 +192,8 @@ export function createNeonYjsProvider({
   openStream,
   onSeedRejected,
   onDenied,
+  onEditorError,
+  onDiverged = () => {},
 }: {
   canvasId: string;
   doc: Doc;
@@ -199,6 +203,10 @@ export function createNeonYjsProvider({
   openStream: OpenRawStream;
   onSeedRejected: () => void;
   onDenied: (reason: string) => void;
+  /** The editor could not show a remote edit. It may show no later one until it opens a fresh doc. */
+  onEditorError: (error: unknown) => void;
+  /** A viewer shows something else than the writers do, and only a fresh doc can mend that. */
+  onDiverged?: () => void;
 }) {
   const listeners = new Map<ProviderEvent, Set<(arg: never) => void>>();
   const emit = (type: ProviderEvent, arg: unknown) => {
@@ -220,14 +228,6 @@ export function createNeonYjsProvider({
   let outbox: YjsOutbox | null = null;
 
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
-
-  const applyRemote = (update: Uint8Array) => {
-    try {
-      applyUpdate(doc, update, provider);
-    } catch {
-      // A row Yjs cannot decode carries nothing this doc can use.
-    }
-  };
 
   const updateStatus = () => {
     let next: NeonYjsStatus = 'connecting';
@@ -378,7 +378,7 @@ export function createNeonYjsProvider({
     };
 
     const applyHeld = () => {
-      for (const update of held) applyRemote(update);
+      remoteEdits.apply(held);
       held = [];
     };
 
@@ -585,6 +585,8 @@ export function createNeonYjsProvider({
 
   const provider = {
     doc,
+    /** For `CollaborationPlugin`. A failure in it stops the remote edits and reaches `onEditorError`. */
+    syncCursors: createCursorSync((error) => remoteEdits.fail(error)),
     awareness: awareness as unknown as Provider['awareness'],
     connect() {
       if (session) return;
@@ -626,6 +628,16 @@ export function createNeonYjsProvider({
       else write();
     },
   };
+  const remoteEdits = createRemoteEdits({
+    doc,
+    awareness,
+    canWrite,
+    origin: provider,
+    onEditorError,
+    onDiverged: () => {
+      if (session) onDiverged();
+    },
+  });
 
   return provider as typeof provider & Provider;
 }

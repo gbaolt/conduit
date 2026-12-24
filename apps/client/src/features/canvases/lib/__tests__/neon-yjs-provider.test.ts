@@ -6,7 +6,7 @@ import {
 import { ORPCError } from '@orpc/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
-import { applyUpdate, Doc, encodeStateAsUpdate } from 'yjs';
+import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector } from 'yjs';
 
 import type {
   LiveStatus,
@@ -84,6 +84,7 @@ function setup({
   };
   const onSeedRejected = vi.fn();
   const onDenied = vi.fn();
+  const onEditorError = vi.fn();
   const provider = createNeonYjsProvider({
     canvasId: 'c1',
     doc,
@@ -96,6 +97,7 @@ function setup({
     },
     onSeedRejected,
     onDenied,
+    onEditorError,
   });
   const onSync = vi.fn();
   provider.on('sync', onSync);
@@ -129,6 +131,7 @@ function setup({
     onSync,
     onSeedRejected,
     onDenied,
+    onEditorError,
     statuses,
     appended,
   };
@@ -171,7 +174,7 @@ describe('createNeonYjsProvider', () => {
   });
 
   it('skips a row it cannot decode and applies the ones after it', async () => {
-    const { doc, provider, yjsStream } = setup();
+    const { doc, provider, yjsStream, onEditorError } = setup();
     provider.connect();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -183,6 +186,79 @@ describe('createNeonYjsProvider', () => {
       ],
     });
     expect(text(doc)).toBe('a');
+    expect(onEditorError).not.toHaveBeenCalled();
+  });
+
+  it('reports an editor that fails on a remote edit and gives it no later one', async () => {
+    const first = edit([], 'a');
+    const { doc, provider, yjsStream, onEditorError } = setup();
+    const failure = new Error('editor failed');
+    doc.getText('t').observe(() => {
+      throw failure;
+    });
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
+    expect(onEditorError).toHaveBeenCalledExactlyOnceWith(failure);
+
+    yjsStream().onUpdate({
+      type: 'changes',
+      changes: [
+        { type: 'upsert', rowId: 'r2', row: row('r2', edit([first], 'b')).row },
+      ],
+      batch: { txids: ['1'] },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('a');
+    expect(onEditorError).toHaveBeenCalledOnce();
+  });
+
+  it('reports an editor whose repairs never settle and gives it no later edit', async () => {
+    const peer = new Doc();
+    const letters = 'abcdefghijklmnopqrst';
+    peer.getText('t').insert(0, letters);
+    const opened = encodeStateAsUpdate(peer);
+    // Each move takes the first letter to another place, so each one crosses the moves before it.
+    const crossings = Array.from(letters.slice(1), (_, i) => {
+      const before = encodeStateVector(peer);
+      const move = ['move', peer.clientID, 0, peer.clientID, i + 1, 1];
+      peer.getArray('moves').push([move]);
+      return encodeStateAsUpdate(peer, before);
+    });
+    const later = edit([opened, ...crossings], '!');
+
+    const { doc, provider, yjsStream, onEditorError } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', opened)] });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const push = async (rowId: string, updates: Uint8Array[]) => {
+      yjsStream().onUpdate({
+        type: 'changes',
+        changes: updates.map((update, i) => ({
+          type: 'upsert' as const,
+          rowId: `${rowId}-${i}`,
+          row: row(`${rowId}-${i}`, update).row,
+        })),
+        batch: { txids: ['1'] },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const started = crossings.splice(0, 2);
+    // The provider applies edits with itself as the origin, so any other origin is a repair.
+    doc.on('update', (_update, origin) => {
+      if (origin === provider || origin === 'crossing') return;
+      const next = crossings.shift();
+      if (next) applyUpdate(doc, next, 'crossing');
+    });
+    await push('r2', started);
+    expect(onEditorError).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
+
+    await push('r3', [later]);
+    expect(text(doc)).not.toContain('!');
+    expect(onEditorError).toHaveBeenCalledOnce();
   });
 
   it('applies an upserted row and ignores a removed one', async () => {

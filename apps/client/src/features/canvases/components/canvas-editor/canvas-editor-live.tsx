@@ -95,6 +95,7 @@ export function CanvasEditorLive({
   cursorsRef,
   presenceSlot,
   onReopen,
+  onEditorError,
   onStateChange,
   onStatusChange,
 }: {
@@ -104,6 +105,8 @@ export function CanvasEditorLive({
   cursorsRef: RefObject<HTMLDivElement | null>;
   presenceSlot: HTMLElement | null;
   onReopen: () => void;
+  /** Reopens the canvas after the editor failed. False when it failed again too soon to try once more. */
+  onEditorError: () => boolean;
   onStateChange: (state: CanvasLiveState) => void;
   onStatusChange: (status: CanvasSaveStatus) => void;
 }) {
@@ -131,6 +134,13 @@ export function CanvasEditorLive({
         openStream: openRawLiveStream,
         onSeedRejected: onReopen,
         onDenied: setDeniedReason,
+        onDiverged: onReopen,
+        onEditorError: (error) => {
+          reportError(error);
+          if (!onEditorError()) {
+            setDeniedReason('Something went wrong. Reload the page to go on.');
+          }
+        },
       });
       // Registered before Lexical connects, so the first sync is never missed.
       next.on('sync', (isSynced) => {
@@ -140,7 +150,7 @@ export function CanvasEditorLive({
       setProvider(next);
       return next;
     },
-    [canvas.id, canEdit, checkpoint, onReopen]
+    [canvas.id, canEdit, checkpoint, onReopen, onEditorError]
   );
 
   // Whoever finds the live document empty asks to seed it; Postgres keeps the first seed that lands.
@@ -183,6 +193,7 @@ export function CanvasEditorLive({
         username={session?.user.name}
         cursorColor={session ? cursorColorOf(session.user.id) : undefined}
         cursorsContainerRef={cursorsRef}
+        syncCursorPositionsFn={provider?.syncCursors}
       />
       {canEdit && loaded && (
         <CanvasEditorSnapshot
