@@ -31,6 +31,14 @@ describe.each(clientIds)('the order of letters (%i, %i)', (...ids) => {
     expect(await meet()).toEqual(['LMabcde']);
   });
 
+  it('keeps the rows in order when a join and a list cross a list', async () => {
+    const { an, binh, meet } = await twoPeople(['abcde', 'fghij'], [1, 0], ids);
+    await an.backspace();
+    await an.list();
+    await binh.list();
+    expect((await meet()).join('')).toBe('abcdefghij');
+  });
+
   it.each([
     [3, 6],
     [6, 3],

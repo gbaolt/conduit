@@ -483,7 +483,9 @@ export function findOvertaking(
       const { origin, rightOrigin } = split;
       const own = rowIn(split);
       const above = own && origin && getItem(doc.store, origin);
-      const source = above instanceof Item ? rowIn(above) : null;
+      // A row that is gone was made into another kind, such as a list, and not split.
+      const source =
+        above instanceof Item && !above.deleted ? rowIn(above) : null;
       if (!own || !source) continue;
       const holdsSource = (row: XmlText) =>
         [...textItems(row)].some(({ id }) =>
