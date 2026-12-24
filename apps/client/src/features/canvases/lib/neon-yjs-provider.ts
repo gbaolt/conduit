@@ -89,7 +89,7 @@ const STREAM_REFUSALS = {
   REALTIME_UNAVAILABLE: realtimeErrors.REALTIME_UNAVAILABLE.message,
 } satisfies Record<LiveStreamRefusal, string>;
 
-const refusalOf = (error: unknown) =>
+export const refusalOf = (error: unknown) =>
   error instanceof ORPCError && Object.hasOwn(REFUSALS, error.code)
     ? REFUSALS[error.code as keyof typeof REFUSALS]
     : null;
