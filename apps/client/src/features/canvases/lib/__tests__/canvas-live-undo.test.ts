@@ -24,6 +24,33 @@ async function bothUndo(
   await binh.undo();
 }
 
+/** Makes the edits, each one its own step, then undoes and redoes all of them twice. Both people see every step. */
+async function replay({ an, binh }: People, edits: (() => unknown)[]) {
+  const states = [an.rows()];
+  for (const edit of edits) {
+    an.undoManager.stopCapturing();
+    await edit();
+    await settle();
+    states.push(an.rows());
+  }
+  const check = async (rows: string[]) => {
+    await settle();
+    expect(an.rows()).toEqual(rows);
+    expect(binh.rows()).toEqual(rows);
+  };
+  for (let round = 0; round < 2; round++) {
+    for (const rows of states.slice(0, -1).reverse()) {
+      await an.undo();
+      await check(rows);
+    }
+    for (const rows of states.slice(1)) {
+      an.undoManager.redo();
+      await check(rows);
+    }
+  }
+  expect([...an.errors, ...binh.errors]).toEqual([]);
+}
+
 describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
   const spots = [
     { first: 3, second: 6, withoutFirst: ['onetwo', 'three'] },
@@ -288,44 +315,82 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
   it.each(enters)(
     'redoes what one person undid, twice over ($name)',
     async ({ at, letter }) => {
-      const { server, an, binh } = await twoPeople(['abcdef'], [0, 2], ids);
+      const people = await twoPeople(['abcdef'], [0, 2], ids);
+      const { server, an } = people;
       server.release();
-      const states = [an.rows()];
-      const keep = async () => {
-        await settle();
-        an.undoManager.stopCapturing();
-        states.push(an.rows());
-      };
-      await an.enter();
-      await keep();
+      const edits = [() => an.enter()];
       for (const offset of at) {
-        if (letter) {
-          await an.type(letter);
-          await keep();
-        }
-        const last = an.rows().filter((text) => text !== '').length - 1;
-        if (offset > 0) an.caret(last, offset);
-        await an.enter();
-        await keep();
+        if (letter) edits.push(() => an.type(letter));
+        edits.push(() => {
+          const last = an.rows().filter((text) => text !== '').length - 1;
+          if (offset > 0) an.caret(last, offset);
+          return an.enter();
+        });
       }
-      const check = async (rows: string[]) => {
-        await settle();
-        expect(an.rows()).toEqual(rows);
-        expect(binh.rows()).toEqual(rows);
-      };
-      for (let round = 0; round < 2; round++) {
-        for (const rows of states.slice(0, -1).reverse()) {
-          await an.undo();
-          await check(rows);
-        }
-        for (const rows of states.slice(1)) {
-          an.undoManager.redo();
-          await check(rows);
-        }
-      }
-      expect([...an.errors, ...binh.errors]).toEqual([]);
+      await replay(people, edits);
     }
   );
+
+  type An = People['an'];
+  const enterAt = (row: number, offset: number) => (an: An) => {
+    an.caret(row, offset);
+    return an.enter();
+  };
+  const joinRow = (row: number) => async (an: An) => {
+    await an.selectRow(row);
+    await an.backspace();
+  };
+  const typeLines = async (an: An) => {
+    an.caret(2, 3);
+    for (const line of ['one', 'two', 'three']) {
+      await an.enter();
+      await an.type(line);
+    }
+  };
+  const steps: { name: string; edits: ((an: An) => unknown)[] }[] = [
+    { name: 'three lines typed at once', edits: [typeLines] },
+    {
+      name: 'a split in front of another',
+      edits: [enterAt(0, 4), enterAt(0, 2)],
+    },
+    {
+      name: 'a split row made a list',
+      edits: [enterAt(0, 3), (an) => an.list()],
+    },
+    {
+      name: 'a joined row and a blank one removed in front of it',
+      edits: [joinRow(2), enterAt(1, 0), (an) => an.removeRow(1)],
+    },
+  ];
+  it.each(steps)(
+    'keeps rows in order when one person undoes and redoes ($name)',
+    async ({ edits }) => {
+      const people = await twoPeople(['abcdef', 'ghij', 'klm'], [0, 0], ids);
+      people.server.release();
+      await settle();
+      await replay(
+        people,
+        edits.map((edit) => () => edit(people.an))
+      );
+    }
+  );
+
+  it('shows the other person every row of a long paste that was redone', async () => {
+    const { server, an, binh } = await twoPeople(['abcdef'], [0, 6], ids);
+    server.release();
+    await settle();
+    an.undoManager.stopCapturing();
+    const lines = Array.from({ length: 1200 }, (_, i) => `line ${i}`);
+    an.write(['abcdef', ...lines]);
+    await settle();
+    await an.undo();
+    await settle();
+    expect(binh.rows()).toEqual(['abcdef']);
+    an.undoManager.redo();
+    await settle();
+    await settle();
+    expect(binh.rows()).toEqual(['abcdef', ...lines]);
+  });
 });
 
 describe.each(clientIds)(

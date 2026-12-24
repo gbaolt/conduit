@@ -327,9 +327,22 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     return at;
   };
 
+  /** Whether someone else's Enter crossed the one that made this row, or a row of this client that it was made below. */
+  const wasCrossed = (row: Item) => {
+    const siblings = itemsFrom((row.parent as XmlText)._start);
+    let one: Item | null = row;
+    while (one && rowIn(one) && one.id.client === doc.clientID) {
+      const own = one;
+      if (siblings.some((other) => isCrossing(other, own))) return true;
+      const above: unknown = one.origin && getItem(doc.store, one.origin);
+      one = above instanceof Item ? above : null;
+    }
+    return false;
+  };
+
   /**
-   * Makes the rows of this client that a redo brings back, as an Enter would. Yjs would tie each one to its deleted
-   * copy, and then nobody could tell that two people's rows cross when both redo.
+   * Makes the row that a redo brings back as an Enter would, when someone else's Enter crossed it. Yjs would tie it to
+   * its deleted copy, and then nobody could tell that the rows cross when both people redo.
    */
   const redoRows = (
     { insertions, deletions }: Step,
@@ -345,16 +358,12 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       siblings.push(struct);
     });
     for (const [parent, items] of coming) {
-      if ((parent as XmlText)._item?.deleted) continue;
-      // Yjs would put anything else on the wrong side of these.
-      const isOwnRow = (item: Item) =>
-        rowIn(item) !== null && item.id.client === doc.clientID;
-      if (!items.every(isOwnRow)) continue;
-      const rows = new Set(items);
-      // The last one first, so each goes in front of those behind it.
-      for (const item of itemsFrom((parent as XmlText)._start).reverse()) {
-        if (rows.has(item)) bringRow(rowIn(item)!, placeOf(item));
+      const [row] = items;
+      // Yjs puts several rows back in the order they had. One by one, they would lose it.
+      if (items.length > 1 || !row || (parent as XmlText)._item?.deleted) {
+        continue;
       }
+      if (wasCrossed(row)) bringRow(rowIn(row)!, placeOf(row));
     }
   };
 
@@ -483,12 +492,6 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       step.deletions = mergeDeleteSets([step.deletions, deletions]);
     }
 
-    // Without these, text that this step moves back would count as text that someone else moved.
-    step.insertions = mergeDeleteSets([
-      step.insertions,
-      redoneIn(step.insertions, transaction),
-    ]);
-
     restoring = [];
     const typed: ID[] = [];
     for (const letter of movedIn(step.insertions)) {
@@ -499,6 +502,12 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     for (const row of rowsIn(step, transaction)) {
       for (const id of breakAgain(row, step, transaction)) typed.push(id);
     }
+    // Without these, text that this step moves back would count as text that someone else moved. The breaks above go by
+    // where the text is now, so they come first.
+    step.insertions = mergeDeleteSets([
+      step.insertions,
+      redoneIn(step.insertions, transaction),
+    ]);
     // The rest of a row goes to the last one that took letters out of it.
     restoring.reverse();
     const isBack = new Set(restoring.map(({ letter }) => keyOf(letter)));
