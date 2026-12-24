@@ -1,9 +1,9 @@
 {
-  "syncCommit": "137bb0ea4db79b35737748d21464503acdda2d2c",
+  "syncCommit": "59ca296e65a5c0038d15ea2211f0658473a69cbd",
   "code": {
     "append_canvas_yjs": "85c102ca91f82e2f",
-    "apps/server/src/canvases/application/append-canvas-yjs.ts appendCanvasYjs": "41d4ecd61467ec05",
-    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts compactCanvasYjs": "3108eecbd44e48d2",
+    "apps/server/src/canvases/application/append-canvas-yjs.ts appendCanvasYjs": "9f694df40635ec64",
+    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts compactCanvasYjs": "f51e5667dde2d002",
     "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts pruneCanvasYjs": "f6b30f1764741656",
     "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts sweepYjsPrunes": "9c6d7f77a44d9155",
     "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts findYjsCheckpoint": "cad565e55c38db8a",
@@ -15,6 +15,6 @@
     "apps/client/src/features/canvases/lib/neon-yjs-provider.ts CHECKPOINT_STALE_MS": "b7a18a36160012ac",
     "apps/client/src/features/canvases/lib/neon-yjs-provider.ts startSession": "14404f83348a37ba",
     "apps/client/src/features/canvases/lib/canvas-remote-edits.ts apply": "4ea5c4531c54159a",
-    "apps/client/src/features/canvases/lib/yjs-outbox.ts createYjsOutbox": "7834788b920b9851"
+    "apps/client/src/features/canvases/lib/yjs-outbox.ts createYjsOutbox": "bd5e68798e6f80c5"
   }
 }
