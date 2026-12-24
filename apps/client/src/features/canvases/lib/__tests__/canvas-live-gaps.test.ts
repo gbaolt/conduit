@@ -116,5 +116,32 @@ describe.each(clientIds)(
         ]);
       }
     });
+
+    it.each([0, 1, 4])(
+      'puts two blank rows last that arrive together, split at %i',
+      async (at) => {
+        for (const isFirst of [true, false]) {
+          const { server, an, binh, meet } = await twoPeople(
+            ['abcde'],
+            [0, at],
+            ids
+          );
+          const [inside, atEnd] = isFirst ? [an, binh] : [binh, an];
+          inside.caret(0, at);
+          atEnd.caret(0, 5);
+          server.hold();
+          await inside.enter();
+          await atEnd.enter();
+          await atEnd.enter();
+          await meet();
+          expect(an.rows()).toEqual([
+            'abcde'.slice(0, at),
+            'abcde'.slice(at),
+            '',
+            '',
+          ]);
+        }
+      }
+    );
   }
 );

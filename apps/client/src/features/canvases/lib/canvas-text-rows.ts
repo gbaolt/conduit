@@ -326,7 +326,8 @@ export function splitRow(letter: ID, gone: ID, transaction: Transaction) {
 /** A row that one of this client made, and the row that someone else's Enter put in front of it. */
 export type Overtaken = { row: Item; front: Item };
 
-const rowIn = ({ content }: Item) =>
+/** The row that an item is, or null for anything else. */
+export const rowIn = ({ content }: Item) =>
   content instanceof ContentType && content.type instanceof XmlText
     ? content.type
     : null;
@@ -334,35 +335,49 @@ const rowIn = ({ content }: Item) =>
 /**
  * This client's row breaks that a row from the end of the same row got in front of. Both people put their new row
  * after the same one, and Yjs orders the two by client id. The row from the end belongs below the text.
- * `isMoved` tells whether a letter came from another row.
+ * `isMoved` tells whether a letter came from another row. Whoever pressed Enter there more than once put more rows
+ * between the two, and this client's row goes in front of them all.
  */
 export function findOvertaken(
   transaction: Transaction,
   isMoved: (letter: ID) => boolean
 ) {
   const { doc } = transaction;
-  const found: Overtaken[] = [];
+  const found = new Map<Item, Item>();
   const holdsMoved = (row: XmlText) =>
     itemsFrom(row._start).some(
       (item) => textOf(item) !== null && isMoved(item.id)
     );
+  const isAddedBlank = (item: Item) => {
+    const { client, clock } = item.id;
+    if (client === doc.clientID || item.deleted) return false;
+    if (clock < (transaction.beforeState.get(client) ?? 0)) return false;
+    const row = rowIn(item);
+    return (
+      row !== null &&
+      !itemsFrom(row._start).some((one) => !one.deleted && textOf(one) !== null)
+    );
+  };
   for (const client of doc.store.clients.keys()) {
-    if (client === doc.clientID) continue;
     for (const front of insertedBy(client, transaction)) {
-      const added = front.deleted ? null : rowIn(front);
-      if (!added || !front.origin || holdsMoved(added)) continue;
+      if (!front.origin || !isAddedBlank(front)) continue;
       let row = front.right;
-      while (row?.deleted) row = row.right;
+      while (row && (row.deleted || isAddedBlank(row))) row = row.right;
       if (!row || row.id.client !== doc.clientID) continue;
       // Someone who saw this client's row would have put theirs in front of it on purpose.
       const isCrossing =
         compareIDs(row.origin, front.origin) &&
         compareIDs(row.rightOrigin, front.rightOrigin);
       const own = rowIn(row);
-      if (isCrossing && own && holdsMoved(own)) found.push({ row, front });
+      if (!isCrossing || !own || !holdsMoved(own)) continue;
+      const other = found.get(row);
+      const parent = row.parent as XmlText;
+      if (!other || indexIn(parent, front) < indexIn(parent, other)) {
+        found.set(row, front);
+      }
     }
   }
-  return found;
+  return [...found].map(([row, front]): Overtaken => ({ row, front }));
 }
 
 /** Moves a row in front of the one that got before it. Returns where each letter went. */
