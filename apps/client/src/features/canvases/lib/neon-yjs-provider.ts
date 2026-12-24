@@ -7,9 +7,8 @@ import {
   realtimeErrors,
   type SetCanvasAwarenessInput,
 } from '@conduit/contract';
-import type { CollaborationPlugin } from '@lexical/react/LexicalCollaborationPlugin';
+import type { Provider } from '@lexical/yjs';
 import { ORPCError } from '@orpc/client';
-import type { ComponentProps } from 'react';
 import {
   applyAwarenessUpdate,
   Awareness,
@@ -26,11 +25,6 @@ import type {
 } from '@/services/messages/live';
 
 import { createYjsOutbox, type YjsOutbox } from './yjs-outbox';
-
-// `@lexical/yjs` is not a direct dependency, so its `Provider` type is read off the plugin that takes one.
-type Provider = ReturnType<
-  ComponentProps<typeof CollaborationPlugin>['providerFactory']
->;
 
 export type CanvasYjsCheckpoint = OpenCanvasYjsResult;
 
