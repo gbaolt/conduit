@@ -8,6 +8,8 @@ import {
   getItem,
   type ID,
   Item,
+  iterateDeletedStructs,
+  type Map as YMap,
   type Transaction,
   UndoManager,
   type XmlText,
@@ -40,9 +42,11 @@ import { createOrderKeeper, type Misplaced } from './canvas-text-order';
 import {
   deleteSetOf,
   idAt,
+  insertedBy,
   isAfterText,
   isFromBreak,
   isLive,
+  isTextNode,
   offsetOf,
   removeIfEmpty,
   removeLetters,
@@ -76,6 +80,30 @@ const settled = (): Unsettled => ({
   misplaced: null,
   caretMoved: false,
 });
+
+/** The origin of an edit that no undo manager tracks. */
+const JOIN = Symbol('canvas-join');
+
+/**
+ * Whether an edit only took out text nodes. Lexical does that by itself when it joins two like ones that crossing
+ * edits put side by side. A person can not, since a node goes with its letters.
+ */
+const isJoin = (transaction: Transaction) => {
+  const { doc, deleteSet } = transaction;
+  if (deleteSet.clients.size === 0) return false;
+  if (insertedBy(doc.clientID, transaction).length > 0) return false;
+  let isOnlyNodes = true;
+  iterateDeletedStructs(transaction, deleteSet, (struct) => {
+    if (!(struct instanceof Item)) return;
+    const isAttribute = struct.parentSub !== null;
+    if (!isAttribute && !isTextNode(struct)) isOnlyNodes = false;
+    // An attribute that goes on its own is a change of format.
+    if (isAttribute && !(struct.parent as YMap<unknown>)._item?.deleted) {
+      isOnlyNodes = false;
+    }
+  });
+  return isOnlyNodes;
+};
 
 const byAge = (a: ID, b: ID) => a.client - b.client || a.clock - b.clock;
 
@@ -227,6 +255,8 @@ export function trackTextMoves(
   // A peer that saw only the deletion would drop its own copy, so the record has to travel with the move. The
   // outbox sends updates from one tick in one batch.
   doc.on('afterTransaction', (transaction: Transaction) => {
+    // The undo manager listens after this one. It would take the join for an edit and empty the redo stack.
+    if (transaction.local && isJoin(transaction)) transaction.origin = JOIN;
     if (unsent.length > 0) {
       // The outbox skips a remote transaction, so what this client deleted in one goes out as an update of its own.
       const update = encodeDeletions(deleteSetOf(unsent));

@@ -246,6 +246,12 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       before ??=
         index.findBefore(id, (one) => isDeleted(ids, one))?.keep ?? null;
     }
+    // Without a letter before it, the break was at the start of the row that the text is in now. Text that undo brought
+    // back has its own row already.
+    const { live } = moved[0]!;
+    if (index.originsOf(live).some((id) => compareIDs(id, first))) {
+      before ??= live;
+    }
     const above = before && rowOf(doc, before);
     if (!above?._item || above.parent !== row.parent) return [];
     const joined = moved.filter(({ live }) => rowOf(doc, live) === above);
