@@ -27,6 +27,8 @@ const KEEPALIVE_MAX_BYTES = 45_000;
 const CLOSED_ATTEMPTS = 10;
 const TOO_LARGE_REASON =
   'An edit is too large to save. Reload to keep editing.';
+/** A reload seeds the same text again, so it cannot help. */
+const SEED_TOO_LARGE_REASON = 'This canvas is too large to edit.';
 
 const retryDelay = (failures: number) =>
   Math.min(5000, 250 * 2 ** (failures - 1));
@@ -107,7 +109,7 @@ export function createYjsOutbox({
         pending = [];
         doc.off('update', onUpdate);
         if (queue.length === 0) stop();
-        onRefused(TOO_LARGE_REASON);
+        onRefused(seed ? SEED_TOO_LARGE_REASON : TOO_LARGE_REASON);
         break;
       }
       for (const part of parts) {

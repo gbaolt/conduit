@@ -554,7 +554,9 @@ describe('createNeonYjsProvider', () => {
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(appended()).toHaveLength(0);
-    expect(onDenied).toHaveBeenCalledTimes(1);
+    expect(onDenied.mock.calls).toEqual([
+      ['This canvas is too large to edit.'],
+    ]);
   });
 
   it('sends nothing for a viewer', async () => {
