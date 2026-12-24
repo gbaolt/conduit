@@ -52,12 +52,12 @@ const nodesOf = ({ binding }: ReturnType<typeof openCanvas>) =>
       .map((node) => node.getTextContent())
   );
 
-async function twoInCode(ids: [number, number], text = CODE) {
+async function twoInCode(ids: [number, number], text = CODE, intro = 'intro') {
   const server = createServer();
   const an = openCanvas(server, 'an', ids[0], { setUp });
   const binh = openCanvas(server, 'binh', ids[1], { setUp });
   await settle();
-  an.write(['intro']);
+  an.write([intro]);
   an.binding.editor.update(
     () => {
       const block = $createCodeNode('javascript');
@@ -133,5 +133,20 @@ describe.each(clientIds)(
       },
       30_000
     );
+
+    it('keeps the code in order below a long paragraph', async () => {
+      const [first, second, merged] = evenCases[0]!;
+      const intro = 'a'.repeat(3000);
+      const { server, an, binh } = await twoInCode(ids, LONG_CODE, intro);
+      server.hold();
+      typeAt(an, first[0], first[1]);
+      typeAt(binh, second[0], second[1]);
+      await settle();
+      server.release();
+      await settle();
+      await settle();
+      expect(binh.rows()[1]).toBe(an.rows()[1]);
+      expect(an.rows()[1]).toBe(merged);
+    }, 30_000);
   }
 );

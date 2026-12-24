@@ -21,6 +21,7 @@ import {
   insertText,
   isLive,
   itemsFrom,
+  keyOf,
   nodeAttributesOf,
   offsetOf,
   removeLetters,
@@ -36,7 +37,7 @@ type Run = {
   now: Stretch[];
   row: XmlText | null;
   length: number;
-  /** How many of them were not typed by an edit that also moved text. */
+  /** How many of them everyone has in their order. */
   weight: number;
   /** How many letters are in front of them now. */
   rank: number;
@@ -148,24 +149,36 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
   const root = doc.get('root', XmlText);
 
   /**
-   * Whether someone typed this letter in an edit that also wrote old text again, as the code highlighter does. The
+   * Tells whether someone typed a letter in an edit that also wrote old text again, as the code highlighter does. The
    * people whose edits crossed that one do not have the letter in their order. If it counted, each side could pick
-   * other text to put back.
+   * other text to put back. Yjs does not record which letters came in one edit, so letters that one client numbered in
+   * a row count as one.
    */
-  const isAdded = (letter: ID) => {
-    const isFirst = (id: ID) => index.originsOf(id).length === 0;
-    const first = [letter, ...index.originsOf(letter)].find(isFirst);
-    if (!first) return false;
-    for (const step of [-1, 1]) {
-      for (let clock = first.clock + step; clock >= 0; clock += step) {
-        const id = createID(first.client, clock);
-        if (clock >= getState(doc.store, id.client)) break;
-        const item = getItem(doc.store, id);
-        if (!(item instanceof Item) || textOf(item) === null) break;
-        if (!isFirst(id)) return true;
+  const createAddedCheck = () => {
+    const known = new Map<string, boolean>();
+    const isText = (client: number, clock: number) => {
+      if (clock < 0 || clock >= getState(doc.store, client)) return false;
+      const item = getItem(doc.store, createID(client, clock));
+      return item instanceof Item && textOf(item) !== null;
+    };
+    return (letter: ID) => {
+      const first = index.isCopy(letter)
+        ? index.originsOf(letter).find((id) => !index.isCopy(id))
+        : letter;
+      if (!first) return false;
+      const answer = known.get(keyOf(first));
+      if (answer !== undefined) return answer;
+      const { client, clock } = first;
+      let start = clock;
+      while (isText(client, start - 1)) start--;
+      const ids: ID[] = [];
+      for (let at = start; at === clock || isText(client, at); at++) {
+        ids.push(createID(client, at));
       }
-    }
-    return false;
+      const hasCopy = ids.some(index.isCopy);
+      for (const id of ids) known.set(keyOf(id), hasCopy);
+      return hasCopy;
+    };
   };
 
   /**
@@ -226,6 +239,7 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     if (runs.every(({ rank }, i) => i === 0 || rank > runs[i - 1]!.rank)) {
       return [];
     }
+    const isAdded = createAddedCheck();
     for (const run of runs) {
       run.weight = toLetters(run.now).filter(
         ({ from }) => !isAdded(from)

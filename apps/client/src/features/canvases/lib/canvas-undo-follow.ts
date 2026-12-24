@@ -33,6 +33,7 @@ import {
   isTextNode,
   itemsFrom,
   joinNewNodes,
+  keyOf,
   offsetOf,
   PLAIN_TEXT,
   removeItem,
@@ -45,8 +46,6 @@ import { addToClosed, keepContent, markRedone } from './canvas-yjs-internals';
 type Ids = Transaction['deleteSet'];
 /** One step of undo or redo. It deletes what is in `insertions` and brings back what is in `deletions`. */
 type Step = UndoManager['undoStack'][number];
-
-const keyOf = ({ client, clock }: ID) => `${client}:${clock}`;
 
 const idsOf = (letters: ID[]) => deleteSetOf(toStretches(letters));
 

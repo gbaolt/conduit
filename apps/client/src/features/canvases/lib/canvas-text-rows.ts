@@ -20,6 +20,9 @@ import {
 
 import { forgetPositions } from './canvas-yjs-internals';
 
+/** Names a letter in a set or a map. */
+export const keyOf = ({ client, clock }: ID) => `${client}:${clock}`;
+
 /** `length` letters that one client numbered in a row, starting at `from`. */
 export type Stretch = { from: ID; length: number };
 
