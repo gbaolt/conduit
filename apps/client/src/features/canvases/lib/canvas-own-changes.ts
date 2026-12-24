@@ -66,17 +66,16 @@ export function trackOwnChanges(doc: Doc) {
   };
 
   return {
-    add(removed: Untidy) {
+    /** Forgets what these updates delete for everyone, and adds what this doc `removed` when it applied them. */
+    receive(updates: Uint8Array[], removed: Untidy) {
+      if (letters.length + nodes.length > 0) {
+        const sets = updates.map((update) => decodeUpdate(update).ds);
+        const isOwn = (id: ID) => !sets.some((set) => isDeleted(set, id));
+        letters = letters.filter(isOwn);
+        nodes = nodes.filter(isOwn);
+      }
       letters = letters.concat(removed.letters.flatMap(idsOf));
       nodes = nodes.concat(removed.nodes.flatMap(idsOf));
-    },
-    /** Forgets what these updates delete for everyone. */
-    receive(updates: Uint8Array[]) {
-      if (letters.length + nodes.length === 0) return;
-      const sets = updates.map((update) => decodeUpdate(update).ds);
-      const isOwn = (id: ID) => !sets.some((set) => isDeleted(set, id));
-      letters = letters.filter(isOwn);
-      nodes = nodes.filter(isOwn);
     },
     /** Whether the viewer shows something else than everyone who can write. */
     haveDiverged() {

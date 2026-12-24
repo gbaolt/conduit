@@ -1,8 +1,10 @@
 import type { Awareness } from 'y-protocols/awareness';
 import { applyUpdate, type Doc, transact, XmlText, YTextEvent } from 'yjs';
 
+import { keepCaretBehindText } from './canvas-caret-follow';
 import { trackOwnChanges } from './canvas-own-changes';
 import { trackTextMoves } from './canvas-text-moves';
+import { tidyRows } from './canvas-text-rows';
 import { putInsertsFirst } from './canvas-yjs-internals';
 
 /** One crossing settles in two or three repairs. More than this means they undo each other. */
@@ -11,7 +13,10 @@ const MAX_REPAIRS_PER_EDIT = 10;
 /** Writers settle most crossings within this time, and then a viewer shows what they show. */
 const DIVERGED_MS = 1000;
 
-/** Feeds other people's edits to the editor bound to `doc`, and settles the ones that cross a local edit. */
+/**
+ * Feeds other people's edits to the editor bound to `doc`. A writer also settles the ones that cross a local edit. A
+ * viewer changes nothing for others, and only checks that it still shows what the writers do.
+ */
 export function createRemoteEdits({
   doc,
   awareness,
@@ -30,7 +35,8 @@ export function createRemoteEdits({
   /** Called once, when a viewer shows something else than the writers do. The editor gets no edit after it. */
   onDiverged: () => void;
 }) {
-  const moves = trackTextMoves(doc, awareness, canWrite);
+  keepCaretBehindText(awareness);
+  const moves = canWrite ? trackTextMoves(doc, awareness) : null;
   const ownChanges = canWrite ? null : trackOwnChanges(doc);
   let divergedTimer: ReturnType<typeof setTimeout> | undefined;
   let waiting: Uint8Array[] = [];
@@ -75,7 +81,7 @@ export function createRemoteEdits({
     }
     queueMicrotask(() => {
       if (state === 'failed') return;
-      const repair = moves.nextRepair();
+      const repair = moves?.nextRepair();
       if (!repair) {
         state = 'idle';
         checkDiverged();
@@ -109,9 +115,9 @@ export function createRemoteEdits({
               return false;
             }
           });
-          const removed = moves.receive(applied, transaction);
-          ownChanges?.receive(applied);
-          ownChanges?.add(removed);
+          const removed = tidyRows(transaction);
+          moves?.receive(applied, removed);
+          ownChanges?.receive(applied, removed);
         },
         origin,
         false

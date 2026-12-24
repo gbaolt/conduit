@@ -35,7 +35,7 @@ const stickLeft = (position: RelativePosition, doc: Doc) => {
  * Keeps this person's caret behind the letter they typed last. The binding ties a caret to the letter on its right,
  * so what someone else types at the same spot would end up in front of the caret, and in the middle of a word.
  */
-function keepCaretBehindText(awareness: Awareness) {
+export function keepCaretBehindText(awareness: Awareness) {
   const setLocalState = awareness.setLocalState.bind(awareness);
   awareness.setLocalState = (next) => {
     const current = awareness.getLocalState();
@@ -154,7 +154,6 @@ function followText(
 
 /** Moves this person's caret along with the text it was in. */
 export function createCaretFollower(awareness: Awareness, index: MoveIndex) {
-  keepCaretBehindText(awareness);
   /**
    * The letter that the caret goes with, as long as it stays at `caret`. The row break in front of a letter can get
    * lost for a moment and come back, and a letter this person just typed can take a moment to follow its neighbors.

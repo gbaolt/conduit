@@ -61,6 +61,7 @@ import {
   type Stretch,
   textOf,
   tidyRows,
+  type Untidy,
 } from './canvas-text-rows';
 import { placeTypedText } from './canvas-typed-text';
 import { createUndoFollower } from './canvas-undo-follow';
@@ -127,20 +128,16 @@ const MAX_REPLACED = 20;
 /**
  * Settles edits that cross a move. Yjs cannot tell a move from a delete plus an insert, so on its own two
  * crossing Enters double the rest of the row, a deleted letter comes back, and a letter typed into the moved
- * text is lost.
+ * text is lost. Only for someone who can write, since the writers settle a crossing for everyone.
  *
  * Every move is recorded in the document as a link from the old letter to the new one. A repair is a move
  * too, so two clients that repair the same crossing end up with the same single copy. A letter typed beside
  * moved text follows it, and so does this person's caret.
  */
-export function trackTextMoves(
-  doc: Doc,
-  awareness: Awareness,
-  canWrite: boolean
-) {
+export function trackTextMoves(doc: Doc, awareness: Awareness) {
   const log = logOf(doc);
   const index = createMoveIndex(doc);
-  if (canWrite) placeTypedText(doc);
+  placeTypedText(doc);
   const followCaret = createCaretFollower(awareness, index);
   const undo = createUndoFollower(doc, index);
   const order = createOrderKeeper(doc, index);
@@ -260,14 +257,13 @@ export function trackTextMoves(
   };
 
   doc.on('beforeTransaction', (transaction: Transaction) => {
-    if (canWrite && transaction.origin instanceof UndoManager) {
+    if (transaction.origin instanceof UndoManager) {
       undo.prepare(transaction.origin, transaction);
     }
   });
 
   // Runs before the binding applies the edit and before Yjs discards the text of deleted rows.
   doc.on('beforeObserverCalls', (transaction: Transaction) => {
-    if (!canWrite) return;
     // A repair strands text and moves the caret as someone else's edit does.
     if (transaction.local && transaction.origin !== REPAIR) {
       onLocalEdit(transaction);
@@ -505,19 +501,15 @@ export function trackTextMoves(
 
   return {
     /**
-     * Call it with remote updates, in the transaction that just applied them. Returns what it took out to keep the
-     * rows as the binding needs them.
+     * Call it with remote updates, in the transaction that just applied them. `removed` is what this client took out
+     * to keep the rows as the binding needs them.
      */
-    receive(updates: Uint8Array[], transaction: Transaction) {
-      const removed = tidyRows(transaction);
-      if (canWrite) {
-        sent = updates.map((update) => decodeUpdate(update).ds);
-        unsent = [...removed.letters, ...removed.nodes];
-        for (const letters of removed.letters) {
-          unrecorded.push({ kind: 'homeless', ...letters });
-        }
+    receive(updates: Uint8Array[], removed: Untidy) {
+      sent = updates.map((update) => decodeUpdate(update).ds);
+      unsent = [...removed.letters, ...removed.nodes];
+      for (const letters of removed.letters) {
+        unrecorded.push({ kind: 'homeless', ...letters });
       }
-      return removed;
     },
     /**
      * The repair that the last remote edit needs, or null. Ask once the editor has committed that edit, and run the
