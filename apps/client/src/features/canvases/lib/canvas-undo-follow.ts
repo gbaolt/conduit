@@ -40,6 +40,7 @@ import {
   textOf,
   tidyRows,
 } from './canvas-text-rows';
+import { addToClosed, keepContent, markRedone } from './canvas-yjs-internals';
 
 type Ids = Transaction['deleteSet'];
 /** One step of undo or redo. It deletes what is in `insertions` and brings back what is in `deletions`. */
@@ -124,7 +125,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     transaction: Transaction
   ) => {
     for (const item of itemsIn(from, length, transaction)) {
-      item.redone = idAt(to, item.id.clock - from.clock);
+      markRedone(item, idAt(to, item.id.clock - from.clock));
     }
   };
 
@@ -136,9 +137,9 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       const parent = item.parent as XmlText;
       const back = new XmlText();
       parent.insertEmbed(indexIn(parent, item), back);
-      item.redone = back._item!.id;
+      markRedone(item, back._item!.id);
     }
-    const { content } = getItem(doc.store, item.redone) as Item;
+    const { content } = getItem(doc.store, item.redone!) as Item;
     return (content as ContentType).type as XmlText;
   };
 
@@ -309,7 +310,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       below
     );
     // Yjs puts what else was in the row into the new one.
-    row._item!.redone = below._item!.id;
+    markRedone(row._item!, below._item!.id);
     let last: Item | null = null;
     for (const { from, to: live, length } of toMoves(
       joined.map(({ letter, live }) => [letter, live])
@@ -508,22 +509,6 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     return links;
   };
 
-  /**
-   * Makes what `insert` adds part of a transaction that Yjs has already closed. In one of its own, the editor would
-   * read the new text with its row and once more by itself.
-   */
-  const within = <T>(transaction: Transaction, insert: () => T) => {
-    const open = doc._transaction;
-    doc._transaction = transaction;
-    try {
-      return insert();
-    } finally {
-      doc._transaction = open;
-      const clock = getState(doc.store, doc.clientID);
-      if (clock > 0) transaction.afterState.set(doc.clientID, clock);
-    }
-  };
-
   /** What this undo made of a letter, or null if it did not bring it back. */
   const redoneAs = (letter: ID, own: number) => {
     const { id, redone } = getItem(doc.store, letter) as Item;
@@ -568,11 +553,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       const sorted = mergeDeleteSets([deletions]);
       // Yjs would discard the text, and undo has to bring it back.
       iterateDeletedStructs(transaction, sorted, (struct) => {
-        let item = struct instanceof Item ? struct : null;
-        while (item && !item.keep) {
-          item.keep = true;
-          item = (item.parent as XmlText)._item;
-        }
+        if (struct instanceof Item) keepContent(struct);
       });
       remade.push({ row, insertions, deletions: sorted });
       return result;
@@ -601,7 +582,9 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
           (wasLive ? moved : restored).push([id, back]);
         }
       }
-      moved.push(...within(transaction, () => bringRest(own, transaction)));
+      moved.push(
+        ...addToClosed(doc, transaction, () => bringRest(own, transaction))
+      );
       restoring = [];
       tidyRows(transaction);
       joinNewNodes(transaction);

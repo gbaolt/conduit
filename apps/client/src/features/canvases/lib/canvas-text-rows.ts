@@ -18,6 +18,8 @@ import {
   XmlText,
 } from 'yjs';
 
+import { forgetPositions } from './canvas-yjs-internals';
+
 /** `length` letters that one client numbered in a row, starting at `from`. */
 export type Stretch = { from: ID; length: number };
 
@@ -97,14 +99,10 @@ export function insertedBy(client: number, { doc, beforeState }: Transaction) {
     .filter((struct) => struct instanceof Item);
 }
 
-/**
- * Deletes an item without going through its row. Yjs remembers positions in a row to find the next one faster, and
- * only its own edits keep them right. It has no public way to forget them.
- */
+/** Deletes an item without going through its row. */
 export function removeItem(item: Item, transaction: Transaction) {
   item.delete(transaction);
-  const { _searchMarker: positions } = item.parent as XmlText;
-  if (positions) positions.length = 0;
+  forgetPositions(item.parent as XmlText);
 }
 
 /**

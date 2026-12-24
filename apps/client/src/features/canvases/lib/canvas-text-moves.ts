@@ -61,6 +61,7 @@ import {
 } from './canvas-text-rows';
 import { placeTypedText } from './canvas-typed-text';
 import { createUndoFollower } from './canvas-undo-follow';
+import { changeOrigin } from './canvas-yjs-internals';
 import { encodeDeletions } from './yjs-update-parts';
 
 /** What the edits since the last repair left for the next one. */
@@ -268,7 +269,9 @@ export function trackTextMoves(
   // outbox sends updates from one tick in one batch.
   doc.on('afterTransaction', (transaction: Transaction) => {
     // The undo manager listens after this one. It would take the join for an edit and empty the redo stack.
-    if (transaction.local && isJoin(transaction)) transaction.origin = JOIN;
+    if (transaction.local && isJoin(transaction)) {
+      changeOrigin(transaction, JOIN);
+    }
     if (unsent.length > 0) {
       // The outbox skips a remote transaction, so what this client deleted in one goes out as an update of its own.
       const update = encodeDeletions(deleteSetOf(unsent));

@@ -3,27 +3,13 @@ import { applyUpdate, type Doc, transact, XmlText, YTextEvent } from 'yjs';
 
 import { trackOwnChanges } from './canvas-own-changes';
 import { trackTextMoves } from './canvas-text-moves';
+import { putInsertsFirst } from './canvas-yjs-internals';
 
 /** One crossing settles in two or three repairs. More than this means they undo each other. */
 const MAX_REPAIRS_PER_EDIT = 10;
 
 /** Writers settle most crossings within this time, and then a viewer shows what they show. */
 const DIVERGED_MS = 1000;
-
-/**
- * Puts what an edit inserted at one place ahead of what it deleted there. When a new text node replaces an old one
- * that holds a letter the edit does not know of, the binding gives that letter to the text node in front, as soon
- * as it reads the deletion. Without a node in front it deletes the first letters of the row instead.
- */
-function putInsertsFirst(delta: YTextEvent['delta']) {
-  delta.forEach((edit, i) => {
-    if (edit.insert === undefined) return;
-    let at = i;
-    while (delta[at - 1]?.delete !== undefined) at--;
-    delta.splice(i, 1);
-    delta.splice(at, 0, edit);
-  });
-}
 
 /** Feeds other people's edits to the editor bound to `doc`, and settles the ones that cross a local edit. */
 export function createRemoteEdits({
@@ -59,7 +45,7 @@ export function createRemoteEdits({
   // The binding starts to listen later than this, so it reads the changed order.
   doc.get('root', XmlText).observeDeep((events) => {
     for (const event of events) {
-      if (event instanceof YTextEvent) putInsertsFirst(event.delta);
+      if (event instanceof YTextEvent) putInsertsFirst(event);
     }
   });
 
