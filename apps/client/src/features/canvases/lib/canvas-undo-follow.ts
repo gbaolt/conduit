@@ -459,7 +459,25 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     return joined.map(({ live }) => live);
   };
 
-  const follow = (step: Step, isRedo: boolean, transaction: Transaction) => {
+  /** Whether the row of this letter is there once this step is done. It takes the letters in it along. */
+  const canHold = (id: ID, step: Step) => {
+    const isGone = (item: Item) =>
+      isDeleted(step.insertions, item.id) ||
+      (item.deleted && !isDeleted(step.deletions, item.id));
+    for (let row = rowOf(doc, id); row; ) {
+      const item = row._item;
+      if (!item) return true;
+      if (isGone(item)) return false;
+      row = item.parent instanceof XmlText ? item.parent : null;
+    }
+    return false;
+  };
+
+  /**
+   * Adds to a step where the letters that it takes back are now, and makes the row breaks again that it brings back.
+   * Returns the letters that came back with those breaks.
+   */
+  const includeMoved = (step: Step, transaction: Transaction) => {
     for (const { row, insertions, deletions } of remade) {
       if (!isDeleted(step.insertions, row)) continue;
       step.insertions = mergeDeleteSets([step.insertions, insertions]);
@@ -488,69 +506,118 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     if (typed.length > 0) {
       step.insertions = mergeDeleteSets([step.insertions, idsOf(typed)]);
     }
+    return isBack;
+  };
 
+  /**
+   * Where a letter goes that this step brings back, and every place it was at. `'gone'` when it stays away, because
+   * it is still somewhere, comes back as another letter, or someone else deleted it.
+   */
+  const findReturn = (letter: ID, step: Step) => {
     const isOwn = (id: ID) => isDeleted(step.insertions, id);
     const comesBack = (id: ID) => isDeleted(step.deletions, id) && !isOwn(id);
-    /** Whether the row of this letter is there once this step is done. It takes the letters in it along. */
-    const canHold = (id: ID) => {
-      for (let row = rowOf(doc, id); row; ) {
-        const item = row._item;
-        if (!item) return true;
-        if (isOwn(item.id) || (item.deleted && !comesBack(item.id))) {
-          return false;
-        }
-        row = item.parent instanceof XmlText ? item.parent : null;
-      }
-      return false;
+    const found = index.placesOf(letter);
+    if (!found) return null;
+    const { trail, places } = found;
+    const isElsewhere = trail.some(
+      (id) => isLive(doc, id) && !isOwn(id) && canHold(id, step)
+    );
+    // Someone else deleted the copy that this step made.
+    const wasErased = trail.some(
+      (id) => isOwn(id) && index.isErased(id) && !isDeleted(step.deletions, id)
+    );
+    if (isElsewhere || wasErased) return 'gone';
+    // This client moved the text on from here itself, to the place that this step takes back. Someone else's copy
+    // that a repair replaced still counts, since their row break has to stay.
+    const hasLeft = (id: ID) =>
+      id.client === doc.clientID &&
+      !comesBack(id) &&
+      index.linksFrom(id).some((to) => isOwn(to) && isLive(doc, to));
+    const others = trail.filter(
+      (id) => !isOwn(id) && canHold(id, step) && !hasLeft(id)
+    );
+    const place = others
+      .filter(
+        (id) =>
+          !index
+            .linksFrom(id)
+            .some((to) => others.some((one) => compareIDs(one, to)))
+      )
+      .reduce<ID>(
+        (last, id) => (index.compareRows(id, last) > 0 ? id : last),
+        letter
+      );
+    if (
+      !compareIDs(place, letter) &&
+      comesBack(place) &&
+      textOf(getItem(doc.store, place) as Item)
+    ) {
+      return 'gone';
+    }
+    return { letter, place, places };
+  };
+
+  /** Leaves these letters out of what a step brings back. */
+  const leaveOut = (gone: ID[], step: Step) => {
+    const staying = new Set(restoring.map(({ letter }) => rowOf(doc, letter)));
+    // A row whose text is all somewhere else would come back blank.
+    for (const row of new Set(gone.map((letter) => rowOf(doc, letter)))) {
+      if (row?._item && !staying.has(row)) gone.push(row._item.id);
+    }
+    step.deletions = without(step.deletions, idsOf(gone));
+  };
+
+  /**
+   * Splits the letters that come back where they were. Those `behind` follow a letter that has left the row since. The
+   * others, in `bare`, have no text node to hold them.
+   */
+  const findUnheld = (
+    step: Step,
+    moves: { letter: ID }[],
+    isBack: Set<string>
+  ) => {
+    const isOwn = (id: ID) => isDeleted(step.insertions, id);
+    const bare: { letter: ID; place: ID }[] = [];
+    const isMoving = new Set(moves.map(({ letter }) => keyOf(letter)));
+    const known = new Map<Item, boolean>();
+    /** Where the letter in front of this one went, if it left the row that this one comes back to. */
+    const findLeft = (letter: ID) => {
+      const keep = index.findBefore(letter, isOwn)?.keep;
+      if (!keep || rowOf(doc, keep) === rowOf(doc, letter)) return null;
+      return canHold(keep, step) ? keep : null;
     };
+    const behind: { letter: ID; left: ID }[] = [];
+    let last: { letter: ID; left: ID | null } | null = null;
+    for (const { letter } of restoring) {
+      if (isMoving.has(keyOf(letter)) || !canHold(letter, step)) continue;
+      if (isBack.has(keyOf(letter))) continue;
+      const follows: boolean =
+        last !== null && compareIDs(idAt(last.letter, 1), letter);
+      const left: ID | null = follows ? last!.left : findLeft(letter);
+      last = { letter, left };
+      if (left) {
+        behind.push({ letter, left });
+        continue;
+      }
+      const item = getItem(doc.store, letter) as Item;
+      if (!known.has(item)) known.set(item, hasNode(item, step));
+      if (!known.get(item)) bare.push({ letter, place: letter });
+    }
+    return { bare, behind };
+  };
+
+  /** Makes a step fit where its letters are now, and types those that Yjs would put in the wrong place. */
+  const follow = (step: Step, isRedo: boolean, transaction: Transaction) => {
+    const isBack = includeMoved(step, transaction);
     const gone: ID[] = [];
     const coming: { letter: ID; place: ID; places: ID[] }[] = [];
     for (const letter of lettersIn(step.deletions, transaction)) {
-      if (isOwn(letter) || isBack.has(keyOf(letter))) continue;
-      const found = index.placesOf(letter);
-      if (!found) continue;
-      const { trail, places } = found;
-      const isElsewhere = trail.some(
-        (id) => isLive(doc, id) && !isOwn(id) && canHold(id)
-      );
-      // Someone else deleted the copy that this step made.
-      const wasErased = trail.some(
-        (id) =>
-          isOwn(id) && index.isErased(id) && !isDeleted(step.deletions, id)
-      );
-      if (isElsewhere || wasErased) {
-        gone.push(letter);
+      if (isDeleted(step.insertions, letter) || isBack.has(keyOf(letter))) {
         continue;
       }
-      // This client moved the text on from here itself, to the place that this step takes back. Someone else's copy
-      // that a repair replaced still counts, since their row break has to stay.
-      const hasLeft = (id: ID) =>
-        id.client === doc.clientID &&
-        !comesBack(id) &&
-        index.linksFrom(id).some((to) => isOwn(to) && isLive(doc, to));
-      const others = trail.filter(
-        (id) => !isOwn(id) && canHold(id) && !hasLeft(id)
-      );
-      const place = others
-        .filter(
-          (id) =>
-            !index
-              .linksFrom(id)
-              .some((to) => others.some((one) => compareIDs(one, to)))
-        )
-        .reduce<ID>(
-          (last, id) => (index.compareRows(id, last) > 0 ? id : last),
-          letter
-        );
-      if (
-        !compareIDs(place, letter) &&
-        comesBack(place) &&
-        textOf(getItem(doc.store, place) as Item)
-      ) {
-        gone.push(letter);
-        continue;
-      }
-      coming.push({ letter, place, places });
+      const found = findReturn(letter, step);
+      if (found === 'gone') gone.push(letter);
+      else if (found) coming.push(found);
     }
     const moves: { letter: ID; place: ID }[] = [];
     const isComing = new Set(coming.map(({ letter }) => keyOf(letter)));
@@ -566,43 +633,10 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
         places: places.map((id) => ({ id, wasLive: isLive(doc, id) })),
       });
     }
-    if (gone.length > 0) {
-      const staying = new Set(
-        restoring.map(({ letter }) => rowOf(doc, letter))
-      );
-      // A row whose text is all somewhere else would come back blank.
-      for (const row of new Set(gone.map((letter) => rowOf(doc, letter)))) {
-        if (row?._item && !staying.has(row)) gone.push(row._item.id);
-      }
-      step.deletions = without(step.deletions, idsOf(gone));
-    }
-    const isMoving = new Set(moves.map(({ letter }) => keyOf(letter)));
-    const known = new Map<Item, boolean>();
-    /** Where the letter in front of this one went, if it left the row that this one comes back to. */
-    const findLeft = (letter: ID) => {
-      const keep = index.findBefore(letter, isOwn)?.keep;
-      if (!keep || rowOf(doc, keep) === rowOf(doc, letter)) return null;
-      return canHold(keep) ? keep : null;
-    };
-    const behind: { letter: ID; left: ID }[] = [];
-    let last: { letter: ID; left: ID | null } | null = null;
-    for (const { letter } of restoring) {
-      if (isMoving.has(keyOf(letter)) || !canHold(letter)) continue;
-      if (isBack.has(keyOf(letter))) continue;
-      const follows: boolean =
-        last !== null && compareIDs(idAt(last.letter, 1), letter);
-      const left: ID | null = follows ? last!.left : findLeft(letter);
-      last = { letter, left };
-      if (left) {
-        behind.push({ letter, left });
-        continue;
-      }
-      const item = getItem(doc.store, letter) as Item;
-      if (!known.has(item)) known.set(item, hasNode(item, step));
-      if (!known.get(item)) moves.push({ letter, place: letter });
-    }
+    if (gone.length > 0) leaveOut(gone, step);
+    const { bare, behind } = findUnheld(step, moves, isBack);
     if (isRedo) redoRows(step, transaction);
-    typeAgain(moves, step, transaction);
+    typeAgain([...moves, ...bare], step, transaction);
     typeBehind(behind, transaction);
   };
 
