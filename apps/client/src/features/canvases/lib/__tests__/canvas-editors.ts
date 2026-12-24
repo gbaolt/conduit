@@ -18,6 +18,7 @@ import {
   $isElementNode,
   $isRangeSelection,
   $isTextNode,
+  type LexicalEditor,
   type RangeSelection,
   SKIP_COLLAB_TAG,
 } from 'lexical';
@@ -145,7 +146,16 @@ export function openCanvas(
   server: ReturnType<typeof createServer>,
   name: string,
   clientId: number,
-  { canWrite = true, onDiverged = () => {} } = {}
+  {
+    canWrite = true,
+    onDiverged = () => {},
+    setUp = () => {},
+  }: {
+    canWrite?: boolean;
+    onDiverged?: () => void;
+    /** Adds what a plugin of the canvas page adds. */
+    setUp?: (editor: LexicalEditor) => void;
+  } = {}
 ) {
   const element = document.createElement('div');
   const cursors = document.createElement('div');
@@ -156,6 +166,7 @@ export function openCanvas(
     })
   );
   editor.setRootElement(element);
+  setUp(editor);
   const doc = new Doc();
   doc.clientID = clientId;
   const errors: unknown[] = [];

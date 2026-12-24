@@ -1,14 +1,24 @@
-import { type ID, Item, iterateDeletedStructs, type Transaction } from 'yjs';
+import {
+  type ID,
+  Item,
+  iterateDeletedStructs,
+  type Transaction,
+  XmlText,
+} from 'yjs';
 
 import { toMoves } from './canvas-move-log';
 import { idAt, insertedBy, textOf } from './canvas-text-rows';
 
-/** Each stretch of text this transaction deleted, as its items in document order. */
-function deletedRuns(transaction: Transaction) {
+function deletedText(transaction: Transaction) {
   const deleted = new Set<Item>();
   iterateDeletedStructs(transaction, transaction.deleteSet, (struct) => {
     if (struct instanceof Item && textOf(struct) !== null) deleted.add(struct);
   });
+  return deleted;
+}
+
+/** Each stretch of deleted text, as its items in document order. */
+function runsOf(deleted: Set<Item>) {
   // Letters deleted earlier can still sit between two items of one stretch.
   const beside = (item: Item, side: 'left' | 'right') => {
     let next = item[side];
@@ -43,17 +53,83 @@ function findTyped(old: string, text: string) {
   return text.endsWith(old.slice(head)) ? head : -1;
 }
 
+const lettersOf = (items: Item[]) => ({
+  ids: items.flatMap(({ id, length }) =>
+    Array.from({ length }, (_, i) => idAt(id, i))
+  ),
+  text: items.map(textOf).join(''),
+});
+
+/** Links the letters of an old text to those of the new one, as long as one only adds letters to the other. */
+function align(from: Item[], to: Item[]) {
+  const [old, next] = [lettersOf(from), lettersOf(to)];
+  const shorter = Math.min(old.text.length, next.text.length);
+  const links: [ID, ID][] = [];
+  let start = 0;
+  while (start < shorter && old.text[start] === next.text[start]) {
+    links.push([old.ids[start]!, next.ids[start]!]);
+    start++;
+  }
+  let [oldEnd, nextEnd] = [old.text.length, next.text.length];
+  const tail: [ID, ID][] = [];
+  while (
+    oldEnd > start &&
+    nextEnd > start &&
+    old.text[oldEnd - 1] === next.text[nextEnd - 1]
+  ) {
+    tail.push([old.ids[--oldEnd]!, next.ids[--nextEnd]!]);
+  }
+  // An indent adds letters in several places at once.
+  const between: [ID, ID][] = [];
+  const isLonger = nextEnd > oldEnd;
+  for (let i = start, k = start; i < oldEnd && k < nextEnd; ) {
+    const isSame = old.text[i] === next.text[k];
+    if (isSame) between.push([old.ids[i]!, next.ids[k]!]);
+    if (isSame || !isLonger) i++;
+    if (isSame || isLonger) k++;
+  }
+  const isWhole = between.length === Math.min(oldEnd, nextEnd) - start;
+  return [...links, ...(isWhole ? between : []), ...tail.reverse()];
+}
+
+/**
+ * The highlighter writes a stretch of code again when its colors change, together with the letter that changed them.
+ * Its short tokens repeat, so matching them one by one would link letters to the wrong place. Takes the text it links
+ * out of both sets.
+ */
+function linkCode(deleted: Set<Item>, inserted: Set<Item>) {
+  const links: [ID, ID][] = [];
+  for (const block of new Set([...inserted].map(({ parent }) => parent))) {
+    if (!(block instanceof XmlText)) continue;
+    if (block.getAttribute('__type') !== 'code-block') continue;
+    const [from, to]: [Item[], Item[]] = [[], []];
+    for (let item = block._start; item; item = item.right) {
+      if (deleted.has(item)) from.push(item);
+      if (inserted.has(item)) to.push(item);
+    }
+    if (from.length === 0) continue;
+    links.push(...align(from, to));
+    for (const item of from) deleted.delete(item);
+    for (const item of to) inserted.delete(item);
+  }
+  return links;
+}
+
 /** Splitting or joining rows deletes text in one place and types it again in another. */
 export function findMoves(transaction: Transaction) {
   if (transaction.deleteSet.clients.size === 0) return [];
-  const inserted = insertedBy(transaction.doc.clientID, transaction).filter(
-    (item) => !item.deleted && textOf(item) !== null
+  const inserted = new Set(
+    insertedBy(transaction.doc.clientID, transaction).filter(
+      (item) => !item.deleted && textOf(item) !== null
+    )
   );
-  if (inserted.length === 0) return [];
-  const runs = deletedRuns(transaction);
+  if (inserted.size === 0) return [];
+  const deleted = deletedText(transaction);
+  const rewritten = linkCode(deleted, inserted);
+  const runs = runsOf(deleted);
   const links: [ID, ID][] = [];
   // One stretch can become several nodes. Matching from the end leaves out a selection that Enter replaced.
-  for (const item of inserted.reverse()) {
+  for (const item of [...inserted].reverse()) {
     const text = textOf(item)!;
     const find = ({ text: run, end }: (typeof runs)[number]) =>
       end < text.length ? -1 : run.lastIndexOf(text, end - text.length);
@@ -79,5 +155,5 @@ export function findMoves(transaction: Transaction) {
       break;
     }
   }
-  return toMoves(links.reverse());
+  return toMoves([...rewritten, ...links.reverse()]);
 }

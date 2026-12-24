@@ -114,7 +114,7 @@ function $nodesOf(lines: Token[][]) {
   return nodes;
 }
 
-const tokenizer: Tokenizer = {
+export const tokenizer: Tokenizer = {
   ...ShikiTokenizer,
   // A fence without a language keeps none, so it sends as typed and shows no language header.
   defaultLanguage: null,
