@@ -37,6 +37,7 @@ import {
   offsetOf,
   PLAIN_TEXT,
   removeItem,
+  rowIn,
   rowOf,
   textOf,
   tidyRows,
@@ -48,6 +49,11 @@ type Ids = Transaction['deleteSet'];
 type Step = UndoManager['undoStack'][number];
 
 const idsOf = (letters: ID[]) => deleteSetOf(toStretches(letters));
+
+const liveLetters = (row: Item) =>
+  itemsFrom(rowIn(row)!._start).filter(
+    (item) => !item.deleted && textOf(item) !== null
+  );
 
 const isLiveNode = (item: Item) => !item.deleted && isTextNode(item);
 
@@ -129,13 +135,13 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
   };
 
   /** The row that this one is or comes back as. Yjs puts what else comes back into the same one. */
-  const bringRow = (row: XmlText) => {
+  const bringRow = (row: XmlText, place?: number) => {
     const item = row._item;
     if (!item?.deleted) return row;
     if (!item.redone) {
       const parent = item.parent as XmlText;
       const back = new XmlText();
-      parent.insertEmbed(indexIn(parent, item), back);
+      parent.insertEmbed(place ?? indexIn(parent, item), back);
       markRedone(item, back._item!.id);
     }
     const { content } = getItem(doc.store, item.redone!) as Item;
@@ -230,6 +236,96 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
         node ? attributesOf(node) : PLAIN_TEXT
       );
       bringBack(from, length, back, transaction);
+    }
+  };
+
+  /**
+   * Whether two people put these rows after the same one without seeing each other's. Someone who saw the other row
+   * would have put theirs in front of it or behind it on purpose.
+   */
+  const isCrossing = (a: Item, b: Item) =>
+    a.id.client !== b.id.client &&
+    compareIDs(a.origin, b.origin) &&
+    compareIDs(a.rightOrigin, b.rightOrigin);
+
+  /**
+   * The clients whose rows crossed this one and are deleted by now. Such a row can be back as a new one, and Yjs keeps
+   * no trace of that for anyone but its author.
+   */
+  const findCrossed = (row: Item) => {
+    const clients = new Set<number>();
+    const visit = (item: Item) => {
+      if (item.deleted && isCrossing(item, row)) clients.add(item.id.client);
+    };
+    for (let item = row.left; item?.deleted; item = item.left) visit(item);
+    for (let item = row.right; item; item = item.right) visit(item);
+    return clients;
+  };
+
+  /**
+   * Where a row that this client's Enter made comes back. When someone else's Enter crossed it, the blank row from the
+   * end of the text belongs below the row that took the text along.
+   */
+  const placeOf = (row: Item) => {
+    const parent = row.parent as XmlText;
+    const start = rowIn(row)!._start;
+    let at = indexIn(parent, row);
+    // Not even a deleted item, so its Enter was behind the last letter.
+    if (!start) {
+      const crossed = findCrossed(row);
+      for (let below = row.right; below; below = below.right) {
+        if (below.deleted) continue;
+        const holdsMoved =
+          crossed.has(below.id.client) &&
+          rowIn(below) !== null &&
+          liveLetters(below).some(({ id }) => index.isCopy(id));
+        if (!holdsMoved) break;
+        at += below.length;
+      }
+    } else if (
+      itemsFrom(start).some(
+        (item) => textOf(item) !== null && index.isCopy(item.id)
+      )
+    ) {
+      for (let above = row.left; above; above = above.left) {
+        if (above.deleted) continue;
+        const isBlank =
+          rowIn(above) !== null && liveLetters(above).length === 0;
+        if (!isBlank || !isCrossing(above, row)) break;
+        at -= above.length;
+      }
+    }
+    return at;
+  };
+
+  /**
+   * Makes the rows of this client that a redo brings back, as an Enter would. Yjs would tie each one to its deleted
+   * copy, and then nobody could tell that two people's rows cross when both redo.
+   */
+  const redoRows = (
+    { insertions, deletions }: Step,
+    transaction: Transaction
+  ) => {
+    const coming = new Map<unknown, Item[]>();
+    iterateDeletedStructs(transaction, deletions, (struct) => {
+      if (!(struct instanceof Item) || !struct.deleted || struct.redone) return;
+      if (struct.parentSub !== null || isDeleted(insertions, struct.id)) return;
+      if (!(struct.parent instanceof XmlText)) return;
+      const siblings = coming.get(struct.parent) ?? [];
+      coming.set(struct.parent, siblings);
+      siblings.push(struct);
+    });
+    for (const [parent, items] of coming) {
+      if ((parent as XmlText)._item?.deleted) continue;
+      // Yjs would put anything else on the wrong side of these.
+      const isOwnRow = (item: Item) =>
+        rowIn(item) !== null && item.id.client === doc.clientID;
+      if (!items.every(isOwnRow)) continue;
+      const rows = new Set(items);
+      // The last one first, so each goes in front of those behind it.
+      for (const item of itemsFrom((parent as XmlText)._start).reverse()) {
+        if (rows.has(item)) bringRow(rowIn(item)!, placeOf(item));
+      }
     }
   };
 
@@ -334,7 +430,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     return joined.map(({ live }) => live);
   };
 
-  const follow = (step: Step, transaction: Transaction) => {
+  const follow = (step: Step, isRedo: boolean, transaction: Transaction) => {
     for (const { row, insertions, deletions } of remade) {
       if (!isDeleted(step.insertions, row)) continue;
       step.insertions = mergeDeleteSets([step.insertions, insertions]);
@@ -462,6 +558,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       if (!known.has(item)) known.set(item, hasNode(item, step));
       if (!known.get(item)) moves.push({ letter, place: letter });
     }
+    if (isRedo) redoRows(step, transaction);
     typeAgain(moves, step, transaction);
     typeBehind(behind, transaction);
   };
@@ -564,7 +661,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
         ? undoManager.undoStack
         : undoManager.redoStack;
       for (const step of [...steps].reverse()) {
-        follow(step, transaction);
+        follow(step, undoManager.redoing, transaction);
         if (doesSomething(step, transaction)) return;
       }
     },

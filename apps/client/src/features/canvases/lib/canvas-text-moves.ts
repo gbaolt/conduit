@@ -308,6 +308,31 @@ export function trackTextMoves(
   };
 
   /**
+   * The first place in its row that a letter was at. Undo puts text back beside its deleted copy, so right before a
+   * later place there can be the last letter of another copy of the same text.
+   */
+  const firstPlace = (letter: ID, trail: ID[]) => {
+    const start = getItem(doc.store, letter);
+    // Any other letter has the one before it in the same item.
+    if (!(start instanceof Item) || start.id.clock !== letter.clock) {
+      return letter;
+    }
+    const row = rowOf(doc, letter);
+    const places = new Map(
+      [...trail, ...index.originsOf(letter)]
+        .filter((id) => rowOf(doc, id) === row)
+        .map((id) => [getItem(doc.store, id), id])
+    );
+    places.delete(start);
+    let first = letter;
+    for (let item = start.left; item && places.size > 0; item = item.left) {
+      first = places.get(item) ?? first;
+      places.delete(item);
+    }
+    return first;
+  };
+
+  /**
    * Row breaks that crossed another one and got lost. When two people split a row at different places, the one
    * copy that stays of the letters after both breaks can be in the row that starts at the first break. The row
    * from the second break is then empty. The last break comes first, so each one leaves the letters of the next
@@ -327,7 +352,7 @@ export function trackTextMoves(
         if (row._item?.deleted !== false || row.parent !== kept?.parent) {
           continue;
         }
-        const before = index.findBefore(trail[0]!);
+        const before = index.findBefore(firstPlace(trail[0]!, trail));
         if (!before?.keep || rowOf(doc, before.keep) !== kept) continue;
         // A row starts at its break, so the letter before the break never was in it.
         const isThere = (one: ID) => rowOf(doc, one) === row;

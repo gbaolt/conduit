@@ -79,6 +79,61 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     }
   );
 
+  it.each([
+    { first: 0, second: 5, rows: ['', 'abcde', ''] },
+    { first: 2, second: 5, rows: ['ab', 'cde', ''] },
+    { first: 5, second: 2, rows: ['ab', 'cde', ''] },
+  ])(
+    'puts a redone row above the blank one from the end of its text (at $first and $second)',
+    async ({ first, second, rows }) => {
+      const { an, binh, meet } = await twoPeople(['abcde'], [0, first], ids);
+      binh.caret(0, second);
+      await an.enter();
+      await binh.enter();
+      await an.undo();
+      await meet();
+      an.undoManager.redo();
+      await settle();
+      await meet();
+      expect(an.rows()).toEqual(rows);
+    }
+  );
+
+  const redone = [
+    { first: 2, second: 5, rows: ['ab', 'cde', ''] },
+    { first: 5, second: 2, rows: ['ab', 'cde', ''] },
+    { first: 0, second: 5, rows: ['', 'abcde', ''] },
+    { first: 5, second: 0, rows: ['', 'abcde', ''] },
+    { first: 0, second: 2, rows: ['', 'ab', 'cde'] },
+    { first: 2, second: 0, rows: ['', 'ab', 'cde'] },
+  ];
+  it.each(
+    redone.flatMap((spot) =>
+      moments.flatMap((moment) => [
+        { ...spot, moment, redo: 'at the same moment' },
+        { ...spot, moment, redo: 'one after the other' },
+      ])
+    )
+  )(
+    'puts every row back when both redo their break (at $first and $second, undone $moment, redone $redo)',
+    async ({ first, second, rows, moment, redo }) => {
+      const people = await twoPeople(['abcde'], [0, first], ids);
+      const { server, an, binh, meet } = people;
+      binh.caret(0, second);
+      await an.enter();
+      await binh.enter();
+      await bothUndo(people, moment);
+      await meet();
+      if (redo === 'at the same moment') server.hold();
+      an.undoManager.redo();
+      await settle();
+      binh.undoManager.redo();
+      await settle();
+      await meet();
+      expect(an.rows()).toEqual(rows);
+    }
+  );
+
   it.each(['an', 'binh'] as const)(
     'breaks the row again when both undid a break at one place and one redoes it (%s)',
     async (name) => {
