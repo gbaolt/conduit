@@ -1,6 +1,8 @@
 import { CANVAS_YJS_UPDATE_MAX_BYTES } from '@conduit/contract';
 import { type Doc, mergeUpdates } from 'yjs';
 
+import { splitUpdate } from './yjs-update-parts';
+
 export type YjsBatch = { batchId: string; update: Uint8Array; seed?: true };
 
 /**
@@ -32,8 +34,9 @@ const retryDelay = (failures: number) =>
  * one batch every 50 ms, with one batch in flight. A failed batch is retried with the same `batchId`, so
  * the server stores it once.
  *
- * A Yjs update cannot be cut into smaller valid updates, so one larger than the server takes stops the
- * outbox. Every later edit builds on it, and peers could not apply them without it.
+ * An edit larger than the server takes goes out in parts. One that has no place to cut stops the outbox, since
+ * every later edit builds on it and peers could not apply them without it. So does a seed. Its first part would
+ * claim the canvas, and a tab that left then would keep everyone else from seeding the rest.
  */
 export function createYjsOutbox({
   doc,
@@ -91,15 +94,21 @@ export function createYjsOutbox({
       const updates = pending.slice(0, count).flatMap((edit) => edit.updates);
       pending = pending.slice(count);
       const update = updates.length === 1 ? updates[0]! : mergeUpdates(updates);
+      let parts: Uint8Array[] | null = [update];
       if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
+        parts = seed ? null : splitUpdate(update, CANVAS_YJS_UPDATE_MAX_BYTES);
+      }
+      if (!parts) {
         refuse(TOO_LARGE_REASON);
         return false;
       }
-      queue.push({
-        batchId: crypto.randomUUID(),
-        update,
-        ...(seed && { seed: true }),
-      });
+      for (const part of parts) {
+        queue.push({
+          batchId: crypto.randomUUID(),
+          update: part,
+          ...(seed && { seed: true }),
+        });
+      }
     }
     return true;
   };
