@@ -111,13 +111,25 @@ export function useUpdateCanvas() {
   );
 }
 
+/** A save or a claim that never gets an answer fails after this, so it is retried instead of stopping the canvas. */
+const LIVE_REQUEST_TIMEOUT_MS = 20_000;
+/** What a slow but working connection uploads, so a large save is not cut off partway. */
+const SLOW_UPLOAD_CHARS_PER_MS = 10;
+
 /** The live document's calls. They bypass React Query, since an editor sends several a second. */
 export const canvasYjsApi = {
   openYjs: (canvasId: string) => client.canvases.openYjs({ canvasId }),
   appendYjs: (
     input: AppendCanvasYjsInput,
     { keepalive }: { keepalive: boolean }
-  ) => client.canvases.appendYjs(input, { context: { keepalive } }),
+  ) =>
+    client.canvases.appendYjs(input, {
+      context: { keepalive },
+      signal: AbortSignal.timeout(
+        LIVE_REQUEST_TIMEOUT_MS +
+          Math.ceil(input.update.length / SLOW_UPLOAD_CHARS_PER_MS)
+      ),
+    }),
   setAwareness: (input: SetCanvasAwarenessInput) =>
     client.canvases.setAwareness(input),
   clearAwareness: (
@@ -127,7 +139,12 @@ export const canvasYjsApi = {
 };
 
 export function useClaimCanvasBootstrap() {
-  return useMutation(orpc.canvases.claimBootstrap.mutationOptions());
+  return useMutation({
+    mutationFn: (input: { canvasId: string }) =>
+      client.canvases.claimBootstrap(input, {
+        signal: AbortSignal.timeout(LIVE_REQUEST_TIMEOUT_MS),
+      }),
+  });
 }
 
 /**

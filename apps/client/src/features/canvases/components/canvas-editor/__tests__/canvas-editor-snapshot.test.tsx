@@ -55,6 +55,7 @@ vi.mock('@/lib/orpc', () => {
   return {
     client: {
       canvases: {
+        claimBootstrap: async () => server.claim(),
         openYjs: async () => ({
           yjsState: await server.state(),
           yjsWatermark: '0',
@@ -87,11 +88,6 @@ vi.mock('@/lib/orpc', () => {
             mutationFn: async ({ markdown }: { markdown: string }) => {
               server.versions.push(markdown);
             },
-          }),
-        },
-        claimBootstrap: {
-          mutationOptions: () => ({
-            mutationFn: async () => server.claim(),
           }),
         },
       },
