@@ -1,5 +1,5 @@
 {
-  "syncCommit": "7fc0f65223b3d06ead9db62bb1b27e945e57aa22",
+  "syncCommit": "207e35a32b4335fe978511c1e8e57e854c4ab037",
   "code": {
     "append_canvas_yjs": "85c102ca91f82e2f",
     "apps/server/src/canvases/application/append-canvas-yjs.ts appendCanvasYjs": "9f694df40635ec64",
@@ -15,6 +15,6 @@
     "apps/client/src/features/canvases/lib/neon-yjs-provider.ts CHECKPOINT_STALE_MS": "b7a18a36160012ac",
     "apps/client/src/features/canvases/lib/neon-yjs-provider.ts startSession": "14404f83348a37ba",
     "apps/client/src/features/canvases/lib/canvas-remote-edits.ts apply": "4ea5c4531c54159a",
-    "apps/client/src/features/canvases/lib/yjs-outbox.ts createYjsOutbox": "bd5e68798e6f80c5"
+    "apps/client/src/features/canvases/lib/yjs-outbox.ts createYjsOutbox": "cd0a2a2dadbaae4a"
   }
 }
