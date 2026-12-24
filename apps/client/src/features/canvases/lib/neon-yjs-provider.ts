@@ -74,8 +74,8 @@ type ProviderEvent = 'sync' | 'status' | 'update' | 'reload';
 const AWARENESS_THROTTLE_MS = 100;
 const AWARENESS_HEARTBEAT_MS = 10_000;
 /**
- * The server prunes folded rows five minutes after they land, so an older checkpoint may lack them. An
- * opening's read time is when its response settled, so its request gets 30 seconds of that.
+ * The server prunes folded rows five minutes after they land, so an older checkpoint may lack them. The
+ * 30 seconds to spare cover the stream's own delay.
  */
 const CHECKPOINT_STALE_MS = 5 * 60_000 - 30_000;
 

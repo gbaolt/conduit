@@ -107,11 +107,8 @@ export function CanvasEditorDocument({
   // The opening's checkpoint serves only the first binding. A reopen reads the state it reopens for.
   const [reopened, setReopened] = useState(false);
   const checkpoint = useMemo(
-    () =>
-      reopened
-        ? undefined
-        : { state: collab.checkpoint, readAt: collab.checkpointReadAt },
-    [collab.checkpoint, collab.checkpointReadAt, reopened]
+    () => (reopened ? undefined : collab.checkpoint),
+    [collab.checkpoint, reopened]
   );
 
   // A new editor remounts the live binding, which opens a fresh doc from the server.
