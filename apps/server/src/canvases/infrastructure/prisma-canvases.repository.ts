@@ -446,14 +446,16 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
               ORDER BY "id" LIMIT ${YJS_COMPACTION_BATCH_ROWS}
             ), prefix AS (
               SELECT "id",
-                -- The first row always folds, since a seed can be larger than a whole batch.
-                sum("size") OVER (ORDER BY "id") - first_value("size") OVER (ORDER BY "id") AS "bytes",
+                sum("size") OVER (ORDER BY "id") AS "bytes",
+                row_number() OVER (ORDER BY "id") AS "position",
                 max("createdAt") OVER (ORDER BY "id") AS "newest"
               FROM candidates
             )
             SELECT updates."id", updates."update"
             FROM prefix JOIN "CanvasYjsUpdate" AS updates USING ("id")
-            WHERE prefix."bytes" <= ${YJS_COMPACTION_BATCH_BYTES} AND prefix."newest" < ${olderThan}
+            -- The first row always folds, since a seed can be larger than a whole batch.
+            WHERE (prefix."bytes" <= ${YJS_COMPACTION_BATCH_BYTES} OR prefix."position" = 1)
+              AND prefix."newest" < ${olderThan}
             ORDER BY updates."id"
           `;
           const last = rows.at(-1);
