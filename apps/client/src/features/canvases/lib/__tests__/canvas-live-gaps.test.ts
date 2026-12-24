@@ -88,3 +88,33 @@ describe.each(clientIds)(
     });
   }
 );
+
+describe.each(clientIds)(
+  'an Enter at the end of a row that crosses one inside it (%i, %i)',
+  (...ids) => {
+    it.each([0, 1, 4])('puts the blank row last, split at %i', async (at) => {
+      for (const isFirst of [true, false]) {
+        const { an, binh, meet } = await twoPeople(['abcde'], [0, at], ids);
+        const [inside, atEnd] = isFirst ? [an, binh] : [binh, an];
+        inside.caret(0, at);
+        atEnd.caret(0, 5);
+        await inside.enter();
+        await atEnd.enter();
+        await meet();
+        expect(an.rows()).toEqual([
+          'abcde'.slice(0, at),
+          'abcde'.slice(at),
+          '',
+        ]);
+        await inside.type('X');
+        await atEnd.type('Y');
+        await settle();
+        expect(an.rows()).toEqual([
+          'abcde'.slice(0, at),
+          `X${'abcde'.slice(at)}`,
+          'Y',
+        ]);
+      }
+    });
+  }
+);

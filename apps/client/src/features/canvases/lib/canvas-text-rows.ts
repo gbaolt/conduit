@@ -322,6 +322,60 @@ export function splitRow(letter: ID, gone: ID, transaction: Transaction) {
   return links;
 }
 
+/** A row that one of this client made, and the row that someone else's Enter put in front of it. */
+export type Overtaken = { row: Item; front: Item };
+
+const rowIn = ({ content }: Item) =>
+  content instanceof ContentType && content.type instanceof XmlText
+    ? content.type
+    : null;
+
+/**
+ * This client's row breaks that a row from the end of the same row got in front of. Both people put their new row
+ * after the same one, and Yjs orders the two by client id. The row from the end belongs below the text.
+ * `isMoved` tells whether a letter came from another row.
+ */
+export function findOvertaken(
+  transaction: Transaction,
+  isMoved: (letter: ID) => boolean
+) {
+  const { doc } = transaction;
+  const found: Overtaken[] = [];
+  const holdsMoved = (row: XmlText) =>
+    itemsFrom(row._start).some(
+      (item) => textOf(item) !== null && isMoved(item.id)
+    );
+  for (const client of doc.store.clients.keys()) {
+    if (client === doc.clientID) continue;
+    for (const front of insertedBy(client, transaction)) {
+      const added = front.deleted ? null : rowIn(front);
+      if (!added || !front.origin || holdsMoved(added)) continue;
+      let row = front.right;
+      while (row?.deleted) row = row.right;
+      if (!row || row.id.client !== doc.clientID) continue;
+      // Someone who saw this client's row would have put theirs in front of it on purpose.
+      const isCrossing =
+        compareIDs(row.origin, front.origin) &&
+        compareIDs(row.rightOrigin, front.rightOrigin);
+      const own = rowIn(row);
+      if (isCrossing && own && holdsMoved(own)) found.push({ row, front });
+    }
+  }
+  return found;
+}
+
+/** Moves a row in front of the one that got before it. Returns where each letter went. */
+export function moveInFront({ row, front }: Overtaken, doc: Doc) {
+  const parent = row.parent as XmlText;
+  const old = rowIn(row)!;
+  const moved = new XmlText();
+  parent.insertEmbed(indexIn(parent, front), moved);
+  copyAttributes(old, moved);
+  const links = copyItems(itemsFrom(old._start), moved, doc);
+  parent.delete(indexIn(parent, row), 1);
+  return links;
+}
+
 /**
  * Takes out each text node this client just added right after the text of a like one, whose letters then count as its
  * own. Lexical joins two such nodes by itself, and the binding cannot follow that for nodes that came in one edit.

@@ -41,13 +41,16 @@ import {
 import { createOrderKeeper, type Misplaced } from './canvas-text-order';
 import {
   deleteSetOf,
+  findOvertaken,
   idAt,
   insertedBy,
   isAfterText,
   isFromBreak,
   isLive,
   isTextNode,
+  moveInFront,
   offsetOf,
+  type Overtaken,
   removeIfEmpty,
   removeLetters,
   rowOf,
@@ -67,6 +70,7 @@ type Unsettled = {
   /** Letters that someone deleted while someone else moved them. */
   deleted: ID[];
   stranded: Stranded[];
+  overtaken: Overtaken[];
   /** Letters that crossing edits put in another order. */
   misplaced: Misplaced | null;
   /** This person's caret followed the text, and peers have yet to hear of it. */
@@ -77,6 +81,7 @@ const nothingUnsettled = (): Unsettled => ({
   moved: [],
   deleted: [],
   stranded: [],
+  overtaken: [],
   misplaced: null,
   caretMoved: false,
 });
@@ -214,6 +219,9 @@ export function trackTextMoves(
         stranded.push(...findStranded(row, transaction, sent, index));
       }
       stranded.push(...findCircled(transaction));
+      if (transaction.origin !== REPAIR) {
+        unsettled.overtaken.push(...findOvertaken(transaction, index.isCopy));
+      }
       if (transaction.origin !== REPAIR) {
         order.doubt(findUnplaced(transaction, index, order.isDoubted));
       }
@@ -404,6 +412,18 @@ export function trackTextMoves(
         .flatMap((one) => placeStranded(one, transaction, index));
     });
 
+  const settleOvertaken = (
+    { overtaken }: Unsettled,
+    transaction: Transaction
+  ) =>
+    toMoves(
+      overtaken
+        .filter(({ row, front }) => !row.deleted && !front.deleted)
+        .flatMap((one) =>
+          undo.remake(one.row.id, transaction, () => moveInFront(one, doc))
+        )
+    );
+
   /** Settles what the last remote edit crossed. */
   const repair = () => {
     const current = unsettled;
@@ -416,11 +436,13 @@ export function trackTextMoves(
       if (current.moved.length + current.deleted.length > 0) {
         // Stranded text waits for the repair after this one, when the extra copies are gone.
         unsettled.stranded = current.stranded;
+        unsettled.overtaken = current.overtaken;
         moves = settleCopies(current, transaction);
       } else if (current.misplaced) {
         moves = order.putBack(current.misplaced, transaction);
       } else {
         moves = settleStranded(current, transaction);
+        moves.push(...settleOvertaken(current, transaction));
       }
       const marks: Mark[] = current.misplaced
         ? moves.map(({ to, length }) => ({
@@ -455,8 +477,9 @@ export function trackTextMoves(
      * repair before the next one. Asking also closes the order this client was watching.
      */
     nextRepair() {
-      const { moved, deleted, stranded, caretMoved } = unsettled;
-      if (moved.length + deleted.length + stranded.length > 0) return repair;
+      const { moved, deleted, stranded, overtaken, caretMoved } = unsettled;
+      if (moved.length + deleted.length > 0) return repair;
+      if (stranded.length + overtaken.length > 0) return repair;
       unsettled.misplaced = index.whileUnchanged(order.findMisplaced);
       return unsettled.misplaced !== null || caretMoved ? repair : null;
     },
