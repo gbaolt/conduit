@@ -354,7 +354,7 @@ export function splitRow(letter: ID, gone: ID, transaction: Transaction) {
   return links;
 }
 
-/** A row that one of this client made, and the row that someone else's Enter put in front of it. */
+/** A row that one of this client's Enters made, and the row that someone else's Enter put in front of it. */
 export type Overtaken = { row: Item; front: Item };
 
 /** The row that an item is, or null for anything else. */

@@ -40,6 +40,7 @@ import {
   rowIn,
   rowOf,
   type Stretch,
+  textItems,
   textNodeBefore,
   textOf,
   tidyRows,
@@ -52,10 +53,9 @@ type Step = UndoManager['undoStack'][number];
 
 const idsOf = (letters: ID[]) => deleteSetOf(toStretches(letters));
 
-const liveLetters = (row: Item) =>
-  itemsFrom(rowIn(row)!._start).filter(
-    (item) => !item.deleted && textOf(item) !== null
-  );
+/** The text that is there in a row, also in a list or a link inside it. */
+const liveTextIn = (row: Item) =>
+  [...textItems(rowIn(row)!)].filter(({ deleted }) => !deleted);
 
 const isLiveNode = (item: Item) => !item.deleted && isTextNode(item);
 
@@ -308,7 +308,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
         const holdsMoved =
           crossed.has(below.id.client) &&
           rowIn(below) !== null &&
-          liveLetters(below).some(({ id }) => index.isCopy(id));
+          liveTextIn(below).some(({ id }) => index.isCopy(id));
         if (!holdsMoved) break;
         at += below.length;
       }
@@ -319,8 +319,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     ) {
       for (let above = row.left; above; above = above.left) {
         if (above.deleted) continue;
-        const isBlank =
-          rowIn(above) !== null && liveLetters(above).length === 0;
+        const isBlank = rowIn(above) !== null && liveTextIn(above).length === 0;
         if (!isBlank || !isCrossing(above, row)) break;
         at -= above.length;
       }
@@ -511,7 +510,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
 
   /**
    * Where a letter goes that this step brings back, and every place it was at. `'gone'` when it stays away, because
-   * it is still somewhere, comes back as another letter, or someone else deleted it.
+   * it is still somewhere, comes back as another letter, or someone else deleted it. Null when nothing can tell.
    */
   const findReturn = (letter: ID, step: Step) => {
     const isOwn = (id: ID) => isDeleted(step.insertions, id);
@@ -568,8 +567,8 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
   };
 
   /**
-   * Splits the letters that come back where they were. Those `behind` follow a letter that has left the row since. The
-   * others, in `bare`, have no text node to hold them.
+   * The letters that come back where they were and have no text node to hold them. Those `behind` follow a letter that
+   * has left the row since, and `bare` are the others.
    */
   const findUnheld = (
     step: Step,

@@ -1,7 +1,5 @@
 import {
   ContentAny,
-  ContentDeleted,
-  ContentString,
   createID,
   type Doc,
   findIndexSS,
@@ -12,7 +10,7 @@ import {
   type Transaction,
 } from 'yjs';
 
-import { insertedBy, type Stretch } from './canvas-text-rows';
+import { insertedBy, type Stretch, wasText } from './canvas-text-rows';
 
 /** Letters that left `from` and were typed again at `to`, in one edit. */
 export type Move = Stretch & {
@@ -141,10 +139,7 @@ function createLetterCheck({ store }: Doc) {
     const counts = [0];
     for (const struct of store.clients.get(client)!) {
       const isLetters =
-        struct instanceof GC ||
-        (struct instanceof Item &&
-          (struct.content instanceof ContentString ||
-            struct.content instanceof ContentDeleted));
+        struct instanceof GC || (struct instanceof Item && wasText(struct));
       if (!isLetters) count++;
       counts.push(count);
     }
