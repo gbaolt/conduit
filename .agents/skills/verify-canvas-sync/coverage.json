@@ -1,9 +1,9 @@
 {
-  "syncCommit": "59ca296e65a5c0038d15ea2211f0658473a69cbd",
+  "syncCommit": "7fc0f65223b3d06ead9db62bb1b27e945e57aa22",
   "code": {
     "append_canvas_yjs": "85c102ca91f82e2f",
     "apps/server/src/canvases/application/append-canvas-yjs.ts appendCanvasYjs": "9f694df40635ec64",
-    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts compactCanvasYjs": "f51e5667dde2d002",
+    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts compactCanvasYjs": "70bf681bb1d130e5",
     "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts pruneCanvasYjs": "f6b30f1764741656",
     "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts sweepYjsPrunes": "9c6d7f77a44d9155",
     "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts findYjsCheckpoint": "cad565e55c38db8a",
