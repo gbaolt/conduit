@@ -89,7 +89,7 @@ const STREAM_REFUSALS = {
   REALTIME_UNAVAILABLE: realtimeErrors.REALTIME_UNAVAILABLE.message,
 } satisfies Record<LiveStreamRefusal, string>;
 
-const refusalOf = (error: unknown) =>
+export const refusalOf = (error: unknown) =>
   error instanceof ORPCError && Object.hasOwn(REFUSALS, error.code)
     ? REFUSALS[error.code as keyof typeof REFUSALS]
     : null;
@@ -623,9 +623,13 @@ export function createNeonYjsProvider({
         peerListeners.delete(listener);
       };
     },
-    seed(write: () => void) {
-      if (outbox) outbox.seed(write);
-      else write();
+    seed(write: () => void, onStored: () => void = () => {}) {
+      if (outbox) {
+        outbox.seed(write, onStored);
+        return;
+      }
+      write();
+      onStored();
     },
   };
   const remoteEdits = createRemoteEdits({

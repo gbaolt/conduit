@@ -1,5 +1,6 @@
 import {
   type AppendCanvasYjsInput,
+  CANVAS_YJS_SEED_MAX_BYTES,
   CANVAS_YJS_UPDATE_MAX_BYTES,
   type LiveStream,
 } from '@conduit/contract';
@@ -514,17 +515,46 @@ describe('createNeonYjsProvider', () => {
     expect(onDenied).toHaveBeenCalledWith(reason);
   });
 
-  it('refuses an edit larger than the server takes instead of sending it', async () => {
+  it('refuses a value that is too large and has no place to cut, instead of sending it', async () => {
     const { doc, appended, open, onDenied } = setup();
     await open();
 
-    doc.getText('t').insert(0, 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES + 1));
+    doc.getMap('m').set('k', 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES + 1));
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(appended()).toHaveLength(0);
     expect(onDenied).toHaveBeenCalledWith(
       'An edit is too large to save. Reload to keep editing.'
     );
+  });
+
+  it('sends a seed larger than an edit can be in one piece, and the edits after it', async () => {
+    const { doc, provider, appended, open, onDenied } = setup();
+    await open();
+
+    const text = 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES + 1);
+    provider.seed(() => doc.getText('t').insert(0, text));
+    await vi.advanceTimersByTimeAsync(50);
+    doc.getText('t').insert(0, 'typed');
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(appended().map(({ seed }) => seed)).toEqual([true, undefined]);
+    const seeded = new Doc();
+    applyUpdate(seeded, Buffer.from(appended()[0]!.update, 'base64'));
+    expect(seeded.getText('t').length).toBe(text.length);
+    expect(onDenied).not.toHaveBeenCalled();
+  });
+
+  it('refuses a seed too large for one request instead of sending a part of it', async () => {
+    const { doc, provider, appended, open, onDenied } = setup();
+    await open();
+
+    const text = 'x'.repeat(CANVAS_YJS_SEED_MAX_BYTES + 1);
+    provider.seed(() => doc.getText('t').insert(0, text));
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(appended()).toHaveLength(0);
+    expect(onDenied).toHaveBeenCalledTimes(1);
   });
 
   it('sends nothing for a viewer', async () => {

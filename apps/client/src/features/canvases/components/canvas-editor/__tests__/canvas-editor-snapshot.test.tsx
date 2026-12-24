@@ -37,6 +37,12 @@ type YjsRow = { batchId: string; update: string };
 const server = vi.hoisted(() => ({
   append: (_row: YjsRow): void | Promise<never> => undefined,
   state: (): string | null | Promise<never> => null,
+  claim: () =>
+    ({
+      claimed: true,
+      snapshotJson: null,
+      initialMarkdown: 'Plan',
+    }) as object | Promise<never>,
   push: (_update: Uint8Array): void => undefined,
   setStream: (_status: LiveStatus): void => undefined,
   refuseStream: (_refusal: LiveStreamRefusal): void => undefined,
@@ -85,11 +91,7 @@ vi.mock('@/lib/orpc', () => {
         },
         claimBootstrap: {
           mutationOptions: () => ({
-            mutationFn: async () => ({
-              claimed: true,
-              snapshotJson: null,
-              initialMarkdown: 'Plan',
-            }),
+            mutationFn: async () => server.claim(),
           }),
         },
       },
@@ -211,7 +213,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function openCanvas({ savingVersion = false } = {}) {
+async function openCanvas({ savingVersion = false, edit = true } = {}) {
   const view = render(
     <QueryClientProvider client={new QueryClient()}>
       <CanvasCollabProvider
@@ -227,7 +229,7 @@ async function openCanvas({ savingVersion = false } = {}) {
         fallback={null}
       >
         <CanvasEditorDocument
-          canvas={canvas}
+          canvas={{ ...canvas, access: { ...canvas.access, edit } }}
           active
           fallback={null}
           namesAtMount={new Map()}
@@ -442,12 +444,12 @@ it('saves nothing from an editor whose seed lost to another one', async () => {
       rejectSeed = () => reject(new ORPCError('already_seeded'));
     });
   await openCanvas();
-  await pass(50);
-  await writeRow('mine');
+  // What someone types before the server has the seed would go with it.
+  expect(editor).toBeNull();
   server.append = append;
   server.snapshot = 'the seed that won';
   rejectSeed();
-  await settle();
+  await pass(SNAPSHOT_DELAY_MS);
   expect(server.snapshot).toBe('the seed that won');
 });
 
@@ -482,4 +484,81 @@ it.each([
   fireEvent.click(button);
   await settle();
   expect(server.versions).toEqual([]);
+});
+
+const claimed = server.claim;
+const hiddenEditor = () => screen.queryByRole('textbox') === null;
+const shownText = () => editor?.read(() => $getRoot().getTextContent());
+
+it('keeps the canvas loading while the first save is slow, then opens it', async () => {
+  const store = server.append;
+  let finish = (): void => undefined;
+  server.append = (row) =>
+    new Promise<never>((resolve) => {
+      finish = () => {
+        void store(row);
+        resolve(undefined as never);
+      };
+    });
+  await openCanvas();
+  await pass(10_000);
+  expect(editor).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  finish();
+  await settle();
+  expect(shownText()).toBe('Plan');
+  expect(editor!.isEditable()).toBe(true);
+});
+
+it('shows the canvas and says why nobody can type while the first save fails', async () => {
+  const store = server.append;
+  server.append = () => Promise.reject(new Error('Failed to fetch'));
+  await openCanvas();
+  await pass(250);
+  screen.getByText('Reconnecting to live collaboration…');
+  expect(shownText()).toBe('Plan');
+  expect(editor!.isEditable()).toBe(false);
+
+  server.append = store;
+  await pass(5000);
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(editor!.isEditable()).toBe(true);
+  expect(storedRows()).toContain('Plan');
+});
+
+it('offers a retry when the server fails before the first save', async () => {
+  server.claim = () => Promise.reject(new ORPCError('INTERNAL_SERVER_ERROR'));
+  try {
+    await openCanvas();
+    screen.getByText("Couldn't open live editing");
+    expect(hiddenEditor()).toBe(true);
+  } finally {
+    server.claim = claimed;
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await settle();
+  expect(shownText()).toBe('Plan');
+  expect(editor!.isEditable()).toBe(true);
+});
+
+it('shows the canvas and the reason when the server refuses the first save', async () => {
+  server.append = () => {
+    throw new ORPCError('CANVAS_YJS_SIZE_LIMIT');
+  };
+  await openCanvas();
+  screen.getByText('Live editing paused');
+  expect(shownText()).toBe('Plan');
+  expect(editor!.isEditable()).toBe(false);
+});
+
+it('opens a canvas nobody has saved yet for someone who may only read it', async () => {
+  const claim = vi.fn(claimed);
+  server.claim = claim;
+  await openCanvas({ edit: false });
+  server.claim = claimed;
+  expect(claim).not.toHaveBeenCalled();
+  expect(editor!.isEditable()).toBe(false);
+  server.push(addRow(doc, rowOf('paragraph', 'Plan')));
+  await settle();
+  expect(shownText()).toBe('Plan');
 });

@@ -566,6 +566,36 @@ describe('CanvasesService', () => {
     expect(repository.appendYjs).not.toHaveBeenCalled();
   });
 
+  it('accepts a larger first seed, up to what one request holds', async () => {
+    const { service, repository } = setup();
+    const canvas = await service.create(alice, {});
+    const seedOf = (length: number) => {
+      const doc = new Doc();
+      doc.clientID = 1;
+      doc.getText('t').insert(0, 'x'.repeat(length));
+      return {
+        canvasId: canvas.id,
+        clientId: '1',
+        batchId: 'seed',
+        seed: true as const,
+        update: Buffer.from(encodeStateAsUpdate(doc)).toString('base64'),
+      };
+    };
+    const seed = seedOf(1_400_000);
+    expect(AppendCanvasYjsInputSchema.safeParse(seed).success).toBe(true);
+    await service.appendYjs(alice, seed, vi.fn());
+    expect(repository.appendYjs).toHaveBeenCalledTimes(1);
+
+    const edit = { ...seed, seed: undefined };
+    for (const refused of [edit, seedOf(1_500_000)]) {
+      expect(AppendCanvasYjsInputSchema.safeParse(refused).success).toBe(false);
+      await expect(
+        service.appendYjs(alice, refused, vi.fn())
+      ).rejects.toMatchObject({ code: 'INVALID_YJS_UPDATE' });
+    }
+    expect(repository.appendYjs).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['truncated payload', [1, 1, 1, 2, 123]],
     ['different client', [1, 2, 1, 2, 123, 125]],

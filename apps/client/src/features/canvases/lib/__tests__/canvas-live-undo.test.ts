@@ -79,6 +79,108 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     }
   );
 
+  it.each(['an', 'binh'] as const)(
+    'breaks the row again when both undid a break at one place and one redoes it (%s)',
+    async (name) => {
+      const people = await twoPeople(['abcde'], [0, 1], ids);
+      await people.an.enter();
+      await people.binh.enter();
+      await people.meet();
+      people.server.hold();
+      await bothUndo(people, 'crossing');
+      expect(await people.meet()).toEqual(['abcde']);
+      people[name].undoManager.redo();
+      await settle();
+      expect(await people.meet()).toEqual(['a', 'bcde']);
+    }
+  );
+
+  it.each(['an', 'binh'] as const)(
+    'breaks the row again in front of its first letter (%s)',
+    async (name) => {
+      const people = await twoPeople(['abcd'], [0, 0], ids);
+      await people.an.enter();
+      await people.binh.enter();
+      await people.meet();
+      people.server.hold();
+      await bothUndo(people, 'crossing');
+      await people.meet();
+      expect(people.an.rows()).toEqual(['abcd']);
+      people.server.hold();
+      people[name].undoManager.redo();
+      await settle();
+      await people.meet();
+      expect(people.an.rows()).toEqual(['', 'abcd']);
+    }
+  );
+
+  it('keeps the redo of a row break at the first letter that both undid unseen', async () => {
+    const people = await twoPeople(['abcd'], [0, 0], ids);
+    await people.an.enter();
+    await people.binh.enter();
+    await bothUndo(people, 'unseen');
+    await people.meet();
+    expect(people.an.rows()).toEqual(['abcd']);
+    people.an.undoManager.redo();
+    await settle();
+    await people.meet();
+    expect(people.an.rows()).toEqual(['', 'abcd']);
+  });
+
+  it('puts text back behind the letter it followed when that one is in another row by then', async () => {
+    const people = await twoPeople(['abcde', 'fg'], [0, 2], ids);
+    const { an, binh, meet } = people;
+    binh.caret(0, 3);
+    await binh.enter();
+    await meet();
+    await an.enter();
+    await meet();
+    expect(an.rows()).toEqual(['ab', 'c', 'de', 'fg']);
+    await binh.undo();
+    await meet();
+    expect(an.rows()).toEqual(['ab', 'cde', 'fg']);
+    binh.undoManager.redo();
+    await settle();
+    await meet();
+    expect(an.rows()).toEqual(['ab', 'c', 'de', 'fg']);
+  });
+
+  it('brings back a removed row that someone else had taken text out of', async () => {
+    const people = await twoPeople(['xy', 'abcd'], [1, 1], ids);
+    const { an, binh, meet } = people;
+    binh.caret(1, 1);
+    await binh.enter();
+    await meet();
+    an.caret(1, 1);
+    await an.backspace();
+    await an.backspace();
+    await meet();
+    expect(an.rows()).toEqual(['xy', 'bcd']);
+    await an.undo();
+    an.caret(1, 2);
+    await an.type('X');
+    expect((await meet()).join('')).toBe('xyabXcd');
+    expect(an.errors).toEqual([]);
+  });
+
+  it('shows a letter once when a redone Enter takes it along', async () => {
+    const people = await twoPeople(['abc', 'defgh'], [1, 0], ids);
+    const { server, an, binh, meet } = people;
+    await binh.enter();
+    await binh.type('L');
+    an.caret(1, 5);
+    await an.type('M');
+    await binh.undo();
+    server.deliver('binh');
+    await settle();
+    binh.undoManager.redo();
+    await settle();
+    const rows = binh.rows();
+    expect(rows.join('').split('M')).toHaveLength(2);
+    await binh.type('N');
+    expect((await meet()).join('').split('M')).toHaveLength(2);
+  });
+
   it.each(moments)(
     'brings text back once when both deleted it and both undo that (%s)',
     async (moment) => {
@@ -96,6 +198,22 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     'brings a row back once when both removed it and both undo that (%s)',
     async (moment) => {
       const people = await twoPeople(['ab', 'cd', 'ef'], [0, 0], ids);
+      await people.an.removeRow(1);
+      await people.binh.removeRow(1);
+      await bothUndo(people, moment);
+      await people.meet();
+      expect(people.an.rows()).toEqual(['ab', 'cd', 'ef']);
+    }
+  );
+
+  it.each(moments)(
+    'brings a row that an Enter made back once when both removed it (%s)',
+    async (moment) => {
+      const people = await twoPeople(['abcd', 'ef'], [0, 2], ids);
+      await people.an.enter();
+      await people.meet();
+      people.an.undoManager.stopCapturing();
+      people.server.hold();
       await people.an.removeRow(1);
       await people.binh.removeRow(1);
       await bothUndo(people, moment);

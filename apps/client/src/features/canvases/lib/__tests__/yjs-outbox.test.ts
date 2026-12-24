@@ -247,6 +247,21 @@ describe('createYjsOutbox when the page hides', () => {
     expect(seenBy(requests).at(-1)).toBe(text());
   });
 
+  it('says when the server has the seed, and at once when there is none to send', async () => {
+    const { outbox, requests, type } = setup();
+    const onStored = vi.fn();
+    outbox.seed(() => undefined, onStored);
+    expect(onStored).toHaveBeenCalledTimes(1);
+
+    outbox.seed(() => type('seed '), onStored);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(requests.map(({ seed }) => seed)).toEqual([true]);
+    expect(onStored).toHaveBeenCalledTimes(1);
+    requests[0]!.answer('sent');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onStored).toHaveBeenCalledTimes(2);
+  });
+
   it('sends only the edits made before an unconfirmed seed', async () => {
     const { outbox, requests, text, type, hidePage, seenBy } = setup();
     type('a ');

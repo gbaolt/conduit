@@ -1,4 +1,5 @@
 import {
+  ContentAny,
   ContentDeleted,
   ContentString,
   createID,
@@ -20,8 +21,17 @@ export type Move = Stretch & {
   to: ID;
 };
 
-/** Letters a client took out because they had no text node, not because someone erased them. */
-export type Homeless = Stretch & { kind: 'homeless' };
+const MARKS = ['homeless', 'erased', 'placed', 'ordered'] as const;
+
+export type Mark = Stretch & {
+  /**
+   * `homeless` for letters a client took out because they had no text node, not because someone erased them.
+   * `erased` for letters someone did erase, while someone else moved them or took them out.
+   * `placed` for letters that someone put in another order than before on purpose, so nobody puts them back.
+   * `ordered` for letters that a repair put back in order, so the letters around them stay where they are.
+   */
+  kind: (typeof MARKS)[number];
+};
 
 /**
  * How the document stores an entry of the log, for good. The first part names the kind, and a client ignores a
@@ -36,7 +46,7 @@ type StoredEntry =
       toClock: number,
       length: number,
     ]
-  | [kind: 'homeless', client: number, clock: number, length: number];
+  | [kind: Mark['kind'], client: number, clock: number, length: number];
 
 /**
  * The origins of the transactions this code makes by itself. The binding skips an edit with the binding as its
@@ -51,14 +61,14 @@ export const logOf = (doc: Doc) => doc.getArray<StoredEntry>('moves');
 export const changedLog = ({ changed, doc }: Transaction) =>
   changed.has(logOf(doc) as never);
 
-export function encodeEntry(entry: Move | Homeless): StoredEntry {
-  const { kind, from, length } = entry;
-  if (kind === 'homeless') return [kind, from.client, from.clock, length];
+export function encodeEntry(entry: Move | Mark): StoredEntry {
+  const { from, length } = entry;
+  if (!('to' in entry)) return [entry.kind, from.client, from.clock, length];
   const { to } = entry;
-  return [kind, from.client, from.clock, to.client, to.clock, length];
+  return [entry.kind, from.client, from.clock, to.client, to.clock, length];
 }
 
-function decodeEntry(value: unknown): Move | Homeless | null {
+function decodeEntry(value: unknown): Move | Mark | null {
   if (!Array.isArray(value)) return null;
   const [kind, ...ids] = value;
   if (!ids.every((part) => Number.isSafeInteger(part) && part >= 0))
@@ -68,11 +78,32 @@ function decodeEntry(value: unknown): Move | Homeless | null {
     const from = createID(fromClient, fromClock);
     return { kind, from, to: createID(toClient, toClock), length };
   }
-  if (kind === 'homeless' && ids.length === 3) {
+  const mark = MARKS.find((one) => one === kind);
+  if (mark && ids.length === 3) {
     const [client, clock, length] = ids;
-    return { kind, from: createID(client, clock), length };
+    return { kind: mark, from: createID(client, clock), length };
   }
   return null;
+}
+
+/** Whether an item holds entries of the log and nothing else. */
+export const holdsEntries = ({ content }: Item) =>
+  content instanceof ContentAny &&
+  content.arr.every((value) => decodeEntry(value) !== null);
+
+/** The stretches that these letters are, in the order given. */
+export function toStretches(letters: ID[]) {
+  const stretches: Stretch[] = [];
+  for (const { client, clock } of letters) {
+    const last = stretches.at(-1);
+    if (
+      last?.from.client === client &&
+      last.from.clock + last.length === clock
+    ) {
+      last.length++;
+    } else stretches.push({ from: createID(client, clock), length: 1 });
+  }
+  return stretches;
 }
 
 /** One entry per stretch of letters that moved together. */
@@ -136,7 +167,7 @@ function createLetterCheck({ store }: Doc) {
  * letters of this document is left out.
  */
 export function readNewEntries(transaction: Transaction) {
-  const entries: (Move | Homeless)[] = [];
+  const entries: (Move | Mark)[] = [];
   if (!changedLog(transaction)) return entries;
   const { afterState, beforeState, doc } = transaction;
   const log = logOf(doc);
@@ -148,8 +179,7 @@ export function readNewEntries(transaction: Transaction) {
       for (const value of content.getContent()) {
         const entry = decodeEntry(value);
         if (!entry || !areLetters(entry.from, entry.length)) continue;
-        if (entry.kind !== 'homeless' && !areLetters(entry.to, entry.length))
-          continue;
+        if ('to' in entry && !areLetters(entry.to, entry.length)) continue;
         entries.push(entry);
       }
     }

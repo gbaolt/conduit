@@ -1,4 +1,7 @@
-import { CANVAS_YJS_UPDATE_MAX_BYTES } from '@conduit/contract';
+import {
+  CANVAS_YJS_UPDATE_MAX_BYTES,
+  maxCanvasYjsUpdateBytes,
+} from '@conduit/contract';
 import { type Doc, mergeUpdates } from 'yjs';
 
 import { splitUpdate } from './yjs-update-parts';
@@ -16,7 +19,6 @@ export type YjsOutboxStatus = 'connected' | 'disconnected';
 /** What one step of code changed, such as an edit and the record of what it moved. */
 type PendingEdit = { updates: Uint8Array[]; seed: boolean };
 
-const FLUSH_MS = 50;
 /** One failed attempt can be a blip, so only a second one in a row pauses the editor. */
 const FAILURES_BEFORE_DISCONNECTED = 2;
 /** Browsers drop a `keepalive` request whose body passes 64 KB, and base64 grows the update by a third. */
@@ -35,8 +37,9 @@ const retryDelay = (failures: number) =>
  * the server stores it once.
  *
  * An edit larger than the server takes goes out in parts. One that has no place to cut stops the outbox, since
- * every later edit builds on it and peers could not apply them without it. So does a seed. Its first part would
- * claim the canvas, and a tab that left then would keep everyone else from seeding the rest.
+ * every later edit builds on it and peers could not apply them without it. A seed always goes out whole, and the
+ * server takes a larger one. Its first part would claim the canvas, and a tab that left then would keep everyone
+ * else from seeding the rest.
  */
 export function createYjsOutbox({
   doc,
@@ -61,11 +64,11 @@ export function createYjsOutbox({
   let queue: YjsBatch[] = [];
   let sending = false;
   let seeding = false;
+  let onSeedStored = () => {};
   let failures = 0;
   let closed = false;
   let stopped = false;
   let status: YjsOutboxStatus = 'connected';
-  let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   const setStatus = (next: YjsOutboxStatus) => {
@@ -88,14 +91,14 @@ export function createYjsOutbox({
       while (count < pending.length && pending[count]!.seed === seed) {
         for (const { byteLength } of pending[count]!.updates)
           size += byteLength;
-        if (count > 0 && size > CANVAS_YJS_UPDATE_MAX_BYTES) break;
+        if (count > 0 && size > maxCanvasYjsUpdateBytes(seed)) break;
         count++;
       }
       const updates = pending.slice(0, count).flatMap((edit) => edit.updates);
       pending = pending.slice(count);
       const update = updates.length === 1 ? updates[0]! : mergeUpdates(updates);
       let parts: Uint8Array[] | null = [update];
-      if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
+      if (update.byteLength > maxCanvasYjsUpdateBytes(seed)) {
         parts = seed ? null : splitUpdate(update, CANVAS_YJS_UPDATE_MAX_BYTES);
       }
       if (!parts) {
@@ -136,6 +139,7 @@ export function createYjsOutbox({
         }
         // A page hide can have merged this batch into the one that now heads the queue.
         if (queue[0] === batch) queue.shift();
+        if (batch.seed) onSeedStored();
         if (queue.length > 0) sendHead();
         else if (pending.length > 0) flush();
         else if (closed) stop();
@@ -157,16 +161,9 @@ export function createYjsOutbox({
   };
 
   const flush = () => {
-    clearTimeout(flushTimer);
-    flushTimer = undefined;
     if (stopped || sending || queue.length > 0) return;
     if (formBatches()) sendHead();
   };
-
-  function schedule() {
-    if (stopped || flushTimer || pending.length === 0) return;
-    flushTimer = setTimeout(flush, FLUSH_MS);
-  }
 
   const onUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === remoteOrigin) return;
@@ -179,11 +176,8 @@ export function createYjsOutbox({
         current = null;
       });
     }
-    if (!sending && queue.length === 0) {
-      if (seeding) schedule();
-      // Not at once, so an edit and the record of what it moved go out together.
-      else queueMicrotask(flush);
-    }
+    // Not at once, so an edit and the record of what it moved go out together.
+    if (!sending && queue.length === 0) queueMicrotask(flush);
   };
 
   /**
@@ -196,8 +190,6 @@ export function createYjsOutbox({
    * a doc that lost.
    */
   const flushOnPageHide = () => {
-    clearTimeout(flushTimer);
-    flushTimer = undefined;
     if (!formBatches()) return;
     let batch = queue[0];
     if (!batch) return;
@@ -227,7 +219,6 @@ export function createYjsOutbox({
 
   function stop() {
     stopped = true;
-    clearTimeout(flushTimer);
     clearTimeout(retryTimer);
     doc.off('update', onUpdate);
     window.removeEventListener('pagehide', flushOnPageHide);
@@ -239,14 +230,19 @@ export function createYjsOutbox({
   window.addEventListener('online', retryOnOnline);
 
   return {
-    /** Marks only the updates `write` makes while it runs, so a seed that writes nothing arms nothing. */
-    seed(write: () => void) {
+    /**
+     * Marks only the updates `write` makes while it runs, so a seed that writes nothing arms nothing. Calls `onStored`
+     * once the server has the seed. Until then someone else's can win, and what is typed on this one would be lost.
+     */
+    seed(write: () => void, onStored: () => void = () => {}) {
+      onSeedStored = onStored;
       seeding = true;
       try {
         write();
       } finally {
         seeding = false;
       }
+      if (!pending.some(({ seed }) => seed)) onStored();
     },
     getStatus: () => status,
     close() {

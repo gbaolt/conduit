@@ -37,7 +37,9 @@ export function trackOwnChanges(doc: Doc) {
       if (!(struct instanceof Item)) return;
       if (isTextNode(struct)) nodes.push(struct.id);
       else if (textOf(struct) !== null) {
-        letters.push(...idsOf({ from: struct.id, length: struct.length }));
+        letters = letters.concat(
+          idsOf({ from: struct.id, length: struct.length })
+        );
       }
     });
   });

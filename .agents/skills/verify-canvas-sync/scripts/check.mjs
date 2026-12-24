@@ -301,6 +301,7 @@ export const MAX_FAILURES: number = ${failures};
 export const MAX_HIDES: number = ${hides};
 export const MAX_CLOSES: number = ${closes};
 export const CANVAS_YJS_UPDATE_MAX_BYTES: number = ${maxBytes};
+export const maxCanvasYjsUpdateBytes = () => CANVAS_YJS_UPDATE_MAX_BYTES;
 `
   );
   return { name, ...(await runTla(dir, 'outbox.tla.ts', OUTBOX_RULES)) };

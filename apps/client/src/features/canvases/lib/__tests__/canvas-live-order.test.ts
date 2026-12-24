@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
-import { clientIds, openCanvas, settle, twoPeople } from './canvas-editors';
+import {
+  clientIds,
+  createServer,
+  openCanvas,
+  settle,
+  twoPeople,
+} from './canvas-editors';
 
 describe.each(clientIds)('the order of letters (%i, %i)', (...ids) => {
   it('puts a letter after the one it was typed after when that one moved', async () => {
@@ -103,6 +109,34 @@ describe.each(clientIds)('the order of letters (%i, %i)', (...ids) => {
     expect(await meet()).toEqual(['a', 'bcdefghij']);
   });
 
+  it('keeps a letter in front of text that someone else moved, deleted a letter of and brought back', async () => {
+    const { server, an, binh, meet } = await twoPeople(
+      ['abcde', 'fg'],
+      [0, 3],
+      ids
+    );
+    await binh.enter();
+    await binh.backspace();
+    server.deliver('an');
+    await settle();
+    binh.caret(0, 5);
+    await binh.backspace();
+    an.caret(0, 3);
+    await an.type('L');
+    await binh.undo();
+    expect(await meet()).toEqual(['abcLde', 'fg']);
+  });
+
+  it('keeps the text in order when someone splits a row that is joined, split and joined again', async () => {
+    const { an, binh, meet } = await twoPeople(['abc', 'def'], [0, 2], ids);
+    binh.caret(1, 0);
+    await binh.backspace();
+    await binh.enter();
+    await binh.backspace();
+    await an.enter();
+    expect(await meet()).toEqual(['ab', 'cdef']);
+  });
+
   it.each([100_002, 500_002, 950_002])(
     'keeps the row breaks of three people (the third is %i)',
     async (third) => {
@@ -195,3 +229,32 @@ it('takes about as long for the 40th Enter in one row as for the first ones', as
   const last = Math.min(...enters.slice(-5));
   expect(last / first).toBeLessThan(10);
 }, 60_000);
+
+it('keeps the text when the repairs of three people cross', async () => {
+  const server = createServer();
+  const an = openCanvas(server, 'an', 100_000);
+  const binh = openCanvas(server, 'binh', 500_001);
+  const chi = openCanvas(server, 'chi', 900_002);
+  const people = [an, binh, chi];
+  await settle();
+  an.write(['abcde', 'fghij']);
+  await settle();
+  server.hold();
+  for (const person of people) person.caret(1, 3);
+  await settle();
+  await chi.type('X');
+  await binh.enter();
+  await binh.backspace();
+  server.deliver('chi');
+  await settle();
+  await an.enter();
+  await an.backspace();
+  server.deliver('binh');
+  await settle();
+  server.release();
+  for (let i = 0; i < 3; i++) await settle();
+  for (const person of people) {
+    expect(person.errors).toEqual([]);
+    expect(person.rows()).toEqual(['abcde', 'fghXij']);
+  }
+});
