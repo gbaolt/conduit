@@ -20,12 +20,14 @@ export type Move = Stretch & {
   to: ID;
 };
 
-const MARKS = ['homeless', 'erased'] as const;
+const MARKS = ['homeless', 'erased', 'placed', 'ordered'] as const;
 
 export type Mark = Stretch & {
   /**
    * `homeless` for letters a client took out because they had no text node, not because someone erased them.
    * `erased` for letters someone did erase, while someone else moved them or took them out.
+   * `placed` for letters that someone put in another order than before on purpose, so nobody puts them back.
+   * `ordered` for letters that a repair put back in order, so the letters around them stay where they are.
    */
   kind: (typeof MARKS)[number];
 };

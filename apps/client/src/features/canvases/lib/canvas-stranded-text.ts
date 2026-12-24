@@ -16,17 +16,25 @@ import {
 } from 'yjs';
 
 import type { MoveIndex } from './canvas-move-index';
-import { changedLog, type Move, REPAIR, toMoves } from './canvas-move-log';
+import {
+  changedLog,
+  type Move,
+  REPAIR,
+  toMoves,
+  toStretches,
+} from './canvas-move-log';
 import {
   attributesOf,
   copyAttributes,
   hasSameAttributes,
   idAt,
+  insertedBy,
   isLive,
   isTextNode,
   PLAIN_ROW,
-  removeLetter,
+  removeLetters,
   rowOf,
+  type Stretch,
   textOf,
 } from './canvas-text-rows';
 
@@ -127,7 +135,7 @@ function createLeftFinder(doc: Doc, index: MoveIndex) {
       const left = id.clock > item.id.clock ? idAt(id, -1) : item.origin;
       if (!left) break;
       if (index.linksFrom(left).length > 0) {
-        moved = left;
+        if (index.hasLeft(left)) moved = left;
         break;
       }
       const before = getItem(doc.store, left);
@@ -146,6 +154,64 @@ function createLeftFinder(doc: Doc, index: MoveIndex) {
     for (const key of passed) known.set(key, moved);
     return moved;
   };
+}
+
+/** Finds the letter that another one was typed in front of, if it moved. Only for the first letter of a text. */
+function movedRightOf(
+  { id, origin, rightOrigin }: Item,
+  doc: Doc,
+  index: MoveIndex
+) {
+  const start = origin && getItem(doc.store, origin);
+  const isFirst = start instanceof Item && isTextNode(start);
+  // Undo knows where a letter goes that it brings back.
+  if (!isFirst || !rightOrigin || index.isRestored(id)) return null;
+  return index.hasLeft(rightOrigin) ? rightOrigin : null;
+}
+
+/**
+ * Letters of other people that arrived where the text they were typed beside no longer is. Their authors have yet to
+ * move them there. `isUnplaced` tells which letters were found so before.
+ */
+export function findUnplaced(
+  transaction: Transaction,
+  index: MoveIndex,
+  isUnplaced: (letter: ID) => boolean
+) {
+  const { doc } = transaction;
+  const movedLeftOf = createLeftFinder(doc, index);
+  const unplaced: Stretch[] = [];
+  let last: ID | null = null;
+  for (const client of doc.store.clients.keys()) {
+    if (client === doc.clientID) continue;
+    for (const item of insertedBy(client, transaction)) {
+      if (item.deleted || textOf(item) === null || index.isCopy(item.id)) {
+        continue;
+      }
+      const found = { from: item.id, length: item.length };
+      const { origin } = item;
+      // What was typed after such a letter goes where that one goes.
+      if (origin && (compareIDs(origin, last) || isUnplaced(origin))) {
+        unplaced.push(found);
+        last = item.lastId;
+        continue;
+      }
+      const left = movedLeftOf(item.id);
+      const right = left ? null : movedRightOf(item, doc, index);
+      const beside = left ?? right;
+      if (!beside) continue;
+      let next = left ? item.left : item.right;
+      while (next?.deleted) next = left ? next.left : next.right;
+      const isPlaced = compareIDs(
+        index.settle(beside).latest,
+        next && (left ? next.lastId : next.id)
+      );
+      if (isPlaced) continue;
+      unplaced.push(found);
+      last = item.lastId;
+    }
+  }
+  return unplaced;
 }
 
 /** Whether a letter was typed in this row or came from another one, and never was here before. */
@@ -417,7 +483,7 @@ export function placeStranded(
   if (!at) return [];
   const clock = getState(doc.store, doc.clientID);
   at.row.insert(at.index, text);
-  for (const id of ids) removeLetter(id, transaction);
+  for (const one of toStretches(ids)) removeLetters(one, transaction);
   const first = { client: doc.clientID, clock };
   return toMoves(ids.map((id, i) => [id, idAt(first, i)]));
 }

@@ -1,4 +1,5 @@
 import {
+  compareIDs,
   ContentString,
   ContentType,
   createID,
@@ -93,14 +94,23 @@ export function removeItem(item: Item, transaction: Transaction) {
 }
 
 /**
- * Deletes one letter by its id. `row.delete` takes an index instead, and to find that for each letter of a long
- * row means reading the row once per letter.
+ * Deletes letters by their ids. `row.delete` takes an index instead, and to find that for each letter of a long
+ * row means reading the row once per letter. A stretch goes as a whole, since Yjs cuts an item for each part of it.
  */
-export function removeLetter(id: ID, transaction: Transaction) {
-  const { doc } = transaction;
-  if (!isLive(doc, id)) return;
-  getItemCleanEnd(transaction, doc.store, id);
-  removeItem(getItemCleanStart(transaction, id), transaction);
+export function removeLetters(
+  { from, length }: Stretch,
+  transaction: Transaction
+) {
+  const { store } = transaction.doc;
+  for (let i = 0; i < length; ) {
+    const id = idAt(from, i);
+    const item = getItem(store, id);
+    const size = Math.min(length - i, item.id.clock + item.length - id.clock);
+    i += size;
+    if (item.deleted) continue;
+    getItemCleanEnd(transaction, store, idAt(id, size - 1));
+    removeItem(getItemCleanStart(transaction, id), transaction);
+  }
 }
 
 /** The row or link that a letter is in, even after someone deleted the letter. */
@@ -162,6 +172,25 @@ export function isAfterText(doc: Doc, id: ID) {
   return !item;
 }
 
+/**
+ * Whether a row break put this letter at the start of its row, on its own or with the letters in front of it. A join
+ * puts letters after text that was there before.
+ */
+export function isFromBreak(doc: Doc, letter: ID) {
+  for (let id: ID | null = letter; id; ) {
+    const item = getItem(doc.store, id);
+    if (!(item instanceof Item)) return true;
+    const { origin } = item;
+    if (!origin) return true;
+    const left = getItem(doc.store, origin);
+    if (!(left instanceof Item)) return true;
+    const isWritten = compareIDs(origin, idAt(item.id, -1));
+    if (textOf(left) !== null && !isWritten) return false;
+    id = left.id;
+  }
+  return true;
+}
+
 /** Whether a row holds no letters. The split that moved them leaves its copies of line breaks and links behind. */
 const isEmpty = (row: XmlText): boolean =>
   itemsFrom(row._start).every(({ content, deleted }) => {
@@ -184,6 +213,59 @@ export function removeIfEmpty(row: XmlText) {
   const { _item: item, parent } = row;
   if (!item || item.deleted || !(parent instanceof XmlText)) return;
   if (isEmpty(row)) parent.delete(indexIn(parent, item), 1);
+}
+
+/** The live item right after this many letters and nodes of a row, and the text node that holds what is before it. */
+function findPlace(row: XmlText, index: number) {
+  let node: Item | null = null;
+  let at = 0;
+  for (let item = row._start; item; item = item.right) {
+    if (item.deleted) continue;
+    // Several letters are one item, and the place can be between them.
+    if (at + item.length > index) return { node, next: item };
+    at += item.length;
+    if (textOf(item) === null) node = isTextNode(item) ? item : null;
+  }
+  return { node, next: null };
+}
+
+/**
+ * Types text at a place, with a text node of these attributes to hold it. Lexical would join two like nodes side by
+ * side. That is an edit, and an edit empties the redo stack, so the text goes into such a node if one is there.
+ * Returns the id of the first letter.
+ */
+export function insertText(
+  row: XmlText,
+  index: number,
+  text: string,
+  attributes: [string, unknown][]
+) {
+  const { node, next } = findPlace(row, index);
+  const doc = row.doc!;
+  const type = (at: number) => {
+    const first = createID(doc.clientID, getState(doc.store, doc.clientID));
+    row.insert(at, text);
+    return first;
+  };
+  const isLike = (item: Item | null) =>
+    item !== null &&
+    isTextNode(item) &&
+    hasSameAttributes(attributesOf(item), attributes);
+  if (isLike(node)) return type(index);
+  if (isLike(next)) return type(index + 1);
+  row.insertEmbed(index, new YMap(attributes));
+  const first = type(index + 1);
+  if (node && next && textOf(next) !== null) {
+    row.insertEmbed(index + 1 + text.length, new YMap(attributesOf(node)));
+  }
+  return first;
+}
+
+/** The attributes of the text node that holds a letter. */
+export function nodeAttributesOf(letter: Item) {
+  let node: Item | null = letter;
+  while (node && (node.deleted || !isTextNode(node))) node = node.left;
+  return node ? attributesOf(node) : PLAIN_TEXT;
 }
 
 /** How far into its row a letter is. */

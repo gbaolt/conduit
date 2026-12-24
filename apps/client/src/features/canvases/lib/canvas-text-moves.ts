@@ -3,9 +3,12 @@ import type { Awareness } from 'y-protocols/awareness';
 import {
   compareIDs,
   createDeleteSet,
+  createID,
   decodeUpdate,
   type Doc,
+  getItem,
   type ID,
+  Item,
   mergeDeleteSets,
   type Transaction,
   UndoManager,
@@ -30,19 +33,24 @@ import {
 import {
   changedRows,
   findStranded,
+  findUnplaced,
   keepLetters,
   placeStranded,
   type Stranded,
 } from './canvas-stranded-text';
+import { createOrderKeeper } from './canvas-text-order';
 import {
+  idAt,
   isAfterText,
+  isFromBreak,
   isLive,
   offsetOf,
   removeIfEmpty,
-  removeLetter,
+  removeLetters,
   rowOf,
   splitRow,
   type Stretch,
+  textOf,
   tidyRows,
 } from './canvas-text-rows';
 import { placeTypedText } from './canvas-typed-text';
@@ -56,6 +64,8 @@ type Unsettled = {
   /** Letters that someone deleted while someone else moved them. */
   deleted: ID[];
   stranded: Stranded[];
+  /** Whether crossing edits put letters in another order. */
+  isMisplaced: boolean;
   /** This person's caret followed the text, and peers have yet to hear of it. */
   caretMoved: boolean;
 };
@@ -64,6 +74,7 @@ const settled = (): Unsettled => ({
   moved: [],
   deleted: [],
   stranded: [],
+  isMisplaced: false,
   caretMoved: false,
 });
 
@@ -72,6 +83,8 @@ const deletionOf = ({ from, length }: Stretch) => {
   deletion.clients.set(from.client, [{ clock: from.clock, len: length }]);
   return deletion;
 };
+
+const byAge = (a: ID, b: ID) => a.client - b.client || a.clock - b.clock;
 
 /** Crossings settle within seconds, so older ones no longer matter. */
 const MAX_REPLACED = 20;
@@ -95,6 +108,7 @@ export function trackTextMoves(
   if (canWrite) placeTypedText(doc);
   const followCaret = createCaretFollower(awareness, index);
   const undo = createUndoFollower(doc, index);
+  const order = createOrderKeeper(doc, index);
   let unsettled = settled();
   /** Letters another copy replaced. Someone may be dropping that copy for this one at the same moment. */
   let replaced: Stranded[] = [];
@@ -103,6 +117,8 @@ export function trackTextMoves(
   /** What the senders of the edit being applied deleted. */
   let sent: Transaction['deleteSet'][] = [];
   let unrecorded: (Move | Mark)[] = [];
+  /** The order of the letters before an edit of this person that moved some. */
+  let reordering: { before: Stretch[]; moves: Move[] } | null = null;
   /** What this client deleted in the edit being applied. */
   let unsent: Stretch[] = [];
 
@@ -121,11 +137,43 @@ export function trackTextMoves(
     const { moved } = index.learn(transaction);
     unsettled.moved.push(...moved);
     index.erase([transaction.deleteSet]);
-    unrecorded.push(...movesOf(transaction));
+    const moves = movesOf(transaction);
+    unrecorded.push(...moves);
+    if (moves.length > 0)
+      reordering = { before: order.read(transaction), moves };
+  };
+
+  /**
+   * This person's letters that this edit deleted for a copy that is gone too. Repairs that cross can each take the
+   * other's copy for the one that stays, and then no copy is left.
+   */
+  const findCircled = ({ deleteSet }: Transaction) => {
+    const circled: ID[] = [];
+    for (const { clock, len } of deleteSet.clients.get(doc.clientID) ?? []) {
+      const first = createID(doc.clientID, clock);
+      for (let i = 0; i < len; ) {
+        const { settled, length } = index.settleRun(idAt(first, i));
+        const isCircle =
+          settled.isLost &&
+          settled.trail.every((id) => index.linksFrom(id).length > 0);
+        const end = Math.min(len, i + length);
+        for (; i < end; i++) {
+          const id = idAt(first, i);
+          const item = getItem(doc.store, id);
+          if (isCircle && item instanceof Item && textOf(item) !== null) {
+            circled.push(id);
+          }
+        }
+      }
+    }
+    return keepLetters(circled, doc);
   };
 
   const onRemoteEdit = (transaction: Transaction) => {
-    const { moved, deleted, erased } = index.learn(transaction);
+    order.watch(transaction);
+    const { moved, deleted, erased, placed, ordered } =
+      index.learn(transaction);
+    if (transaction.origin !== REPAIR) order.accept(placed, ordered);
     unsettled.moved.push(...moved);
     unsettled.deleted.push(...deleted);
     // Nobody else can tell it from a move that crossed another one.
@@ -139,6 +187,10 @@ export function trackTextMoves(
       for (const row of rows) {
         stranded.push(...findStranded(row, transaction, sent, index));
       }
+      stranded.push(...findCircled(transaction));
+      if (transaction.origin !== REPAIR) {
+        order.doubt(findUnplaced(transaction, index, order.isDoubted));
+      }
       if (followCaret(stranded, transaction)) {
         unsettled.caretMoved = true;
       }
@@ -148,7 +200,14 @@ export function trackTextMoves(
     sent = [];
     if (changedLog(transaction)) {
       const isLost = ({ ids }: Stranded) =>
-        ids.some((id) => index.settle(id).isLost);
+        toStretches(ids).some(({ from, length }) => {
+          for (let i = 0; i < length; ) {
+            const run = index.settleRun(idAt(from, i));
+            if (run.settled.isLost) return true;
+            i += run.length;
+          }
+          return false;
+        });
       unsettled.stranded.push(...replaced.filter(isLost));
       replaced = replaced.filter((letters) => !isLost(letters));
     }
@@ -183,6 +242,14 @@ export function trackTextMoves(
     if (unrecorded.length === 0) return;
     const entries = unrecorded;
     unrecorded = [];
+    // Everyone else has to know that this new order is meant.
+    if (reordering) {
+      const { before: earlier, moves } = reordering;
+      const placed = order.findReordered(earlier, moves);
+      order.accept(placed, []);
+      for (const at of placed) entries.push({ kind: 'placed', ...at });
+      reordering = null;
+    }
     doc.transact(() => log.push(entries.map(encodeEntry)), RECORD);
   });
 
@@ -213,12 +280,12 @@ export function trackTextMoves(
         const before = index.findBefore(trail[0]!);
         if (!before?.keep || rowOf(doc, before.keep) !== kept) continue;
         // A row starts at its break, so the letter before the break never was in it.
-        const wasThere = [
-          ...before.trail,
-          ...index.originsOf(before.keep),
-        ].some((one) => rowOf(doc, one) === row);
-        if (wasThere) continue;
-        if (!isAfterText(doc, id)) continue;
+        const isThere = (one: ID) => rowOf(doc, one) === row;
+        if (before.trail.some(isThere)) continue;
+        if (index.originsOf(before.keep).some(isThere)) continue;
+        if (!isAfterText(doc, id) || !isFromBreak(doc, id)) continue;
+        // An order that someone put back can have it behind the break, and then no break brings it in front.
+        if (offsetOf(doc, before.keep) > offsetOf(doc, keep)) continue;
         seen.add(row);
         // Two people who split at the same place made one break.
         if (lost.some((one) => compareIDs(one.keep, keep))) continue;
@@ -233,35 +300,45 @@ export function trackTextMoves(
     transaction: Transaction
   ) => {
     // Deciding before deleting anything, since each decision looks at what is still there.
-    const erased = deleted.map(index.settle);
-    const crossed = moved.map(index.settle);
+    const [erased, crossed] = index.whileUnchanged(() => [
+      deleted.map(index.settle),
+      moved.map(index.settle),
+    ]);
     const gone = [
       ...erased,
       ...crossed.filter(({ wasErased }) => wasErased),
     ].flatMap(({ keep, extra }) => (keep ? [keep, ...extra] : extra));
-    for (const id of gone) removeLetter(id, transaction);
+    const erasures = toStretches(gone.sort(byAge));
+    for (const letters of erasures) removeLetters(letters, transaction);
     // A copy that already went down with its row counts too. Its author may be putting it back right now.
-    index.erase(gone.map((from) => deletionOf({ from, length: 1 })));
+    index.erase(erasures.map(deletionOf));
     const links = new Map<string, [ID, ID]>();
     const dropped: ID[] = [];
+    const extras: ID[] = [];
+    const seen = new Set<string>();
     const doubled = new Set<XmlText>();
     for (const { keep, extra } of crossed) {
       for (const id of extra) {
-        const wasLive = isLive(doc, id);
+        const key = `${id.client}:${id.clock}`;
+        const wasLive = isLive(doc, id) && !seen.has(key);
         const isOwn = id.client === doc.clientID;
-        removeLetter(id, transaction);
+        seen.add(key);
+        extras.push(id);
         if (keep && wasLive && isOwn) dropped.push(id);
         if (isOwn && index.isRecreated(id)) doubled.add(rowOf(doc, id)!);
         // Only its author can tell that a copy went down with its row.
         if (keep && (wasLive || isOwn)) {
-          links.set(`${id.client}:${id.clock}`, [id, keep]);
+          links.set(key, [id, keep]);
         }
       }
+    }
+    for (const letters of toStretches(extras.sort(byAge))) {
+      removeLetters(letters, transaction);
     }
     remember(keepLetters(dropped, doc));
     // Someone else brought the same row back.
     for (const row of doubled) removeIfEmpty(row);
-    const lost = findLostSplits(crossed);
+    const lost = index.whileUnchanged(() => findLostSplits(crossed));
     const split = lost.flatMap(({ keep, gone }) =>
       undo.remake(rowOf(doc, gone)!._item!.id, transaction, () =>
         splitRow(keep, gone, transaction)
@@ -273,18 +350,30 @@ export function trackTextMoves(
   const settleStranded = ({ stranded }: Unsettled, transaction: Transaction) =>
     // Back to front, so two stretches typed after the same letter keep their order.
     stranded.reverse().flatMap((letters) => {
-      const rest = letters.ids.flatMap((id, i) =>
-        index.linksFrom(id).length > 0 && !index.settle(id).isLost
-          ? []
-          : [{ id, text: letters.text[i] }]
+      const isPlaced = letters.ids.map(
+        (id) => index.linksFrom(id).length > 0 && !index.settle(id).isLost
       );
-      if (rest.length < letters.ids.length) {
-        remember([letters]);
-      }
-      if (rest.length === 0) return [];
-      const ids = rest.map(({ id }) => id);
-      const text = rest.map((letter) => letter.text).join('');
-      return placeStranded({ ...letters, ids, text }, transaction, index);
+      if (isPlaced.includes(true)) remember([letters]);
+      const rest: Stranded[] = [];
+      letters.ids.forEach((id, i) => {
+        if (isPlaced[i]) return;
+        if (i > 0 && !isPlaced[i - 1]) {
+          const last = rest.at(-1)!;
+          last.ids.push(id);
+          last.text += letters.text[i];
+          return;
+        }
+        rest.push({
+          ...letters,
+          ids: [id],
+          text: letters.text[i]!,
+          // The letter before it in this text is already where it belongs.
+          left: i > 0 ? letters.ids[i - 1]! : letters.left,
+        });
+      });
+      return rest
+        .reverse()
+        .flatMap((one) => placeStranded(one, transaction, index));
     });
 
   return {
@@ -305,7 +394,9 @@ export function trackTextMoves(
     },
     hasRepairs: () => {
       const { moved, deleted, stranded, caretMoved } = unsettled;
-      return moved.length + deleted.length + stranded.length > 0 || caretMoved;
+      if (moved.length + deleted.length + stranded.length > 0) return true;
+      unsettled.isMisplaced = index.whileUnchanged(order.hasMisplaced);
+      return unsettled.isMisplaced || caretMoved;
     },
     /** Settles what the last remote edit crossed. The editor has to have committed that edit. */
     repair() {
@@ -320,10 +411,19 @@ export function trackTextMoves(
           // Stranded text waits for the repair after this one, when the extra copies are gone.
           unsettled.stranded = current.stranded;
           moves = settleCopies(current, transaction);
+        } else if (current.isMisplaced) {
+          moves = order.putBack(transaction);
         } else {
           moves = settleStranded(current, transaction);
         }
-        if (moves.length > 0) log.push(moves.map(encodeEntry));
+        const marks: Mark[] = current.isMisplaced
+          ? moves.map(({ to, length }) => ({
+              kind: 'ordered',
+              from: to,
+              length,
+            }))
+          : [];
+        if (moves.length > 0) log.push([...moves, ...marks].map(encodeEntry));
         tidyRows(transaction);
       }, REPAIR);
     },

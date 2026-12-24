@@ -114,6 +114,7 @@ it.each([
     'erased letters that moved',
     [move(0, HUGE, HUGE), ['erased', CLIENT, 0, HUGE]],
   ],
+  ['letters in another order', [['placed', CLIENT, 0, HUGE]]],
 ])('takes a record that claims 200,000,000 letters: %s', (_, records) => {
   const { index, time } = receiveLog(HUGE * 2, records);
   const start = performance.now();
