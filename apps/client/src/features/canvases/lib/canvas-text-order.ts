@@ -497,11 +497,12 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
           const start = from.clock - item.id.clock;
           const text = textOf(item)!.slice(start, start + length);
           const typed = insertText(row, at, text, nodeAttributesOf(item));
-          at = offsetOf(doc, typed) + length;
           for (let k = 0; k < length; k++) {
             links.push([idAt(from, k), idAt(typed, k)]);
           }
           removeLetters({ from, length }, transaction);
+          // Only now, since the letters that went can have been in front of these.
+          at = offsetOf(doc, typed) + length;
           end = idAt(typed, length - 1);
         }
       });
