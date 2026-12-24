@@ -116,6 +116,38 @@ describe('createYjsOutbox', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(send).toHaveBeenCalledTimes(2);
   });
+
+  it('still sends the edits made before one that is too large to send', async () => {
+    const doc = new Doc();
+    const server = new Doc();
+    const onRefused = vi.fn();
+    createYjsOutbox({
+      doc,
+      remoteOrigin: 'remote',
+      send: async ({ update }) => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        applyUpdate(server, update);
+        return 'sent';
+      },
+      onStatus: () => undefined,
+      onSeedRejected: () => undefined,
+      onRefused,
+    });
+
+    doc.getText('t').insert(0, 'a');
+    await vi.advanceTimersByTimeAsync(50);
+    doc.getText('t').insert(1, 'b');
+    await Promise.resolve();
+    doc.getMap('m').set('image', 'x'.repeat(300_000));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(onRefused).toHaveBeenCalledTimes(1);
+
+    doc.getText('t').insert(2, 'c');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(server.getText('t').toString()).toBe('ab');
+    expect(server.getMap('m').size).toBe(0);
+    expect(onRefused).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('createYjsOutbox when the page hides', () => {

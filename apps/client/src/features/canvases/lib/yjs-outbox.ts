@@ -36,8 +36,8 @@ const retryDelay = (failures: number) =>
  * one batch every 50 ms, with one batch in flight. A failed batch is retried with the same `batchId`, so
  * the server stores it once.
  *
- * An edit larger than the server takes goes out in parts. One that has no place to cut stops the outbox, since
- * every later edit builds on it and peers could not apply them without it. A seed always goes out whole, and the
+ * An edit larger than the server takes goes out in parts. One that has no place to cut is the last to be looked at,
+ * since every later edit builds on it and peers could not apply them without it. A seed always goes out whole, and the
  * server takes a larger one. Its first part would claim the canvas, and a tab that left then would keep everyone
  * else from seeding the rest.
  */
@@ -102,8 +102,13 @@ export function createYjsOutbox({
         parts = seed ? null : splitUpdate(update, CANVAS_YJS_UPDATE_MAX_BYTES);
       }
       if (!parts) {
-        refuse(TOO_LARGE_REASON);
-        return false;
+        // The edits before it still go out, as they do when the canvas closes.
+        closed = true;
+        pending = [];
+        doc.off('update', onUpdate);
+        if (queue.length === 0) stop();
+        onRefused(TOO_LARGE_REASON);
+        break;
       }
       for (const part of parts) {
         queue.push({
@@ -113,7 +118,7 @@ export function createYjsOutbox({
         });
       }
     }
-    return true;
+    return !stopped;
   };
 
   const sendHead = () => {
