@@ -1,5 +1,6 @@
 import {
   compareIDs,
+  ContentDeleted,
   ContentString,
   ContentType,
   createDeleteSet,
@@ -43,6 +44,13 @@ export const deleteSetOf = (letters: Stretch[]) => {
 
 export const textOf = ({ content }: Item) =>
   content instanceof ContentString ? content.str : null;
+
+/**
+ * Whether an item is or was text. Yjs discards what deleted text said. It does so for a deleted node too, but the
+ * node's attributes come right after it and are no items any more, so nobody takes the two for one text.
+ */
+export const wasText = ({ content }: Item) =>
+  content instanceof ContentString || content instanceof ContentDeleted;
 
 /** `@lexical/yjs` stores a text node as a map, with the node's letters right after it. */
 export const isTextNode = ({ content }: Item) =>

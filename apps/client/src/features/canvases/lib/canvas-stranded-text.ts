@@ -2,6 +2,7 @@ import {
   compareIDs,
   type ContentType,
   createAbsolutePositionFromRelativePosition,
+  createID,
   createRelativePositionFromJSON,
   type Doc,
   getItem,
@@ -37,6 +38,7 @@ import {
   rowOf,
   type Stretch,
   textOf,
+  wasText,
 } from './canvas-text-rows';
 
 /** A place next to a letter that moved. */
@@ -122,6 +124,21 @@ export function changedRows(transaction: Transaction) {
   return rows;
 }
 
+/**
+ * Whether one client typed these two letters and all that it numbered between them as text. They then came in one
+ * edit, which put each of them where it belongs.
+ */
+function isOneText(doc: Doc, some: ID, other: ID) {
+  if (some.client !== other.client) return false;
+  const end = Math.max(some.clock, other.clock);
+  for (let clock = Math.min(some.clock, other.clock); clock <= end; ) {
+    const item = getItem(doc.store, createID(some.client, clock));
+    if (!(item instanceof Item) || !wasText(item)) return false;
+    clock = item.id.clock + item.length;
+  }
+  return true;
+}
+
 /** Finds the letter that another one was typed after, if it moved. The letters between them are gone. */
 function createLeftFinder(doc: Doc, index: MoveIndex) {
   /** The answer for each letter passed, since many letters can follow the same long stretch of erased text. */
@@ -135,8 +152,10 @@ function createLeftFinder(doc: Doc, index: MoveIndex) {
       // Yjs keeps what an item was inserted after, wherever other edits put the two since.
       const left = id.clock > item.id.clock ? idAt(id, -1) : item.origin;
       if (!left) break;
-      if (index.linksFrom(left).length > 0) {
-        if (index.hasLeft(left)) moved = left;
+      const copies = index.linksFrom(left);
+      if (copies.length > 0) {
+        const isPlaced = copies.some((copy) => isOneText(doc, letter, copy));
+        if (index.hasLeft(left) && !isPlaced) moved = left;
         break;
       }
       const before = getItem(doc.store, left);

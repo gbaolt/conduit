@@ -21,13 +21,13 @@ import {
   insertText,
   isLive,
   itemsFrom,
-  keyOf,
   nodeAttributesOf,
   offsetOf,
   removeLetters,
   rowOf,
   type Stretch,
   textOf,
+  wasText,
 } from './canvas-text-rows';
 
 /** Letters that were side by side and still are. */
@@ -155,28 +155,35 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
    * a row count as one.
    */
   const createAddedCheck = () => {
-    const known = new Map<string, boolean>();
-    const isText = (client: number, clock: number) => {
-      if (clock < 0 || clock >= getState(doc.store, client)) return false;
+    const known = new Map<Item, boolean>();
+    const textAt = (client: number, clock: number) => {
+      if (clock < 0 || clock >= getState(doc.store, client)) return null;
       const item = getItem(doc.store, createID(client, clock));
-      return item instanceof Item && textOf(item) !== null;
+      return item instanceof Item && wasText(item) ? item : null;
     };
     return (letter: ID) => {
       const first = index.isCopy(letter)
         ? index.originsOf(letter).find((id) => !index.isCopy(id))
         : letter;
       if (!first) return false;
-      const answer = known.get(keyOf(first));
-      if (answer !== undefined) return answer;
       const { client, clock } = first;
-      let start = clock;
-      while (isText(client, start - 1)) start--;
-      const ids: ID[] = [];
-      for (let at = start; at === clock || isText(client, at); at++) {
-        ids.push(createID(client, at));
+      const text = textAt(client, clock);
+      if (!text) return false;
+      const answer = known.get(text);
+      if (answer !== undefined) return answer;
+      const run = [text];
+      const startOf = ({ id }: Item) => id.clock;
+      const endOf = ({ id, length }: Item) => id.clock + length;
+      for (let one = textAt(client, startOf(text) - 1); one; ) {
+        run.push(one);
+        one = textAt(client, startOf(one) - 1);
       }
-      const hasCopy = ids.some(index.isCopy);
-      for (const id of ids) known.set(keyOf(id), hasCopy);
+      for (let one = textAt(client, endOf(text)); one; ) {
+        run.push(one);
+        one = textAt(client, endOf(one));
+      }
+      const hasCopy = run.some(({ id, length }) => index.hasCopy(id, length));
+      for (const one of run) known.set(one, hasCopy);
       return hasCopy;
     };
   };

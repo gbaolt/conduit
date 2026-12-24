@@ -110,12 +110,32 @@ const evenCases: typeof cases = [
   ],
 ];
 
+/** Each of these takes several repairs, and by the last one Yjs has discarded what the deleted text said. */
+const longCases: typeof cases = [
+  [
+    [36, '/*'],
+    [12, '`'],
+    'const total `= price * count + tax("a/* b", 12); // note',
+  ],
+  [
+    [35, '('],
+    [12, '`'],
+    'const total `= price * count + tax("(a b", 12); // note',
+  ],
+  [
+    [43, '// '],
+    [41, '`'],
+    'const total = price * count + tax("a b", `12// ); // note',
+  ],
+];
+
 describe.each(clientIds)(
   'two edits that cross in a code block (%i, %i)',
   (...ids) => {
     it.each([
       ...cases.map((one) => [...one, CODE] as const),
       ...evenCases.map((one) => [...one, LONG_CODE] as const),
+      ...longCases.map((one) => [...one, LONG_CODE] as const),
     ])(
       'keeps the code in order for %j and %j',
       async (first, second, merged, text) => {
@@ -133,6 +153,21 @@ describe.each(clientIds)(
       },
       30_000
     );
+
+    it('keeps the old code in order for the one who hears of the other edit first', async () => {
+      const [first, second] = longCases[0]!;
+      const { server, an, binh } = await twoInCode(ids, LONG_CODE);
+      server.hold();
+      typeAt(an, first[0], first[1]);
+      typeAt(binh, second[0], second[1]);
+      await settle();
+      server.deliver('binh');
+      await settle();
+      expect(binh.errors).toEqual([]);
+      // What An typed goes to its place once An's own repair arrives.
+      const old = binh.rows()[1]!.replace(first[1], '').replace(second[1], '');
+      expect(old).toBe(LONG_CODE);
+    }, 30_000);
 
     it('keeps the code in order below a long paragraph', async () => {
       const [first, second, merged] = evenCases[0]!;

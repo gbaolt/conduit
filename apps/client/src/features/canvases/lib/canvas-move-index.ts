@@ -433,6 +433,14 @@ export function createMoveIndex(doc: Doc) {
     /** Whether this letter came from another place. */
     isCopy: movesTo.has,
 
+    /** Whether any of `length` letters from this one on did. A discarded text can claim millions of them. */
+    hasCopy(first: ID, length: number) {
+      for (let i = 0; i < length; i += movesTo.reach(idAt(first, i))) {
+        if (movesTo.has(idAt(first, i))) return true;
+      }
+      return false;
+    },
+
     /** Whether undo brought this letter back. */
     isRestored: restored.has,
 
