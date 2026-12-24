@@ -66,6 +66,22 @@ const toLetters = (stretches: Stretch[]): Stretch[] =>
     Array.from({ length }, (_, i) => ({ from: idAt(from, i), length: 1 }))
   );
 
+/** The letters that are not in `some`. */
+const leaveOut = (letters: Stretch[], some: Stretch) =>
+  letters.flatMap((one) => {
+    const { from, length } = one;
+    const start = some.from.clock - from.clock;
+    const end = start + some.length;
+    if (some.from.client !== from.client || start >= length || end <= 0) {
+      return [one];
+    }
+    const rest: Stretch[] = [];
+    if (start > 0) rest.push({ from, length: start });
+    if (end < length)
+      rest.push({ from: idAt(from, end), length: length - end });
+    return rest;
+  });
+
 /** Leaves out all but one of the copies that a letter had, since they are in one place now. */
 function withoutDoubles(found: Found[]) {
   const taken = new Set<number>();
@@ -353,11 +369,18 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     doubt,
     isDoubted: (letter: ID) => doubtedFor > 0 && isDoubted(letter),
 
+    /** These letters are copies of others in the order, though they looked like new text. */
+    forget(copies: Stretch[]) {
+      for (const seen of current ? [current, ...waiting] : waiting) {
+        for (const copy of copies) seen.order = leaveOut(seen.order, copy);
+      }
+    },
+
     /** Someone put these letters in another order on purpose, or back in the order they know. */
     accept(placed: Stretch[], ordered: Stretch[]) {
       for (const seen of current ? [current, ...waiting] : waiting) {
-        seen.onPurpose.push(...placed);
-        seen.putBack.push(...ordered);
+        seen.onPurpose = seen.onPurpose.concat(placed);
+        seen.putBack = seen.putBack.concat(ordered);
       }
     },
 

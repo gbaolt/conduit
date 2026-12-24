@@ -82,6 +82,26 @@ describe.each(clientIds)(
       expect(first!.endsWith('b')).toBe(true);
       expect(second).toBe('cd');
     });
+
+    it('moves a letter along with the text that an Enter moves', async () => {
+      const text = 'many words '.repeat(24_000);
+      const { an, binh, meet } = await twoPeople([`a${text}`], [0, 1], ids);
+      binh.caret(0, 5);
+      await an.enter();
+      await binh.type('X');
+      expectText(await meet(), ['a', `manyX${text.slice(4)}`]);
+    });
+
+    it('keeps one copy when two people press Enter at the same place', async () => {
+      const { an, binh, meet } = await twoPeople([`a${large}`], [0, 1], ids);
+      await an.enter();
+      await binh.enter();
+      expectText(await meet(), ['a', large]);
+      await an.undo();
+      an.undoManager.redo();
+      await settle();
+      expectText(await meet(), ['a', large]);
+    });
   },
   TIMEOUT
 );

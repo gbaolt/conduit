@@ -443,7 +443,8 @@ export function createMoveIndex(doc: Doc) {
     /**
      * Reads the entries this transaction added. Returns the letters that crossing edits moved to different places, those
      * that one erased and another moved, those put in another order on purpose, and those put back in order. `erased` has
-     * the letters of which nobody has recorded yet that they are.
+     * the letters of which nobody has recorded yet that they are. `early` has copies that came before the record that
+     * they are copies, as those of a long text do.
      */
     learn(transaction: Transaction) {
       // The repairs of an edit share its limit, since each one can set off the next.
@@ -456,6 +457,7 @@ export function createMoveIndex(doc: Doc) {
       const erased: ID[] = [];
       const placed: Stretch[] = [];
       const ordered: Stretch[] = [];
+      const early: Stretch[] = [];
       const entries = readNewEntries(transaction);
       if (crossedFor > 0) crossedFor--;
       for (const entry of entries) {
@@ -470,14 +472,22 @@ export function createMoveIndex(doc: Doc) {
           for (const id of findCrossed(entry)) moved.push(id);
           if (moved.length > 0) crossedFor = CROSSED_EDITS;
         }
+        if (
+          entry.kind === 'move' &&
+          entry.to.clock <
+            (transaction.beforeState.get(entry.to.client) ?? 0) &&
+          !movesTo.has(entry.to)
+        ) {
+          early.push({ from: entry.to, length: entry.length });
+        }
         if (entry.kind === 'placed') placed.push(entry);
         if (entry.kind === 'ordered') ordered.push(entry);
         add(entry);
       }
       const deleted = canCross && hasMarks ? findLeft(entries) : [];
       return isOverworked()
-        ? { moved: [], deleted: [], erased: [], placed, ordered }
-        : { moved, deleted, erased, placed, ordered };
+        ? { moved: [], deleted: [], erased: [], placed, ordered, early }
+        : { moved, deleted, erased, placed, ordered, early };
     },
   };
 }

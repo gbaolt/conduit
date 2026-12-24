@@ -222,8 +222,8 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
   /**
    * Makes a row break again that this step brings back, when someone else joined the row since. Yjs would put the row
    * where it was, which can be above the letter before the break, and leave out letters whose text it has discarded.
-   * Returns the letters that the new row replaces. They are in one row with the letter before the break. Otherwise
-   * someone else's break is between the two.
+   * Returns the letters that the new row replaces. They are in one row with the letter before the break, if there is
+   * one. Otherwise someone else's break is between the two.
    */
   const breakAgain = (row: XmlText, step: Step, transaction: Transaction) => {
     const moved: { letter: ID; live: ID }[] = [];
@@ -294,10 +294,10 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     for (const letter of movedIn(step.insertions)) {
       if (index.isCopy(letter)) continue;
       const trail = index.placesOf(letter)?.trail ?? [];
-      typed.push(...trail.filter((id) => isLive(doc, id)));
+      for (const id of trail) if (isLive(doc, id)) typed.push(id);
     }
     for (const row of rowsIn(step, transaction)) {
-      typed.push(...breakAgain(row, step, transaction));
+      for (const id of breakAgain(row, step, transaction)) typed.push(id);
     }
     // The rest of a row goes to the last one that took letters out of it.
     restoring.reverse();

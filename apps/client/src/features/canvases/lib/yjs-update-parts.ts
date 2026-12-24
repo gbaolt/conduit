@@ -12,6 +12,8 @@ import {
   XmlText,
 } from 'yjs';
 
+import { holdsEntries } from './canvas-move-log';
+
 type Deletions = Transaction['deleteSet'];
 
 /** The most that the counts and ids in front of the items take. */
@@ -85,8 +87,8 @@ const startsNode = (struct: unknown) =>
 
 /**
  * Cuts an update of one client into smaller ones, to apply in order. The deletions come last. If the rest never
- * arrives, others see some new text next to the old one, and nothing is lost. Null when a part would still be too
- * large.
+ * arrives, others see some new text next to the old one, and nothing is lost. The record of what moved goes with the
+ * deletions, since only the two together tell a move from a deletion. Null when a part would still be too large.
  */
 export function splitUpdate(update: Uint8Array, maxBytes: number) {
   const { structs, ds } = decodeUpdate(update);
@@ -101,6 +103,8 @@ export function splitUpdate(update: Uint8Array, maxBytes: number) {
   };
   const room = maxBytes - HEADER_BYTES;
   const nodes: Part[] = [];
+  /** The first part of the record of what moved. */
+  let record = -1;
   for (const struct of structs) {
     if (struct.id.client !== client) return null;
     const pieces: { clock: number; bytes: Uint8Array }[] = [];
@@ -115,7 +119,10 @@ export function splitUpdate(update: Uint8Array, maxBytes: number) {
       pieces.push({ clock: struct.id.clock, bytes: encoder.toUint8Array() });
     }
     pieces.forEach(({ clock, bytes }, i) => {
-      if (nodes.length === 0 || i > 0 || startsNode(struct)) {
+      const startsRecord =
+        record < 0 && struct instanceof Item && holdsEntries(struct);
+      if (startsRecord) record = nodes.length;
+      if (nodes.length === 0 || i > 0 || startsRecord || startsNode(struct)) {
         nodes.push({ clock, count: 0, size: 0, items: [] });
       }
       const node = nodes.at(-1)!;
@@ -125,32 +132,45 @@ export function splitUpdate(update: Uint8Array, maxBytes: number) {
     });
   }
 
+  // One byte for none, like the rest of an update without deletions.
+  const deletions = encodeDeletions(ds).subarray(1);
   const parts: Part[] = [];
-  for (const node of nodes) {
-    if (node.size > room) return null;
+  nodes.forEach((node, i) => {
     const last = parts.at(-1);
-    if (!last || last.size + node.size > room) {
+    // The record starts a part of its own when the rest of it and the deletions do not fit in this one.
+    const rest = i === record ? nodes.slice(i) : [node];
+    const size = rest.reduce((sum, one) => sum + one.size, 0);
+    const needed = i === record ? size + deletions.byteLength : size;
+    if (!last || last.size + needed > room) {
       parts.push(node);
-      continue;
+      return;
     }
     last.count += node.count;
     last.size += node.size;
     for (const item of node.items) last.items.push(item);
-  }
+  });
+  if (parts.some(({ size }) => size > room)) return null;
 
-  const encoded = parts.map(({ clock, count, size, items }) => {
+  const encode = ({ clock, count, size, items }: Part, deleted: Uint8Array) => {
     const header = encodeNumbers([1, count, client, clock]);
-    const bytes = new Uint8Array(header.length + size + 1);
+    const bytes = new Uint8Array(header.length + size + deleted.byteLength);
     bytes.set(header);
     let at = header.length;
     for (const item of items) {
       bytes.set(item, at);
       at += item.byteLength;
     }
-    // The last byte stays zero, for no deletions.
+    bytes.set(deleted, at);
     return bytes;
-  });
-  if (ds.clients.size === 0) return encoded;
-  const deletions = encodeDeletions(ds);
-  return deletions.byteLength > maxBytes ? null : [...encoded, deletions];
+  };
+  const none = new Uint8Array(1);
+  const last = parts.at(-1)!;
+  if (last.size + deletions.byteLength <= room) {
+    return parts.map((part) => encode(part, part === last ? deletions : none));
+  }
+  if (deletions.byteLength >= maxBytes) return null;
+  return [
+    ...parts.map((part) => encode(part, none)),
+    Uint8Array.from([0, ...deletions]),
+  ];
 }

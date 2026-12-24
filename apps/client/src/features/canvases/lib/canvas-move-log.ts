@@ -1,4 +1,5 @@
 import {
+  ContentAny,
   ContentDeleted,
   ContentString,
   createID,
@@ -84,6 +85,11 @@ function decodeEntry(value: unknown): Move | Mark | null {
   }
   return null;
 }
+
+/** Whether an item holds entries of the log and nothing else. */
+export const holdsEntries = ({ content }: Item) =>
+  content instanceof ContentAny &&
+  content.arr.every((value) => decodeEntry(value) !== null);
 
 /** The stretches that these letters are, in the order given. */
 export function toStretches(letters: ID[]) {

@@ -128,10 +128,10 @@ export function trackTextMoves(
 
   const onLocalEdit = (transaction: Transaction) => {
     const { moved } = index.learn(transaction);
-    unsettled.moved.push(...moved);
+    unsettled.moved = unsettled.moved.concat(moved);
     index.erase([transaction.deleteSet]);
     const moves = movesOf(transaction);
-    unrecorded.push(...moves);
+    unrecorded = unrecorded.concat(moves);
     if (moves.length > 0)
       reordering = { before: order.read(transaction), moves };
   };
@@ -163,11 +163,13 @@ export function trackTextMoves(
 
   const onRemoteEdit = (transaction: Transaction) => {
     order.watch(transaction);
-    const { moved, deleted, erased, placed, ordered } =
+    const { moved, deleted, erased, placed, ordered, early } =
       index.learn(transaction);
+    order.forget(early);
     if (transaction.origin !== REPAIR) order.accept(placed, ordered);
-    unsettled.moved.push(...moved);
-    unsettled.deleted.push(...deleted);
+    // Not `push(...)`, which fails on the letters of a long text.
+    unsettled.moved = unsettled.moved.concat(moved);
+    unsettled.deleted = unsettled.deleted.concat(deleted);
     // Nobody else can tell it from a move that crossed another one.
     for (const letters of toStretches(erased)) {
       unrecorded.push({ kind: 'erased', ...letters });
