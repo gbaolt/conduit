@@ -1,0 +1,158 @@
+import {
+  ContentDeleted,
+  ContentString,
+  createID,
+  type Doc,
+  findIndexSS,
+  GC,
+  getState,
+  type ID,
+  Item,
+  type Transaction,
+} from 'yjs';
+
+import { insertedBy, type Stretch } from './canvas-text-rows';
+
+/** Letters that left `from` and were typed again at `to`, in one edit. */
+export type Move = Stretch & {
+  /** `restored` when undo brought back letters that were deleted. Any earlier deletion of them no longer counts. */
+  kind: 'move' | 'restored';
+  to: ID;
+};
+
+/** Letters a client took out because they had no text node, not because someone erased them. */
+export type Homeless = Stretch & { kind: 'homeless' };
+
+/**
+ * How the document stores an entry of the log, for good. The first part names the kind, and a client ignores a
+ * kind it does not know. So never change what a kind holds. Give a changed layout a new name.
+ */
+type StoredEntry =
+  | [
+      kind: Move['kind'],
+      fromClient: number,
+      fromClock: number,
+      toClient: number,
+      toClock: number,
+      length: number,
+    ]
+  | [kind: 'homeless', client: number, clock: number, length: number];
+
+/**
+ * The origins of the transactions this code makes by itself. The binding skips an edit with the binding as its
+ * origin, and undo tracks such an edit and one with no origin. So each of these has another one.
+ */
+export const REPAIR = Symbol('canvas repair');
+export const RECORD = Symbol('canvas record');
+
+export const logOf = (doc: Doc) => doc.getArray<StoredEntry>('moves');
+
+/** Whether this transaction added to the log. */
+export const changedLog = ({ changed, doc }: Transaction) =>
+  changed.has(logOf(doc) as never);
+
+export function encodeEntry(entry: Move | Homeless): StoredEntry {
+  const { kind, from, length } = entry;
+  if (kind === 'homeless') return [kind, from.client, from.clock, length];
+  const { to } = entry;
+  return [kind, from.client, from.clock, to.client, to.clock, length];
+}
+
+function decodeEntry(value: unknown): Move | Homeless | null {
+  if (!Array.isArray(value)) return null;
+  const [kind, ...ids] = value;
+  if (!ids.every((part) => Number.isSafeInteger(part) && part >= 0))
+    return null;
+  if ((kind === 'move' || kind === 'restored') && ids.length === 5) {
+    const [fromClient, fromClock, toClient, toClock, length] = ids;
+    const from = createID(fromClient, fromClock);
+    return { kind, from, to: createID(toClient, toClock), length };
+  }
+  if (kind === 'homeless' && ids.length === 3) {
+    const [client, clock, length] = ids;
+    return { kind, from: createID(client, clock), length };
+  }
+  return null;
+}
+
+/** One entry per stretch of letters that moved together. */
+export function toMoves(
+  links: [from: ID, to: ID][],
+  kind: Move['kind'] = 'move'
+) {
+  const moves: Move[] = [];
+  for (const [from, to] of links) {
+    const last = moves.at(-1);
+    if (
+      last &&
+      last.from.client === from.client &&
+      last.from.clock + last.length === from.clock &&
+      last.to.client === to.client &&
+      last.to.clock + last.length === to.clock
+    ) {
+      last.length++;
+    } else {
+      moves.push({ kind, from, to, length: 1 });
+    }
+  }
+  return moves;
+}
+
+/**
+ * Tells whether a stretch of ids names letters this document holds. Text that was deleted counts, though Yjs may
+ * have discarded what it said. It reads each client's items once, however many stretches ask about them.
+ */
+function createLetterCheck({ store }: Doc) {
+  /** For each item of a client, how many before it hold something other than letters. */
+  const othersBefore = new Map<number, number[]>();
+  const countOthers = (client: number) => {
+    let count = 0;
+    const counts = [0];
+    for (const struct of store.clients.get(client)!) {
+      const isLetters =
+        struct instanceof GC ||
+        (struct instanceof Item &&
+          (struct.content instanceof ContentString ||
+            struct.content instanceof ContentDeleted));
+      if (!isLetters) count++;
+      counts.push(count);
+    }
+    othersBefore.set(client, counts);
+    return counts;
+  };
+  return ({ client, clock }: ID, length: number) => {
+    const end = clock + length;
+    if (length === 0 || end > getState(store, client)) return false;
+    const counts = othersBefore.get(client) ?? countOthers(client);
+    const structs = store.clients.get(client)!;
+    const first = findIndexSS(structs, clock);
+    const last = findIndexSS(structs, end - 1);
+    return counts[first] === counts[last + 1];
+  };
+}
+
+/**
+ * The entries this transaction added. They come from other people's clients, so one that names anything but
+ * letters of this document is left out.
+ */
+export function readNewEntries(transaction: Transaction) {
+  const entries: (Move | Homeless)[] = [];
+  if (!changedLog(transaction)) return entries;
+  const { afterState, beforeState, doc } = transaction;
+  const log = logOf(doc);
+  const areLetters = createLetterCheck(doc);
+  for (const [client, clock] of afterState) {
+    if (clock === (beforeState.get(client) ?? 0)) continue;
+    for (const { parent, content } of insertedBy(client, transaction)) {
+      if (parent !== log) continue;
+      for (const value of content.getContent()) {
+        const entry = decodeEntry(value);
+        if (!entry || !areLetters(entry.from, entry.length)) continue;
+        if (entry.kind !== 'homeless' && !areLetters(entry.to, entry.length))
+          continue;
+        entries.push(entry);
+      }
+    }
+  }
+  return entries;
+}

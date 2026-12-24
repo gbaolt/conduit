@@ -1,0 +1,268 @@
+import {
+  ContentString,
+  ContentType,
+  createID,
+  type Doc,
+  findIndexSS,
+  getItem,
+  getItemCleanEnd,
+  getItemCleanStart,
+  getState,
+  type ID,
+  Item,
+  Map as YMap,
+  type Transaction,
+  XmlText,
+} from 'yjs';
+
+/** `length` letters that one client numbered in a row, starting at `from`. */
+export type Stretch = { from: ID; length: number };
+
+export const idAt = ({ client, clock }: ID, offset: number) =>
+  createID(client, clock + offset);
+
+export const textOf = ({ content }: Item) =>
+  content instanceof ContentString ? content.str : null;
+
+/** `@lexical/yjs` stores a text node as a map, with the node's letters right after it. */
+export const isTextNode = ({ content }: Item) =>
+  content instanceof ContentType &&
+  content.type instanceof YMap &&
+  content.type._map.get('__type')?.content.getContent()[0] !== 'linebreak';
+
+/** The attributes of a text node, also of a deleted one if Yjs still has them. */
+export function attributesOf({ content }: Item) {
+  const attributes = [...(content as ContentType).type._map].map(
+    ([key, item]) => [key, item.content.getContent()[0]] as [string, unknown]
+  );
+  return attributes.some(([key, value]) => key === '__type' && value)
+    ? attributes
+    : PLAIN_TEXT;
+}
+
+export const PLAIN_TEXT: [string, unknown][] = [
+  ['__type', 'text'],
+  ['__format', 0],
+  ['__style', ''],
+  ['__mode', 0],
+  ['__detail', 0],
+];
+
+export const PLAIN_ROW: [string, unknown][] = [
+  ['__type', 'paragraph'],
+  ['__format', 0],
+  ['__style', ''],
+  ['__indent', 0],
+  ['__dir', null],
+  ['__textFormat', 0],
+  ['__textStyle', ''],
+];
+
+export const isLive = (doc: Doc, id: ID) => !getItem(doc.store, id).deleted;
+
+/** The items one client added in this transaction. */
+export function insertedBy(client: number, { doc, beforeState }: Transaction) {
+  const before = beforeState.get(client) ?? 0;
+  if (getState(doc.store, client) === before) return [];
+  const structs = doc.store.clients.get(client)!;
+  return structs
+    .slice(findIndexSS(structs, before))
+    .filter((struct) => struct instanceof Item);
+}
+
+/**
+ * Deletes an item without going through its row. Yjs remembers positions in a row to find the next one faster, and
+ * only its own edits keep them right. It has no public way to forget them.
+ */
+export function removeItem(item: Item, transaction: Transaction) {
+  item.delete(transaction);
+  const { _searchMarker: positions } = item.parent as XmlText;
+  if (positions) positions.length = 0;
+}
+
+/**
+ * Deletes one letter by its id. `row.delete` takes an index instead, and to find that for each letter of a long
+ * row means reading the row once per letter.
+ */
+export function removeLetter(id: ID, transaction: Transaction) {
+  const { doc } = transaction;
+  if (!isLive(doc, id)) return;
+  getItemCleanEnd(transaction, doc.store, id);
+  removeItem(getItemCleanStart(transaction, id), transaction);
+}
+
+/** The row or link that a letter is in, even after someone deleted the letter. */
+export const rowOf = (doc: Doc, id: ID) => {
+  const item = getItem(doc.store, id);
+  return item instanceof Item && item.parent instanceof XmlText
+    ? item.parent
+    : null;
+};
+
+export const copyAttributes = (from: XmlText, to: XmlText) => {
+  for (const [key, value] of Object.entries<unknown>(from.getAttributes())) {
+    const copy = value instanceof YMap ? value.clone() : value;
+    to.setAttribute(key, copy as string);
+  }
+};
+
+/** Writes what is still there of these items at the end of a row. Returns where each letter went. */
+export function copyItems(items: Item[], row: XmlText, doc: Doc) {
+  const links: [ID, ID][] = [];
+  for (const item of items) {
+    if (item.deleted) continue;
+    const text = textOf(item);
+    if (text !== null) {
+      const to = createID(doc.clientID, getState(doc.store, doc.clientID));
+      row.insert(row.length, text);
+      for (let i = 0; i < text.length; i++) {
+        links.push([idAt(item.id, i), idAt(to, i)]);
+      }
+    } else if (item.content instanceof ContentType) {
+      const { type } = item.content;
+      if (type instanceof XmlText) {
+        const inner = new XmlText();
+        row.insertEmbed(row.length, inner);
+        copyAttributes(type, inner);
+        for (const link of copyItems(itemsFrom(type._start), inner, doc)) {
+          links.push(link);
+        }
+      } else {
+        row.insertEmbed(row.length, type.clone());
+      }
+    }
+  }
+  return links;
+}
+
+export const itemsFrom = (start: Item | null) => {
+  const items: Item[] = [];
+  for (let item = start; item; item = item.right) items.push(item);
+  return items;
+};
+
+/** Whether nothing but text comes before this letter in its row. */
+export function isAfterText(doc: Doc, id: ID) {
+  let item = (getItem(doc.store, id) as Item).left;
+  while (item && (item.deleted || textOf(item) !== null || isTextNode(item))) {
+    item = item.left;
+  }
+  return !item;
+}
+
+/** Whether a row holds no letters. The split that moved them leaves its copies of line breaks and links behind. */
+const isEmpty = (row: XmlText): boolean =>
+  itemsFrom(row._start).every(({ content, deleted }) => {
+    if (deleted) return true;
+    if (!(content instanceof ContentType)) return false;
+    const { type } = content;
+    return type instanceof YMap || (type instanceof XmlText && isEmpty(type));
+  });
+
+const indexIn = (row: XmlText, target: Item) => {
+  let index = 0;
+  for (let item = row._start; item && item !== target; item = item.right) {
+    if (!item.deleted) index += item.length;
+  }
+  return index;
+};
+
+export function removeIfEmpty(row: XmlText) {
+  const { _item: item, parent } = row;
+  if (!item || item.deleted || !(parent instanceof XmlText)) return;
+  if (isEmpty(row)) parent.delete(indexIn(parent, item), 1);
+}
+
+/** How far into its row a letter is. */
+export const offsetOf = (doc: Doc, id: ID) => {
+  const item = getItem(doc.store, id) as Item;
+  return indexIn(item.parent as XmlText, item) + id.clock - item.id.clock;
+};
+
+/**
+ * Moves a letter and all that follows it in its row to a new row below. The new row replaces the sibling that held
+ * `gone`, a deleted copy of the letter, and takes along what was typed before that copy. Returns where each letter
+ * went.
+ */
+export function splitRow(letter: ID, gone: ID, transaction: Transaction) {
+  const { doc } = transaction;
+  const first = getItemCleanStart(transaction, letter);
+  const row = first.parent as XmlText;
+  const parent = row.parent as XmlText;
+  const old = getItem(doc.store, gone).parent as XmlText;
+  let node = first.left;
+  while (node && (node.deleted || textOf(node) !== null)) node = node.left;
+  const rest = itemsFrom(first);
+  const below = new XmlText();
+  parent.insertEmbed(indexIn(parent, row._item!) + 1, below);
+  copyAttributes(old, below);
+  const typed = itemsFrom(old._start);
+  typed.length = typed.indexOf(getItem(doc.store, gone));
+  const links = copyItems(
+    [...typed, ...(node ? [node] : []), ...rest],
+    below,
+    doc
+  );
+  const index = offsetOf(doc, letter);
+  row.delete(index, row.length - index);
+  // A text node stays for the letters typed after `gone`. Without any, `tidyRows` takes it out.
+  for (const item of typed) {
+    if (textOf(item) !== null && !item.deleted) removeItem(item, transaction);
+  }
+  removeIfEmpty(old);
+  return links;
+}
+
+/** What `tidyRows` took out of the rows. */
+export type Untidy = { letters: Stretch[]; nodes: Stretch[] };
+
+/**
+ * Deletes letters that have no text node before them and text nodes that have no letters, inside the transaction
+ * that left them so. The binding counts such letters as part of the next node. Lexical removes such a node by
+ * itself and joins its neighbors, while the binding still counts it. Either way every later edit in that row
+ * lands in the wrong place.
+ */
+export function tidyRows(transaction: Transaction): Untidy {
+  const rows = new Set<XmlText>();
+  const visit = (item: Item) => {
+    if (textOf(item) === null && !isTextNode(item)) return;
+    const { parent } = item;
+    if (parent instanceof XmlText && !parent._item?.deleted) rows.add(parent);
+  };
+  const { store } = transaction.doc;
+  for (const client of store.clients.keys()) {
+    for (const item of insertedBy(client, transaction)) visit(item);
+  }
+  for (const [client, deletes] of transaction.deleteSet.clients) {
+    for (const { clock, len } of deletes) {
+      for (let at = clock; at < clock + len; ) {
+        const struct = getItem(store, createID(client, at));
+        if (struct instanceof Item) visit(struct);
+        at = struct.id.clock + struct.length;
+      }
+    }
+  }
+  const removed: Untidy = { letters: [], nodes: [] };
+  const remove = (item: Item, from: Stretch[]) => {
+    removeItem(item, transaction);
+    from.push({ from: item.id, length: item.length });
+  };
+  for (const row of rows) {
+    let hasNode = false;
+    let emptyNode: Item | null = null;
+    for (let item = row._start; item; item = item.right) {
+      if (item.deleted) continue;
+      if (textOf(item) === null) {
+        if (emptyNode) remove(emptyNode, removed.nodes);
+        hasNode = isTextNode(item);
+        emptyNode = hasNode ? item : null;
+      } else if (hasNode) {
+        emptyNode = null;
+      } else {
+        remove(item, removed.letters);
+      }
+    }
+    if (emptyNode) remove(emptyNode, removed.nodes);
+  }
+  return removed;
+}
