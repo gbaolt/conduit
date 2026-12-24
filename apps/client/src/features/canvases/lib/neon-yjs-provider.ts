@@ -341,6 +341,7 @@ export function createNeonYjsProvider({
     let synced = false;
     let catchUp: Promise<void> | null = null;
     let catchUpAgain = false;
+    let held: Uint8Array[] = [];
     let stopYjs: (() => void) | undefined;
     let stopAwareness: (() => void) | undefined;
     let openTimer: ReturnType<typeof setTimeout> | undefined;
@@ -378,8 +379,13 @@ export function createNeonYjsProvider({
       }
     };
 
-    const applyCheckpoint = ({ state }: ReadCanvasYjsCheckpoint) => {
-      if (state.yjsState) applyRemote(fromBase64(state.yjsState));
+    const holdCheckpoint = ({ state }: ReadCanvasYjsCheckpoint) => {
+      if (state.yjsState) held.unshift(fromBase64(state.yjsState));
+    };
+
+    const applyHeld = () => {
+      for (const update of held) applyRemote(update);
+      held = [];
     };
 
     const announceSync = () => {
@@ -388,7 +394,11 @@ export function createNeonYjsProvider({
       emit('sync', true);
     };
 
-    // Compaction may have folded rows this doc never saw into the state, then pruned them from the log.
+    /**
+     * Compaction may have folded rows this doc never saw into the state, then pruned them from the log. Until
+     * the state is read, every update is held. Without the pruned rows, Yjs applies what an update deletes but
+     * not what it adds, so text that only moved looks erased.
+     */
     const catchUpWithCheckpoint = () => {
       if (catchUp) {
         catchUpAgain = true;
@@ -398,13 +408,14 @@ export function createNeonYjsProvider({
       updateStatus();
       catchUp = open().then((next) => {
         catchUp = null;
-        if (!next) return;
-        applyCheckpoint(next);
+        if (!next || stopped) return;
         if (catchUpAgain) {
           catchUpAgain = false;
           catchUpWithCheckpoint();
           return;
         }
+        holdCheckpoint(next);
+        applyHeld();
         catchingUp = false;
         updateStatus();
         announceSync();
@@ -412,23 +423,21 @@ export function createNeonYjsProvider({
     };
 
     const onYjsUpdate = (update: RawLiveUpdate, readAt: number) => {
-      if (update.type === 'rows') {
-        for (const { row } of update.rows) {
-          const bytes = bytesOf(row);
-          if (bytes) applyRemote(bytes);
-        }
-        if (synced || Date.now() - readAt >= CHECKPOINT_STALE_MS) {
-          catchUpWithCheckpoint();
-        } else {
-          announceSync();
-        }
-        return;
+      const isSnapshot = update.type === 'rows';
+      const rows = isSnapshot
+        ? update.rows
+        : update.changes.filter((change) => change.type === 'upsert');
+      const updates = rows.flatMap(({ row }) => bytesOf(row) ?? []);
+      if (
+        isSnapshot &&
+        (synced || Date.now() - readAt >= CHECKPOINT_STALE_MS)
+      ) {
+        catchUpWithCheckpoint();
       }
-      for (const change of update.changes) {
-        if (change.type !== 'upsert') continue;
-        const bytes = bytesOf(change.row);
-        if (bytes) applyRemote(bytes);
-      }
+      held.push(...updates);
+      if (catchingUp) return;
+      applyHeld();
+      if (isSnapshot) announceSync();
     };
 
     const scheduleAwareness = () => {
@@ -533,7 +542,9 @@ export function createNeonYjsProvider({
     // A checkpoint already read serves every connect, so Strict Mode's second connect costs no request.
     void (checkpoint ? Promise.resolve(checkpoint) : open()).then((opened) => {
       if (!opened || stopped) return;
-      applyCheckpoint(opened);
+      holdCheckpoint(opened);
+      // It waits for the first rows. The editor removes a text node that is empty until they arrive, and with it
+      // what they add to that node.
       stopYjs = openStream({
         stream: {
           kind: 'canvasYjs',

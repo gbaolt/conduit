@@ -56,6 +56,12 @@ const row = (rowId: string, update: Uint8Array) => ({
   row: { id: rowId, clientId: '1', update } as Record<string, unknown>,
 });
 
+const upsert = (rowId: string, update: Uint8Array): RawLiveUpdate => ({
+  type: 'changes',
+  changes: [{ type: 'upsert', rowId, row: row(rowId, update).row }],
+  batch: { txids: ['1'] },
+});
+
 const never = () => new Promise<never>(() => undefined);
 
 function setup({
@@ -141,7 +147,7 @@ afterEach(() => {
 });
 
 describe('createNeonYjsProvider', () => {
-  it('applies the compacted state, then every row of the first result, then announces sync', async () => {
+  it('applies the compacted state together with the rows of the first result, then announces sync', async () => {
     const first = edit([], 'hello');
     const second = edit([first], ' world');
     const { doc, provider, yjsStream, onSync } = setup({
@@ -151,7 +157,7 @@ describe('createNeonYjsProvider', () => {
     provider.connect();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(text(doc)).toBe('hello');
+    expect(text(doc)).toBe('');
     expect(yjsStream().stream).toEqual({
       kind: 'canvasYjs',
       canvasId: 'c1',
@@ -162,6 +168,21 @@ describe('createNeonYjsProvider', () => {
     yjsStream().onUpdate({ type: 'rows', rows: [row('r1', second)] });
     expect(text(doc)).toBe('hello world');
     expect(onSync).toHaveBeenCalledWith(true);
+  });
+
+  it('skips a row it cannot decode and applies the ones after it', async () => {
+    const { doc, provider, yjsStream } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    yjsStream().onUpdate({
+      type: 'rows',
+      rows: [
+        row('r1', Uint8Array.from([255, 255, 255])),
+        row('r2', edit([], 'a')),
+      ],
+    });
+    expect(text(doc)).toBe('a');
   });
 
   it('applies an upserted row and ignores a removed one', async () => {
@@ -177,6 +198,7 @@ describe('createNeonYjsProvider', () => {
       changes: [{ type: 'upsert', rowId: 'r2', row: row('r2', second).row }],
       batch: { txids: ['1'] },
     });
+    await vi.advanceTimersByTimeAsync(0);
     expect(text(doc)).toBe('ab');
 
     yjsStream().onUpdate({
@@ -211,6 +233,7 @@ describe('createNeonYjsProvider', () => {
   it('retries a failed state refetch and reports connected only once it applies', async () => {
     const first = edit([], 'a');
     const folded = edit([first], 'b');
+    const later = edit([first, folded], 'c');
     const { doc, provider, api, yjsStream, open } = setup();
     await open();
     expect(provider.getStatus()).toBe('connected');
@@ -223,22 +246,104 @@ describe('createNeonYjsProvider', () => {
       });
     yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(text(doc)).toBe('a');
-    expect(provider.getStatus()).not.toBe('connected');
+    yjsStream().onUpdate(upsert('r3', later));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('');
+    expect(provider.getStatus()).toBe('disconnected');
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(api.openYjs).toHaveBeenCalledTimes(2);
-    expect(text(doc)).toBe('ab');
+    expect(text(doc)).toBe('abc');
     expect(provider.getStatus()).toBe('connected');
   });
 
+  it('announces sync only once a stale opening shows the state and the rows that waited for it', async () => {
+    const first = edit([], 'a');
+    const pruned = edit([first], 'b');
+    const kept = edit([first, pruned], 'c');
+    const live = edit([first, pruned, kept], 'd');
+    const { doc, provider, api, yjsStream } = setup({
+      checkpoint: { yjsState: toBase64(first), yjsWatermark: '1' },
+      checkpointAge: RETENTION_MS,
+    });
+    api.openYjs.mockResolvedValueOnce({
+      yjsState: stateOf(first, pruned),
+      yjsWatermark: '2',
+    });
+    const seenAtSync: string[] = [];
+    provider.on('sync', () => seenAtSync.push(text(doc)));
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r3', kept)] });
+    yjsStream().onUpdate(upsert('r4', live));
+    expect(text(doc)).toBe('');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seenAtSync).toEqual(['abcd']);
+  });
+
+  it('waits for the last state when another full result arrives during a refetch', async () => {
+    const first = edit([], 'a');
+    const pruned = edit([first], 'b');
+    const kept = edit([first, pruned], 'c');
+    const { doc, api, yjsStream, open } = setup();
+    await open();
+
+    const answers: ((state: CanvasYjsCheckpoint) => void)[] = [];
+    api.openYjs.mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve))
+    );
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r3', kept)] });
+    answers[0]!({ yjsState: stateOf(first), yjsWatermark: '1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('');
+
+    answers[1]!({ yjsState: stateOf(first, pruned), yjsWatermark: '2' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('abc');
+  });
+
+  it('sends local edits while other people’s wait for the state', async () => {
+    const { doc, api, yjsStream, open, appended } = setup();
+    await open();
+    api.openYjs.mockImplementation(never);
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', edit([], 'a'))] });
+
+    doc.getText('t').insert(0, 'typed');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(text(doc)).toBe('typed');
+    expect(appended()).toHaveLength(1);
+  });
+
+  it('applies nothing that waited for the state after it disconnects', async () => {
+    const first = edit([], 'a');
+    const { doc, provider, api, yjsStream, open } = setup();
+    await open();
+    let answer!: (state: CanvasYjsCheckpoint) => void;
+    api.openYjs.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
+    provider.disconnect();
+    answer({ yjsState: stateOf(first), yjsWatermark: '1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('');
+  });
+
   it('stops refetching and reports why when the server refuses the state', async () => {
-    const { provider, api, yjsStream, open, onDenied } = setup();
+    const { doc, provider, api, yjsStream, open, onDenied } = setup();
     await open();
 
     api.openYjs.mockRejectedValue(new ORPCError('NOT_FOUND'));
-    yjsStream().onUpdate({ type: 'rows', rows: [] });
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', edit([], 'a'))] });
     await vi.advanceTimersByTimeAsync(30_000);
+    yjsStream().onUpdate(upsert('r2', edit([], 'b')));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('');
 
     expect(api.openYjs).toHaveBeenCalledTimes(1);
     expect(onDenied).toHaveBeenCalledWith(
