@@ -120,6 +120,7 @@ export function CanvasEditorLive({
   const [status, setStatus] = useState<NeonYjsStatus>('connecting');
   const [deniedReason, setDeniedReason] = useState<string | null>(null);
   const claiming = useRef(false);
+  const abandonedRef = useRef(false);
 
   const providerFactory = useMemo<ProviderFactory>(
     () => (id, docMap) => {
@@ -132,10 +133,14 @@ export function CanvasEditorLive({
         checkpoint,
         api: canvasYjsApi,
         openStream: openRawLiveStream,
-        onSeedRejected: onReopen,
+        onSeedRejected: () => {
+          abandonedRef.current = true;
+          onReopen();
+        },
         onDenied: setDeniedReason,
         onDiverged: onReopen,
         onEditorError: (error) => {
+          abandonedRef.current = true;
           reportError(error);
           if (!onEditorError()) {
             setDeniedReason('Something went wrong. Reload the page to go on.');
@@ -198,6 +203,8 @@ export function CanvasEditorLive({
       {canEdit && loaded && (
         <CanvasEditorSnapshot
           canvasId={canvas.id}
+          following={deniedReason === null && status === 'connected'}
+          abandonedRef={abandonedRef}
           onStatusChange={onStatusChange}
         />
       )}

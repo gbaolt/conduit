@@ -196,7 +196,7 @@ export function CanvasEditorDocument({
               />
               <CanvasEditorHistory
                 canvas={canvas}
-                canRestore={editable}
+                editable={editable}
                 fallback={fallback}
                 open={historyOpen}
                 onOpenChange={onHistoryOpenChange}
