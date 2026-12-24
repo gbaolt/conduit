@@ -18,7 +18,7 @@ import {
   XmlText,
 } from 'yjs';
 
-import { forgetPositions } from './canvas-yjs-internals';
+import { forgetPositions, markRedone } from './canvas-yjs-internals';
 
 /** Names a letter in a set or a map. */
 export const keyOf = ({ client, clock }: ID) => `${client}:${clock}`;
@@ -335,8 +335,9 @@ export const rowIn = ({ content }: Item) =>
 /**
  * This client's row breaks that a row from the end of the same row got in front of. Both people put their new row
  * after the same one, and Yjs orders the two by client id. The row from the end belongs below the text.
- * `isMoved` tells whether a letter came from another row. Whoever pressed Enter there more than once put more rows
- * between the two, and this client's row goes in front of them all.
+ * `isMoved` tells whether a letter came from another row. Either person can have pressed Enter more than once. Then
+ * all rows that this client made there go in front of all the blank ones. They come in document order, and moving
+ * them one after another keeps it.
  */
 export function findOvertaken(
   transaction: Transaction,
@@ -348,31 +349,57 @@ export function findOvertaken(
     itemsFrom(row._start).some(
       (item) => textOf(item) !== null && isMoved(item.id)
     );
+  const isNew = ({ client, clock }: ID) =>
+    clock >= (transaction.beforeState.get(client) ?? 0);
   const isAddedBlank = (item: Item) => {
-    const { client, clock } = item.id;
-    if (client === doc.clientID || item.deleted) return false;
-    if (clock < (transaction.beforeState.get(client) ?? 0)) return false;
+    if (item.id.client === doc.clientID || item.deleted) return false;
+    if (!isNew(item.id)) return false;
     const row = rowIn(item);
     return (
       row !== null &&
       !itemsFrom(row._start).some((one) => !one.deleted && textOf(one) !== null)
     );
   };
+  const itemAt = (id: ID | null) => id && getItem(doc.store, id);
+  /** The rows this client made out of the row above `front`, if neither person knew of the other's Enter. */
+  const findCrossing = (front: Item) => {
+    // The author of `front` had not seen the rows in front of the one that was below it then.
+    let below = front.rightOrigin;
+    while (below && isNew(below)) below = getItem(doc.store, below).rightOrigin;
+    const end = itemAt(below);
+    // A break in a row that a break made has that row as its origin, even if the row is gone by now.
+    const family = new Set([itemAt(front.origin)]);
+    const placed = new Set<Item | null>();
+    const rows: Item[] = [];
+    for (let row = front.right; row && row !== end; row = row.right) {
+      if (row.id.client === doc.clientID) {
+        // Someone who saw this row put theirs in front of it on purpose.
+        if (placed.has(row)) break;
+        if (!row.origin || !family.has(itemAt(row.origin))) continue;
+        family.add(row);
+        if (!row.deleted && rowIn(row)) rows.push(row);
+      } else if (rows.length > 0) {
+        if (!row.deleted) placed.add(itemAt(row.rightOrigin));
+      } else if (!row.deleted && !isAddedBlank(row)) {
+        break;
+      }
+    }
+    return rows;
+  };
   for (const client of doc.store.clients.keys()) {
     for (const front of insertedBy(client, transaction)) {
-      if (!front.origin || !isAddedBlank(front)) continue;
-      let row = front.right;
-      while (row && (row.deleted || isAddedBlank(row))) row = row.right;
-      if (!row || row.id.client !== doc.clientID) continue;
-      // Someone who saw this client's row would have put theirs in front of it on purpose.
-      const isCrossing =
-        compareIDs(row.origin, front.origin) &&
-        compareIDs(row.rightOrigin, front.rightOrigin);
-      const own = rowIn(row);
-      if (!isCrossing || !own || !holdsMoved(own)) continue;
-      const other = found.get(row);
-      const parent = row.parent as XmlText;
-      if (!other || indexIn(parent, front) < indexIn(parent, other)) {
+      // This client cannot have split a row that just arrived.
+      if (!front.origin || isNew(front.origin) || !isAddedBlank(front)) {
+        continue;
+      }
+      const rows = findCrossing(front);
+      if (!rows.some((row) => holdsMoved(rowIn(row)!))) continue;
+      const parent = front.parent as XmlText;
+      for (const row of rows) {
+        const other = found.get(row);
+        if (other && indexIn(parent, other) < indexIn(parent, front)) continue;
+        // Without this, the row would keep its earlier place in the map.
+        found.delete(row);
         found.set(row, front);
       }
     }
@@ -388,6 +415,12 @@ export function moveInFront({ row, front }: Overtaken, doc: Doc) {
   parent.insertEmbed(indexIn(parent, front), moved);
   copyAttributes(old, moved);
   const links = copyItems(itemsFrom(old._start), moved, doc);
+  // Undo of a break inside this row brings text back to it, and has to find the new row and the letters beside it.
+  markRedone(row, moved._item!.id);
+  for (const [from, to] of links) {
+    const item = getItem(doc.store, from);
+    if (compareIDs(item.id, from)) markRedone(item, to);
+  }
   parent.delete(indexIn(parent, row), 1);
   return links;
 }

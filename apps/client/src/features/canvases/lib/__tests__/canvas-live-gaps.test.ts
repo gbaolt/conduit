@@ -143,5 +143,122 @@ describe.each(clientIds)(
         }
       }
     );
+
+    // Each split is a place in the row that the caret is in after the one before it. Null puts it back in the first row.
+    it.each([
+      { splits: [2, 0], rows: ['ab', '', 'cdef'] },
+      { splits: [2, 2], rows: ['ab', 'cd', 'ef'] },
+      { splits: [0, 0, 3], rows: ['', '', 'abc', 'def'] },
+      { splits: [1, 1, 1, 1], rows: ['a', 'b', 'c', 'd', 'ef'] },
+      { splits: [4, null, 2], rows: ['ab', 'cd', 'ef'] },
+      { splits: [2, 4], rows: ['ab', 'cdef', ''] },
+    ])(
+      'puts blank rows below a row that someone splits at $splits',
+      async ({ splits, rows }) => {
+        for (const isFirst of [true, false]) {
+          for (const blanks of [['stay'], ['stay', 'stay'], ['stay', 'back']]) {
+            const { server, an, binh, meet } = await twoPeople(
+              ['abcdef', 'next'],
+              [0, 6],
+              ids
+            );
+            const [inside, atEnd] = isFirst ? [an, binh] : [binh, an];
+            server.hold();
+            let row = 0;
+            for (const at of splits) {
+              if (at === null) {
+                row = 0;
+                continue;
+              }
+              if (at === 0) await inside.selectRow(row);
+              else {
+                // `caret` counts only the rows that hold text.
+                const above = inside.rows().slice(0, row).filter(Boolean);
+                inside.caret(above.length, at);
+              }
+              await inside.enter();
+              row++;
+            }
+            for (const from of blanks) {
+              if (from === 'back') atEnd.caret(0, 6);
+              await atEnd.enter();
+            }
+            await meet();
+            const want = [...rows, ...blanks.map(() => ''), 'next'];
+            expect(an.rows()).toEqual(want);
+            expect(binh.rows()).toEqual(want);
+            await inside.type('X');
+            await atEnd.type('Y');
+            await settle();
+            expect(an.rows()).toEqual(binh.rows());
+            expect(an.rows().join('').replace(/[XY]/g, '')).toBe('abcdefnext');
+            expect([...an.errors, ...binh.errors]).toEqual([]);
+          }
+        }
+      }
+    );
+
+    it('keeps a row where someone put it who saw the splits', async () => {
+      for (const isFirst of [true, false]) {
+        for (const isBetween of [true, false]) {
+          const { server, an, binh, meet } = await twoPeople(
+            ['abcdef'],
+            [0, 6],
+            ids
+          );
+          const [inside, atEnd] = isFirst ? [an, binh] : [binh, an];
+          inside.caret(0, 2);
+          await inside.enter();
+          inside.caret(1, 2);
+          await inside.enter();
+          await atEnd.enter();
+          server.deliver(atEnd === an ? 'an' : 'binh');
+          await settle();
+          const row = isBetween ? 1 : 2;
+          atEnd.caret(row, 2);
+          await atEnd.enter();
+          await atEnd.type('note');
+          await meet();
+          const text = an.rows().filter(Boolean);
+          expect(text).toEqual(
+            isBetween ? ['ab', 'cd', 'note', 'ef'] : ['ab', 'cd', 'ef', 'note']
+          );
+          expect(an.rows()).toHaveLength(5);
+        }
+      }
+    });
+
+    it('undoes and redoes both splits after the rows moved', async () => {
+      for (const isFirst of [true, false]) {
+        const { server, an, binh, meet } = await twoPeople(
+          ['abcdef'],
+          [0, 6],
+          ids
+        );
+        const [inside, atEnd] = isFirst ? [an, binh] : [binh, an];
+        server.hold();
+        inside.caret(0, 2);
+        await inside.enter();
+        inside.caret(1, 2);
+        inside.undoManager.stopCapturing();
+        await inside.enter();
+        await atEnd.enter();
+        await meet();
+        await inside.undo();
+        await settle();
+        expect(an.rows()).toEqual(['ab', 'cdef', '']);
+        await inside.undo();
+        await settle();
+        expect(an.rows()).toEqual(['abcdef', '']);
+        expect(binh.rows()).toEqual(['abcdef', '']);
+        inside.undoManager.redo();
+        await settle();
+        expect(an.rows()).toEqual(['ab', 'cdef', '']);
+        inside.undoManager.redo();
+        await settle();
+        expect(an.rows()).toEqual(['ab', 'cd', 'ef', '']);
+        expect(binh.rows()).toEqual(an.rows());
+      }
+    });
   }
 );
