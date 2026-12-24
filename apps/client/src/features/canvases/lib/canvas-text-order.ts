@@ -1,5 +1,4 @@
 import {
-  type ContentType,
   createDeleteSet,
   createID,
   type Doc,
@@ -26,6 +25,7 @@ import {
   removeLetters,
   rowOf,
   type Stretch,
+  textItems,
   textOf,
   wasText,
 } from './canvas-text-rows';
@@ -99,15 +99,6 @@ function withoutDoubles(found: Found[]) {
   // The last copy is the one that stays, so its place counts.
   const kept = [...found].reverse().filter((one) => one.isThere || take(one));
   return kept.reverse();
-}
-
-/** Every item of text in a row and the rows inside it, in order. */
-function* textItems(row: XmlText): Generator<Item> {
-  for (const item of itemsFrom(row._start)) {
-    if (textOf(item) !== null) yield item;
-    const { type } = item.content as Partial<ContentType>;
-    if (type instanceof XmlText) yield* textItems(type);
-  }
 }
 
 const lengthOf = (row: XmlText | null) => {

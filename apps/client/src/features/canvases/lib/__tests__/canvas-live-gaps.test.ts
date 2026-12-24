@@ -262,3 +262,51 @@ describe.each(clientIds)(
     });
   }
 );
+
+describe.each(clientIds)(
+  'text typed below a row that someone else splits (%i, %i)',
+  (...ids) => {
+    type Person = ReturnType<typeof openCanvas>;
+    /** An `E` stands for Enter. */
+    const press = async (person: Person, keys: string) => {
+      for (const key of keys) {
+        await (key === 'E' ? person.enter() : person.type(key));
+      }
+    };
+
+    describe.each([
+      ['', 'X', ['ab', 'cdef', 'X']],
+      ['', 'hi', ['ab', 'cdef', 'hi']],
+      ['', 'hello', ['ab', 'cdef', 'hello']],
+      ['hello', 'world', ['ab', 'hellocdef', 'world']],
+      ['', 'XEY', ['ab', 'cdef', 'X', 'Y']],
+    ])('with "%s" typed inside and "%s" at the end', (inside, atEnd, rows) => {
+      it.each([
+        ['with the Enter', []],
+        ['after the Enter reached the one who splits', ['inside']],
+        ['after the split reached the one who types', ['atEnd']],
+        ['after both Enters arrived', ['inside', 'atEnd']],
+      ])('keeps it in its row when it comes %s', async (_, reached) => {
+        for (const isFirst of [true, false]) {
+          const { server, an, binh, meet } = await twoPeople(
+            ['abcdef'],
+            [0, 2],
+            ids
+          );
+          const [splitter, typist] = isFirst ? [an, binh] : [binh, an];
+          typist.caret(0, 6);
+          await press(splitter, 'E');
+          await press(typist, 'E');
+          for (const who of reached) {
+            server.deliver((who === 'inside') === isFirst ? 'an' : 'binh');
+            await settle();
+          }
+          await press(splitter, inside);
+          await press(typist, atEnd);
+          await meet();
+          expect(an.rows()).toEqual(rows);
+        }
+      });
+    });
+  }
+);

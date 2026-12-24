@@ -42,15 +42,18 @@ import { createOrderKeeper, type Misplaced } from './canvas-text-order';
 import {
   deleteSetOf,
   findOvertaken,
+  findOvertaking,
   idAt,
   insertedBy,
   isAfterText,
   isFromBreak,
   isLive,
   isTextNode,
+  moveBehind,
   moveInFront,
   offsetOf,
   type Overtaken,
+  type Overtaking,
   removeIfEmpty,
   removeLetters,
   rowOf,
@@ -72,6 +75,7 @@ type Unsettled = {
   deleted: ID[];
   stranded: Stranded[];
   overtaken: Overtaken[];
+  overtaking: Overtaking[];
   /** Letters that crossing edits put in another order. */
   misplaced: Misplaced | null;
   /** This person's caret followed the text, and peers have yet to hear of it. */
@@ -83,6 +87,7 @@ const nothingUnsettled = (): Unsettled => ({
   deleted: [],
   stranded: [],
   overtaken: [],
+  overtaking: [],
   misplaced: null,
   caretMoved: false,
 });
@@ -110,6 +115,9 @@ const isJoin = (transaction: Transaction) => {
   });
   return isOnlyNodes;
 };
+
+const markAs = (kind: Mark['kind'], moves: Move[]) =>
+  moves.map(({ to, length }): Mark => ({ kind, from: to, length }));
 
 const byAge = (a: ID, b: ID) => a.client - b.client || a.clock - b.clock;
 
@@ -204,7 +212,8 @@ export function trackTextMoves(
     const { moved, deleted, erased, placed, ordered, early } =
       index.learn(transaction);
     order.forget(early);
-    if (transaction.origin !== REPAIR) order.accept(placed, ordered);
+    // A row that a repair moved is where it belongs. Letters it put back in order are what the check compares.
+    order.accept(placed, transaction.origin === REPAIR ? [] : ordered);
     // Not `push(...)`, which fails on the letters of a long text.
     unsettled.moved = unsettled.moved.concat(moved);
     unsettled.deleted = unsettled.deleted.concat(deleted);
@@ -222,6 +231,10 @@ export function trackTextMoves(
       stranded.push(...findCircled(transaction));
       if (transaction.origin !== REPAIR) {
         unsettled.overtaken.push(...findOvertaken(transaction, index.isCopy));
+        for (const one of findOvertaking(transaction, index.originsOf)) {
+          const isOwn = one.rows.every(({ id }) => id.client === doc.clientID);
+          if (isOwn) unsettled.overtaking.push(one);
+        }
         order.doubt(findUnplaced(transaction, index, order.isDoubted));
       }
       if (followCaret(stranded, transaction)) {
@@ -414,16 +427,25 @@ export function trackTextMoves(
     });
 
   const settleOvertaken = (
-    { overtaken }: Unsettled,
+    { overtaken, overtaking }: Unsettled,
     transaction: Transaction
-  ) =>
-    toMoves(
-      overtaken
-        .filter(({ row, front }) => !row.deleted && !front.deleted)
-        .flatMap((one) =>
-          undo.remake(one.row.id, transaction, () => moveInFront(one, doc))
+  ) => {
+    const inFront = overtaken
+      .filter(({ row, front }) => !row.deleted && !front.deleted)
+      .flatMap((one) =>
+        undo.remake(one.row.id, transaction, () => moveInFront(one, doc))
+      );
+    const behind = overtaking.flatMap(({ rows, last }) =>
+      // Each one goes right behind the split, so the last one goes first.
+      [...rows]
+        .reverse()
+        .filter(({ deleted }) => !deleted)
+        .flatMap((row) =>
+          undo.remake(row.id, transaction, () => moveBehind(row, last, doc))
         )
     );
+    return toMoves([...inFront, ...behind]);
+  };
 
   /** Settles what the last remote edit crossed. */
   const repair = () => {
@@ -434,24 +456,23 @@ export function trackTextMoves(
     }
     doc.transact((transaction) => {
       let moves: Move[];
+      let marks: Mark[] = [];
       if (current.moved.length + current.deleted.length > 0) {
         // Stranded text waits for the repair after this one, when the extra copies are gone.
         unsettled.stranded = current.stranded;
         unsettled.overtaken = current.overtaken;
+        unsettled.overtaking = current.overtaking;
         moves = settleCopies(current, transaction);
       } else if (current.misplaced) {
         moves = order.putBack(current.misplaced, transaction);
+        marks = markAs('ordered', moves);
       } else {
         moves = settleStranded(current, transaction);
-        moves.push(...settleOvertaken(current, transaction));
+        const rows = settleOvertaken(current, transaction);
+        moves.push(...rows);
+        // Others saw these rows the wrong way round, and would put the letters back in that order.
+        marks = markAs('placed', rows);
       }
-      const marks: Mark[] = current.misplaced
-        ? moves.map(({ to, length }) => ({
-            kind: 'ordered',
-            from: to,
-            length,
-          }))
-        : [];
       if (moves.length > 0) log.push([...moves, ...marks].map(encodeEntry));
       tidyRows(transaction);
     }, REPAIR);
@@ -478,9 +499,12 @@ export function trackTextMoves(
      * repair before the next one. Asking also closes the order this client was watching.
      */
     nextRepair() {
-      const { moved, deleted, stranded, overtaken, caretMoved } = unsettled;
+      const { moved, deleted, stranded, overtaken, overtaking, caretMoved } =
+        unsettled;
       if (moved.length + deleted.length > 0) return repair;
-      if (stranded.length + overtaken.length > 0) return repair;
+      if (stranded.length + overtaken.length + overtaking.length > 0) {
+        return repair;
+      }
       unsettled.misplaced = index.whileUnchanged(order.findMisplaced);
       return unsettled.misplaced !== null || caretMoved ? repair : null;
     },

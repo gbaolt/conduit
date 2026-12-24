@@ -186,6 +186,15 @@ export const itemsFrom = (start: Item | null) => {
   return items;
 };
 
+/** Every item of text in a row and the rows inside it, in order. */
+export function* textItems(row: XmlText): Generator<Item> {
+  for (const item of itemsFrom(row._start)) {
+    if (textOf(item) !== null) yield item;
+    const { type } = item.content as Partial<ContentType>;
+    if (type instanceof XmlText) yield* textItems(type);
+  }
+}
+
 /** Whether nothing but text comes before this letter in its row. */
 export function isAfterText(doc: Doc, id: ID) {
   let item = (getItem(doc.store, id) as Item).left;
@@ -359,13 +368,14 @@ export function findOvertaken(
     );
   const isNew = ({ client, clock }: ID) =>
     clock >= (transaction.beforeState.get(client) ?? 0);
-  const isAddedBlank = (item: Item) => {
+  // Text typed there does not matter. Its author may have got the split before typing, and then only this side can tell.
+  const isAddedAtEnd = (item: Item) => {
     if (item.id.client === doc.clientID || item.deleted) return false;
     if (!isNew(item.id)) return false;
     const row = rowIn(item);
     return (
       row !== null &&
-      !itemsFrom(row._start).some((one) => !one.deleted && textOf(one) !== null)
+      ![...textItems(row)].some((one) => !one.deleted && isMoved(one.id))
     );
   };
   const itemAt = (id: ID | null) => id && getItem(doc.store, id);
@@ -388,7 +398,7 @@ export function findOvertaken(
         if (!row.deleted && rowIn(row)) rows.push(row);
       } else if (rows.length > 0) {
         if (!row.deleted) placed.add(itemAt(row.rightOrigin));
-      } else if (!row.deleted && !isAddedBlank(row)) {
+      } else if (!row.deleted && !isAddedAtEnd(row)) {
         break;
       }
     }
@@ -397,7 +407,7 @@ export function findOvertaken(
   for (const client of doc.store.clients.keys()) {
     for (const front of insertedBy(client, transaction)) {
       // This client cannot have split a row that just arrived.
-      if (!front.origin || isNew(front.origin) || !isAddedBlank(front)) {
+      if (!front.origin || isNew(front.origin) || !isAddedAtEnd(front)) {
         continue;
       }
       const rows = findCrossing(front);
@@ -415,12 +425,12 @@ export function findOvertaken(
   return [...found].map(([row, front]): Overtaken => ({ row, front }));
 }
 
-/** Moves a row in front of the one that got before it. Returns where each letter went. */
-export function moveInFront({ row, front }: Overtaken, doc: Doc) {
+/** Moves a row to an index of its parent. Returns where each letter went. */
+function moveRow(row: Item, index: number, doc: Doc) {
   const parent = row.parent as XmlText;
   const old = rowIn(row)!;
   const moved = new XmlText();
-  parent.insertEmbed(indexIn(parent, front), moved);
+  parent.insertEmbed(index, moved);
   copyAttributes(old, moved);
   const links = copyItems(itemsFrom(old._start), moved, doc);
   // Undo of a break inside this row brings text back to it, and has to find the new row and the letters beside it.
@@ -432,6 +442,76 @@ export function moveInFront({ row, front }: Overtaken, doc: Doc) {
   parent.delete(indexIn(parent, row), 1);
   return links;
 }
+
+/** Moves a row in front of the one that got before it. Returns where each letter went. */
+export const moveInFront = ({ row, front }: Overtaken, doc: Doc) =>
+  moveRow(row, indexIn(row.parent as XmlText, front), doc);
+
+/** Rows from the end of a row, and the last row of a split of that row that they got in front of. */
+export type Overtaking = { rows: Item[]; last: Item };
+
+const hasText = (row: XmlText) =>
+  [...textItems(row)].some(({ deleted }) => !deleted);
+
+/**
+ * Rows with text that got in front of a row that someone else's Enter split off, the other side of `findOvertaken`.
+ * The order check would move only their letters, into the row above, and leave the row blank. `originsOf` tells where a
+ * letter was before.
+ */
+export function findOvertaking(
+  transaction: Transaction,
+  originsOf: (letter: ID) => ID[]
+) {
+  const { doc } = transaction;
+  const found: Overtaking[] = [];
+  for (const client of doc.store.clients.keys()) {
+    for (const split of insertedBy(client, transaction)) {
+      const { origin, rightOrigin } = split;
+      const own = rowIn(split);
+      const above = own && origin && getItem(doc.store, origin);
+      const source = above instanceof Item ? rowIn(above) : null;
+      if (!own || !source) continue;
+      const holdsSource = (row: XmlText) =>
+        [...textItems(row)].some(({ id }) =>
+          originsOf(id).some((from) => rowOf(doc, from) === source)
+        );
+      const rows: Item[] = [];
+      let first: Item | null = null;
+      for (let item = split.left; item && item !== above; item = item.left) {
+        if (item.id.client === client) break;
+        if (!item.deleted) rows.unshift(item);
+        first = item;
+      }
+      // Someone who saw the split would have put their row in front of it on purpose.
+      const isCrossing =
+        first &&
+        compareIDs(first.origin, origin) &&
+        compareIDs(first.rightOrigin, rightOrigin);
+      const inner = rows.flatMap((item) => rowIn(item) ?? []);
+      // `findOvertaken` alone moves blank rows, since a caret in one has no letter to follow.
+      if (!isCrossing || !inner.some(hasText)) continue;
+      if (!holdsSource(own)) continue;
+      if (inner.length < rows.length || inner.some(holdsSource)) continue;
+      let last = split;
+      for (let next = last.right; next; next = next.right) {
+        if (next.id.client !== client || !compareIDs(next.origin, last.id)) {
+          break;
+        }
+        last = next;
+      }
+      found.push({ rows, last });
+    }
+  }
+  return found;
+}
+
+/** Moves a row behind another one. Returns where each letter went. */
+export const moveBehind = (row: Item, last: Item, doc: Doc) =>
+  moveRow(
+    row,
+    indexIn(row.parent as XmlText, last) + (last.deleted ? 0 : 1),
+    doc
+  );
 
 /**
  * Takes out each text node this client just added right after the text of a like one, whose letters then count as its
