@@ -16,7 +16,6 @@ import {
 } from 'yjs';
 
 import { createCaretFollower } from './canvas-caret-follow';
-import { takeReplacement } from './canvas-extension';
 import { findMoves } from './canvas-find-moves';
 import { createMoveIndex } from './canvas-move-index';
 import {
@@ -30,6 +29,7 @@ import {
   toMoves,
   toStretches,
 } from './canvas-move-log';
+import { takeReplacement } from './canvas-replacement';
 import {
   changedRows,
   findStranded,
@@ -73,7 +73,7 @@ type Unsettled = {
   caretMoved: boolean;
 };
 
-const settled = (): Unsettled => ({
+const nothingUnsettled = (): Unsettled => ({
   moved: [],
   deleted: [],
   stranded: [],
@@ -130,7 +130,7 @@ export function trackTextMoves(
   const followCaret = createCaretFollower(awareness, index);
   const undo = createUndoFollower(doc, index);
   const order = createOrderKeeper(doc, index);
-  let unsettled = settled();
+  let unsettled = nothingUnsettled();
   /** Letters another copy replaced. Someone may be dropping that copy for this one at the same moment. */
   let replaced: Stranded[] = [];
 
@@ -143,9 +143,13 @@ export function trackTextMoves(
   /** What this client deleted in the edit being applied. */
   let unsent: Stretch[] = [];
 
-  const movesOf = (transaction: Transaction) => {
+  /**
+   * Returns the moves that an edit of this person made. An undo first gets its text back in place, which edits the
+   * document and needs an index that already knows this transaction.
+   */
+  const finishLocalEdit = (transaction: Transaction) => {
     if (transaction.origin instanceof UndoManager) {
-      return undo.finish(transaction);
+      return undo.finishUndo(transaction);
     }
     // The binding is the origin of every edit made in the editor.
     const { editor } = (transaction.origin ?? {}) as Partial<Binding>;
@@ -158,7 +162,7 @@ export function trackTextMoves(
     const { moved } = index.learn(transaction);
     unsettled.moved = unsettled.moved.concat(moved);
     index.erase([transaction.deleteSet]);
-    const moves = movesOf(transaction);
+    const moves = finishLocalEdit(transaction);
     unrecorded = unrecorded.concat(moves);
     if (moves.length > 0)
       reordering = { before: order.read(transaction), moves };
@@ -400,6 +404,36 @@ export function trackTextMoves(
         .flatMap((one) => placeStranded(one, transaction, index));
     });
 
+  /** Settles what the last remote edit crossed. */
+  const repair = () => {
+    const current = unsettled;
+    unsettled = nothingUnsettled();
+    if (current.caretMoved && awareness.getLocalState()) {
+      awareness.setLocalState(awareness.getLocalState());
+    }
+    doc.transact((transaction) => {
+      let moves: Move[];
+      if (current.moved.length + current.deleted.length > 0) {
+        // Stranded text waits for the repair after this one, when the extra copies are gone.
+        unsettled.stranded = current.stranded;
+        moves = settleCopies(current, transaction);
+      } else if (current.misplaced) {
+        moves = order.putBack(current.misplaced, transaction);
+      } else {
+        moves = settleStranded(current, transaction);
+      }
+      const marks: Mark[] = current.misplaced
+        ? moves.map(({ to, length }) => ({
+            kind: 'ordered',
+            from: to,
+            length,
+          }))
+        : [];
+      if (moves.length > 0) log.push([...moves, ...marks].map(encodeEntry));
+      tidyRows(transaction);
+    }, REPAIR);
+  };
+
   return {
     /**
      * Call it with remote updates, in the transaction that just applied them. Returns what it took out to keep the
@@ -416,40 +450,15 @@ export function trackTextMoves(
       }
       return removed;
     },
-    hasRepairs: () => {
+    /**
+     * The repair that the last remote edit needs, or null. Ask once the editor has committed that edit, and run the
+     * repair before the next one. Asking also closes the order this client was watching.
+     */
+    nextRepair() {
       const { moved, deleted, stranded, caretMoved } = unsettled;
-      if (moved.length + deleted.length + stranded.length > 0) return true;
+      if (moved.length + deleted.length + stranded.length > 0) return repair;
       unsettled.misplaced = index.whileUnchanged(order.findMisplaced);
-      return unsettled.misplaced !== null || caretMoved;
-    },
-    /** Settles what the last remote edit crossed. The editor has to have committed that edit. */
-    repair() {
-      const current = unsettled;
-      unsettled = settled();
-      if (current.caretMoved && awareness.getLocalState()) {
-        awareness.setLocalState(awareness.getLocalState());
-      }
-      doc.transact((transaction) => {
-        let moves: Move[];
-        if (current.moved.length + current.deleted.length > 0) {
-          // Stranded text waits for the repair after this one, when the extra copies are gone.
-          unsettled.stranded = current.stranded;
-          moves = settleCopies(current, transaction);
-        } else if (current.misplaced) {
-          moves = order.putBack(current.misplaced, transaction);
-        } else {
-          moves = settleStranded(current, transaction);
-        }
-        const marks: Mark[] = current.misplaced
-          ? moves.map(({ to, length }) => ({
-              kind: 'ordered',
-              from: to,
-              length,
-            }))
-          : [];
-        if (moves.length > 0) log.push([...moves, ...marks].map(encodeEntry));
-        tidyRows(transaction);
-      }, REPAIR);
+      return unsettled.misplaced !== null || caretMoved ? repair : null;
     },
   };
 }

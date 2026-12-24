@@ -437,7 +437,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       }
       step.deletions = without(step.deletions, idsOf(gone));
     }
-    const isMoving = new Set(moves.map(({ letter }) => letter));
+    const isMoving = new Set(moves.map(({ letter }) => keyOf(letter)));
     const known = new Map<Item, boolean>();
     /** Where the letter in front of this one went, if it left the row that this one comes back to. */
     const findLeft = (letter: ID) => {
@@ -448,7 +448,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     const behind: { letter: ID; left: ID }[] = [];
     let last: { letter: ID; left: ID | null } | null = null;
     for (const { letter } of restoring) {
-      if (isMoving.has(letter) || !canHold(letter)) continue;
+      if (isMoving.has(keyOf(letter)) || !canHold(letter)) continue;
       if (isBack.has(keyOf(letter))) continue;
       const follows: boolean =
         last !== null && compareIDs(idAt(last.letter, 1), letter);
@@ -590,7 +590,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     },
 
     /** Call it when that transaction is done. Returns where the letters went that came back. */
-    finish(transaction: Transaction): Move[] {
+    finishUndo(transaction: Transaction): Move[] {
       const own = transaction.beforeState.get(doc.clientID) ?? 0;
       const moved: [ID, ID][] = [];
       const restored: [ID, ID][] = [];

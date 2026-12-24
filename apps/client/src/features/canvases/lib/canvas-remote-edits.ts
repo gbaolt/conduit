@@ -89,12 +89,13 @@ export function createRemoteEdits({
     }
     queueMicrotask(() => {
       if (state === 'failed') return;
-      if (!moves.hasRepairs()) {
+      const repair = moves.nextRepair();
+      if (!repair) {
         state = 'idle';
         checkDiverged();
         apply([]);
       } else if (repairsLeft > 0) {
-        commit(moves.repair, repairsLeft - 1);
+        commit(repair, repairsLeft - 1);
       } else {
         fail(
           new Error('Repairs to crossing canvas edits keep undoing each other.')

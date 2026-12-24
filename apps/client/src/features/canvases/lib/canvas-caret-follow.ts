@@ -109,6 +109,7 @@ function followText(
   const isStranded = (id: ID) =>
     stranded.some(({ ids }) => ids.some((one) => compareIDs(one, id)));
 
+  let typed: Beside | null = null;
   const findTarget = (): Beside | null => {
     if (held && movedNow(held.letter)) return held;
     let { item, offset } = place;
@@ -136,7 +137,6 @@ function followText(
     return null;
   };
 
-  let typed: Beside | null = null;
   const target = findTarget();
   const at = target && positionBeside(target, doc, index);
   if (!at) return null;

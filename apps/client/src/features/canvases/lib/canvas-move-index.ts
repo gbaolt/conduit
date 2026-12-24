@@ -325,7 +325,10 @@ export function createMoveIndex(doc: Doc) {
     };
   };
 
-  /** How many letters from this one on are in the same item and the same recorded stretches. */
+  /**
+   * How many letters from this one on are in the same item and the same recorded stretches. It has to look at every
+   * index that `decide` reads, because `settleRun` gives the whole run the answer of its first letter.
+   */
   const reachOf = (id: ID) => {
     const item = getItem(doc.store, id);
     let reach = item.id.clock + item.length - id.clock;
