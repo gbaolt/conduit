@@ -31,6 +31,7 @@ import {
   insertedBy,
   isLive,
   isTextNode,
+  itemsAt,
   PLAIN_ROW,
   removeLetters,
   rowOf,
@@ -433,18 +434,6 @@ function findOrigin(letter: ID, doc: Doc, index: MoveIndex) {
   return null;
 }
 
-/** The text node that holds what is typed at this place, if there is one. */
-function findNodeAt({ row, index }: Place) {
-  let node: Item | null = null;
-  let at = 0;
-  for (let item = row._start; item && at < index; item = item.right) {
-    if (item.deleted) continue;
-    at += item.length;
-    if (textOf(item) === null) node = isTextNode(item) ? item : null;
-  }
-  return node;
-}
-
 /** Where to put letters that have no neighbor to follow, with a text node to hold them. */
 function restorePlace(
   { ids, node, row }: Stranded,
@@ -461,7 +450,7 @@ function restorePlace(
     place = restored && { row: restored, index: 0 };
   }
   if (!place) return null;
-  const inFront = findNodeAt(place);
+  const { node: inFront } = itemsAt(place.row, place.index);
   // Lexical would join a second node like it to the first. That is an edit, and an edit empties the redo stack.
   if (inFront && hasSameAttributes(attributesOf(inFront), node.attributes)) {
     return place;

@@ -68,7 +68,21 @@ function createStretchIndex<T>(work: Work) {
   const clients = new Map<number, Level[]>();
   /** Where the stretches of each client start and end, in order. */
   const bounds = new Map<number, number[]>();
+  /** The stretches listed for a letter. `covers` tells which of them hold it. */
+  const near = ({ client, clock }: ID) => {
+    let found: Listed<T>[] | undefined;
+    work.steps++;
+    for (const { size, spans } of clients.get(client) ?? []) {
+      const listed = spans.get(Math.floor(clock / size));
+      if (!listed) continue;
+      work.steps += listed.length;
+      found = found ? found.concat(listed) : listed;
+    }
+    return found ?? [];
+  };
   return {
+    near,
+    has: (id: ID) => near(id).some((one) => covers(one, id)),
     add({ client, clock: start }: ID, length: number, value: T) {
       const sorted = bounds.get(client) ?? [];
       bounds.set(client, sorted);
@@ -93,18 +107,6 @@ function createStretchIndex<T>(work: Work) {
     reach({ client, clock }: ID) {
       const sorted = bounds.get(client) ?? [];
       return (sorted[countUpTo(sorted, clock, Number)] ?? Infinity) - clock;
-    },
-    /** The stretches listed for a letter. `covers` tells which of them hold it. */
-    near({ client, clock }: ID) {
-      let near: Listed<T>[] | undefined;
-      work.steps++;
-      for (const { size, spans } of clients.get(client) ?? []) {
-        const listed = spans.get(Math.floor(clock / size));
-        if (!listed) continue;
-        work.steps += listed.length;
-        near = near ? near.concat(listed) : listed;
-      }
-      return near ?? [];
     },
   };
 }
@@ -160,23 +162,11 @@ export function createMoveIndex(doc: Doc) {
     return { places: places.length > 0 ? places : [letter], trail };
   };
 
-  const wasHomeless = (id: ID) =>
-    homeless.near(id).some((letters) => covers(letters, id));
-
-  const isRecreated = (id: ID) =>
-    recreated.near(id).some((letters) => covers(letters, id));
-
-  const isMarked = (id: ID) =>
-    marked.near(id).some((letters) => covers(letters, id));
-
-  const isOrdered = (id: ID) =>
-    ordered.near(id).some((letters) => covers(letters, id));
-
   /** Marks a letter as erased, with every copy that moves made of it. */
   const mark = (letter: ID) => {
     const rest = [letter];
     for (let id = rest.pop(); id && !isOverworked(); id = rest.pop()) {
-      if (isMarked(id)) continue;
+      if (marked.has(id)) continue;
       marked.add(id, 1, null);
       hasMarks = true;
       for (const move of movesFrom.near(id)) {
@@ -188,8 +178,8 @@ export function createMoveIndex(doc: Doc) {
 
   /** Someone deleted the letter itself, rather than moving it or replacing the row around it. */
   const isErased = (id: ID) =>
-    isMarked(id) ||
-    (isDeleted(erased, id) && linksFrom(id).length === 0 && !wasHomeless(id));
+    marked.has(id) ||
+    (isDeleted(erased, id) && linksFrom(id).length === 0 && !homeless.has(id));
 
   const add = (entry: Move | Mark) => {
     const { from, length } = entry;
@@ -207,7 +197,7 @@ export function createMoveIndex(doc: Doc) {
     if (isRestored) restored.add(entry.to, length, null);
     if (hasMarks && !isRestored) {
       for (let i = 0; i < length && !isOverworked(); i++) {
-        if (isMarked(idAt(from, i))) mark(idAt(entry.to, i));
+        if (marked.has(idAt(from, i))) mark(idAt(entry.to, i));
       }
     }
     // What undo brought back stays where it was, so it goes along with its neighbors as typed letters do.
@@ -228,7 +218,7 @@ export function createMoveIndex(doc: Doc) {
     const letters: ID[] = [];
     for (let i = 0; i < length && !isOverworked(); i++) {
       const id = idAt(from, i);
-      if (isErased(id) && !isMarked(id) && !isDeleted(deleteSet, id)) {
+      if (isErased(id) && !marked.has(id) && !isDeleted(deleteSet, id)) {
         letters.push(id);
       }
     }
@@ -287,9 +277,9 @@ export function createMoveIndex(doc: Doc) {
     for (const { from, length } of entries) {
       for (let i = 0; i < length && !isOverworked(); i++) {
         const id = idAt(from, i);
-        if (!isMarked(id)) continue;
+        if (!marked.has(id)) continue;
         const { places } = placesOf(id) ?? { places: [] };
-        if (places.some((one) => isMarked(one) && isLive(doc, one))) {
+        if (places.some((one) => marked.has(one) && isLive(doc, one))) {
           letters.push(id);
         }
       }
@@ -316,7 +306,7 @@ export function createMoveIndex(doc: Doc) {
     }
     const { places, trail } = found;
     const live = places.filter((id) => isLive(doc, id));
-    const back = live.filter(isRecreated);
+    const back = live.filter(recreated.has);
     const [best] = [back, live, places].filter(({ length }) => length > 0);
     const latest = best!.reduce((a, b) => (compareRows(b, a) > 0 ? b : a));
     const wasErased = places.some(isErased);
@@ -425,8 +415,8 @@ export function createMoveIndex(doc: Doc) {
     placesOf,
     compareRows,
     isErased,
-    wasHomeless,
-    isRecreated,
+    wasHomeless: homeless.has,
+    isRecreated: recreated.has,
 
     /** Keeps what a client deleted on purpose. */
     erase(deletes: Transaction['deleteSet'][]) {
@@ -435,14 +425,13 @@ export function createMoveIndex(doc: Doc) {
     },
 
     /** Whether the letter left its place for good. A repair that only puts it back in order leaves its neighbors. */
-    hasLeft: (id: ID) => linksFrom(id).some((link) => !isOrdered(link)),
+    hasLeft: (id: ID) => linksFrom(id).some((link) => !ordered.has(link)),
 
     /** Whether this letter came from another place. */
-    isCopy: (id: ID) => movesTo.near(id).some((move) => covers(move, id)),
+    isCopy: movesTo.has,
 
     /** Whether undo brought this letter back. */
-    isRestored: (id: ID) =>
-      restored.near(id).some((letters) => covers(letters, id)),
+    isRestored: restored.has,
 
     settle,
     settleRun,

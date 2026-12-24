@@ -20,10 +20,11 @@ import {
 } from 'yjs';
 
 import type { MoveIndex } from './canvas-move-index';
-import { type Move, toMoves } from './canvas-move-log';
+import { type Move, toMoves, toStretches } from './canvas-move-log';
 import {
   attributesOf,
   copyItems,
+  deleteSetOf,
   hasSameAttributes,
   idAt,
   indexIn,
@@ -44,15 +45,7 @@ type Step = UndoManager['undoStack'][number];
 
 const keyOf = ({ client, clock }: ID) => `${client}:${clock}`;
 
-const idsOf = (letters: ID[]): Ids => {
-  const ids = createDeleteSet();
-  for (const { client, clock } of letters) {
-    const of = ids.clients.get(client);
-    if (of) of.push({ clock, len: 1 });
-    else ids.clients.set(client, [{ clock, len: 1 }]);
-  }
-  return mergeDeleteSets([ids]);
-};
+const idsOf = (letters: ID[]) => deleteSetOf(toStretches(letters));
 
 const isLiveNode = (item: Item) => !item.deleted && isTextNode(item);
 

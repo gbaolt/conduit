@@ -2,6 +2,7 @@ import {
   compareIDs,
   ContentString,
   ContentType,
+  createDeleteSet,
   createID,
   type Doc,
   findIndexSS,
@@ -12,6 +13,7 @@ import {
   type ID,
   Item,
   Map as YMap,
+  mergeDeleteSets,
   type Transaction,
   XmlText,
 } from 'yjs';
@@ -21,6 +23,18 @@ export type Stretch = { from: ID; length: number };
 
 export const idAt = ({ client, clock }: ID, offset: number) =>
   createID(client, clock + offset);
+
+/** These letters as a set to look ids up in, or to delete. */
+export const deleteSetOf = (letters: Stretch[]) => {
+  const set = createDeleteSet();
+  for (const { from, length } of letters) {
+    const stretches = set.clients.get(from.client) ?? [];
+    set.clients.set(from.client, stretches);
+    stretches.push({ clock: from.clock, len: length });
+  }
+  // Yjs looks ids up by halves, and this sorts them.
+  return mergeDeleteSets([set]);
+};
 
 export const textOf = ({ content }: Item) =>
   content instanceof ContentString ? content.str : null;
@@ -216,7 +230,7 @@ export function removeIfEmpty(row: XmlText) {
 }
 
 /** The live item right after this many letters and nodes of a row, and the text node that holds what is before it. */
-function findPlace(row: XmlText, index: number) {
+export function itemsAt(row: XmlText, index: number) {
   let node: Item | null = null;
   let at = 0;
   for (let item = row._start; item; item = item.right) {
@@ -240,7 +254,7 @@ export function insertText(
   text: string,
   attributes: [string, unknown][]
 ) {
-  const { node, next } = findPlace(row, index);
+  const { node, next } = itemsAt(row, index);
   const doc = row.doc!;
   const type = (at: number) => {
     const first = createID(doc.clientID, getState(doc.store, doc.clientID));

@@ -2,14 +2,12 @@ import type { Binding } from '@lexical/yjs';
 import type { Awareness } from 'y-protocols/awareness';
 import {
   compareIDs,
-  createDeleteSet,
   createID,
   decodeUpdate,
   type Doc,
   getItem,
   type ID,
   Item,
-  mergeDeleteSets,
   type Transaction,
   UndoManager,
   type XmlText,
@@ -38,8 +36,9 @@ import {
   placeStranded,
   type Stranded,
 } from './canvas-stranded-text';
-import { createOrderKeeper } from './canvas-text-order';
+import { createOrderKeeper, type Misplaced } from './canvas-text-order';
 import {
+  deleteSetOf,
   idAt,
   isAfterText,
   isFromBreak,
@@ -64,8 +63,8 @@ type Unsettled = {
   /** Letters that someone deleted while someone else moved them. */
   deleted: ID[];
   stranded: Stranded[];
-  /** Whether crossing edits put letters in another order. */
-  isMisplaced: boolean;
+  /** Letters that crossing edits put in another order. */
+  misplaced: Misplaced | null;
   /** This person's caret followed the text, and peers have yet to hear of it. */
   caretMoved: boolean;
 };
@@ -74,15 +73,9 @@ const settled = (): Unsettled => ({
   moved: [],
   deleted: [],
   stranded: [],
-  isMisplaced: false,
+  misplaced: null,
   caretMoved: false,
 });
-
-const deletionOf = ({ from, length }: Stretch) => {
-  const deletion = createDeleteSet();
-  deletion.clients.set(from.client, [{ clock: from.clock, len: length }]);
-  return deletion;
-};
 
 const byAge = (a: ID, b: ID) => a.client - b.client || a.clock - b.clock;
 
@@ -157,13 +150,12 @@ export function trackTextMoves(
           settled.isLost &&
           settled.trail.every((id) => index.linksFrom(id).length > 0);
         const end = Math.min(len, i + length);
-        for (; i < end; i++) {
-          const id = idAt(first, i);
+        for (let k = i; isCircle && k < end; k++) {
+          const id = idAt(first, k);
           const item = getItem(doc.store, id);
-          if (isCircle && item instanceof Item && textOf(item) !== null) {
-            circled.push(id);
-          }
+          if (item instanceof Item && textOf(item) !== null) circled.push(id);
         }
+        i = end;
       }
     }
     return keepLetters(circled, doc);
@@ -235,7 +227,7 @@ export function trackTextMoves(
   doc.on('afterTransaction', (transaction: Transaction) => {
     if (unsent.length > 0) {
       // The outbox skips a remote transaction, so what this client deleted in one goes out as an update of its own.
-      const update = encodeDeletions(mergeDeleteSets(unsent.map(deletionOf)));
+      const update = encodeDeletions(deleteSetOf(unsent));
       unsent = [];
       doc.emit('update', [update, REPAIR, doc, transaction]);
     }
@@ -311,7 +303,7 @@ export function trackTextMoves(
     const erasures = toStretches(gone.sort(byAge));
     for (const letters of erasures) removeLetters(letters, transaction);
     // A copy that already went down with its row counts too. Its author may be putting it back right now.
-    index.erase(erasures.map(deletionOf));
+    index.erase([deleteSetOf(erasures)]);
     const links = new Map<string, [ID, ID]>();
     const dropped: ID[] = [];
     const extras: ID[] = [];
@@ -395,8 +387,8 @@ export function trackTextMoves(
     hasRepairs: () => {
       const { moved, deleted, stranded, caretMoved } = unsettled;
       if (moved.length + deleted.length + stranded.length > 0) return true;
-      unsettled.isMisplaced = index.whileUnchanged(order.hasMisplaced);
-      return unsettled.isMisplaced || caretMoved;
+      unsettled.misplaced = index.whileUnchanged(order.findMisplaced);
+      return unsettled.misplaced !== null || caretMoved;
     },
     /** Settles what the last remote edit crossed. The editor has to have committed that edit. */
     repair() {
@@ -411,12 +403,12 @@ export function trackTextMoves(
           // Stranded text waits for the repair after this one, when the extra copies are gone.
           unsettled.stranded = current.stranded;
           moves = settleCopies(current, transaction);
-        } else if (current.isMisplaced) {
-          moves = order.putBack(transaction);
+        } else if (current.misplaced) {
+          moves = order.putBack(current.misplaced, transaction);
         } else {
           moves = settleStranded(current, transaction);
         }
-        const marks: Mark[] = current.isMisplaced
+        const marks: Mark[] = current.misplaced
           ? moves.map(({ to, length }) => ({
               kind: 'ordered',
               from: to,

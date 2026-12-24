@@ -14,6 +14,7 @@ import {
 import { CROSSED_EDITS, type MoveIndex } from './canvas-move-index';
 import { changedLog, type Move, toMoves } from './canvas-move-log';
 import {
+  deleteSetOf,
   idAt,
   insertText,
   isLive,
@@ -41,6 +42,9 @@ type Run = {
 /** Letters of an earlier order, and where they are now. */
 type Found = { was: ID; now: Stretch; rank: number; isThere: boolean };
 
+/** What crossing edits left in another order. */
+export type Misplaced = { seen: Seen; runs: Run[] };
+
 /** An order of letters that crossing edits have to keep. */
 type Seen = {
   order: Stretch[];
@@ -56,15 +60,6 @@ type Seen = {
 
 /** Letters come back within seconds, so older orders no longer matter. */
 const MAX_WAITING = 5;
-
-const setOf = (letters: Stretch[]) =>
-  mergeDeleteSets(
-    letters.map(({ from, length }) => {
-      const set = createDeleteSet();
-      set.clients.set(from.client, [{ clock: from.clock, len: length }]);
-      return set;
-    })
-  );
 
 const toLetters = (stretches: Stretch[]): Stretch[] =>
   stretches.flatMap(({ from, length }) =>
@@ -206,7 +201,7 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
 
   const doubt = (letters: Stretch[]) => {
     if (letters.length === 0) return;
-    doubted = mergeDeleteSets([doubted, setOf(letters)]);
+    doubted = mergeDeleteSets([doubted, deleteSetOf(letters)]);
     doubtedFor = CROSSED_EDITS;
   };
 
@@ -219,13 +214,24 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     const arrived: Stretch[] = [];
     // Undo brings a letter back as a new one, which has no origins.
     const kept = () =>
-      toLetters(order).flatMap(({ from }) =>
-        isLive(doc, from) ? [] : (findKept(from) ?? [])
-      );
+      order.flatMap(({ from, length }) => {
+        const found: Stretch[] = [];
+        for (let i = 0; i < length; ) {
+          const letter = idAt(from, i);
+          const run = index.settleRun(letter);
+          const size = Math.min(run.length, length - i);
+          const { keep } = run.settled;
+          if (keep && !isLive(doc, letter)) {
+            found.push({ from: keep, length: size });
+          }
+          i += size;
+        }
+        return found;
+      });
     for (const item of textItems(root)) {
       const { id, length, deleted } = item;
       if (deleted || id.clock < (since.get(id.client) ?? 0)) continue;
-      known ??= mergeDeleteSets([setOf([...order, ...kept()]), doubted]);
+      known ??= mergeDeleteSets([deleteSetOf([...order, ...kept()]), doubted]);
       for (let i = 0; i < length; i++) {
         const letter = idAt(id, i);
         const places = [letter, ...index.originsOf(letter)];
@@ -263,14 +269,14 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     });
 
   const isOneOf = (letters: Stretch[]) => {
-    const set = setOf(letters);
+    const set = deleteSetOf(letters);
     const isIn = (id: ID) => isDeleted(set, id);
     return ({ from }: Stretch) =>
       index.placesOf(from)?.trail.some(isIn) ?? false;
   };
 
   /** Where the letters are after an edit that crossed others, or nothing when they are in order. */
-  const findMisplaced = ({ order, onPurpose, putBack }: Seen) => {
+  const compareNow = ({ order, onPurpose, putBack }: Seen) => {
     const placed = [...onPurpose, ...putBack];
     if (placed.length === 0) return compare(order, findKept);
     const isPlaced = isOneOf(placed);
@@ -322,7 +328,6 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
   let hasMoved = false;
   /** Orders with letters that have yet to come back. */
   let waiting: Seen[] = [];
-  let misplaced: { seen: Seen; runs: Run[] } | null = null;
 
   return {
     read,
@@ -356,15 +361,14 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
       }
     },
 
-    /** Whether crossing edits left letters in another order. Ask when the letters have one copy each. */
-    hasMisplaced() {
+    /** The letters that crossing edits left in another order. Ask when the letters have one copy each. */
+    findMisplaced(): Misplaced | null {
       const isBack = (id: ID) => index.settle(id).keep !== null;
       const ready = waiting.filter(({ missing }) => missing.some(isBack));
       if (current && hasMoved) ready.push(current);
       for (const seen of ready) {
-        const runs = findMisplaced(seen);
-        misplaced = runs.length > 0 ? { seen, runs } : null;
-        if (misplaced) return true;
+        const runs = compareNow(seen);
+        if (runs.length > 0) return { seen, runs };
       }
       if (current && hasMoved) {
         doubtArrived(current);
@@ -376,7 +380,7 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
         .slice(-MAX_WAITING);
       current = null;
       hasMoved = false;
-      return false;
+      return null;
     },
 
     /** The letters that an edit of this person put in another order. */
@@ -396,12 +400,9 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     },
 
     /** Types the misplaced letters again beside the letters they were beside. */
-    putBack(transaction: Transaction): Move[] {
-      if (!misplaced) return [];
-      const { seen, runs } = misplaced;
-      misplaced = null;
+    putBack({ seen, runs }: Misplaced, transaction: Transaction): Move[] {
       const links: [ID, ID][] = [];
-      const known = setOf(runs.flatMap(({ now }) => now));
+      const known = deleteSetOf(runs.flatMap(({ now }) => now));
       /** The last letter of the run before, where it is now. */
       let end: ID | null = null;
       runs.forEach((run, i) => {
