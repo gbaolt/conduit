@@ -39,6 +39,7 @@ import {
   removeItem,
   rowIn,
   rowOf,
+  type Stretch,
   textNodeBefore,
   textOf,
   tidyRows,
@@ -110,6 +111,28 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       }
     }
     return letters;
+  };
+
+  /** Where undo and redo brought back what this step made. Yjs deletes it there. */
+  const redoneIn = (ids: Ids, transaction: Transaction) => {
+    const back: Stretch[] = [];
+    iterateDeletedStructs(transaction, ids, (struct) => {
+      if (!(struct instanceof Item) || !struct.redone) return;
+      for (let i = 0; i < struct.length; ) {
+        let id = idAt(struct.id, i);
+        let length = struct.length - i;
+        for (;;) {
+          const item = getItem(doc.store, id);
+          const offset = id.clock - item.id.clock;
+          length = Math.min(length, item.length - offset);
+          if (!(item instanceof Item) || !item.redone) break;
+          id = idAt(item.redone, offset);
+        }
+        back.push({ from: id, length });
+        i += length;
+      }
+    });
+    return deleteSetOf(back);
   };
 
   /** The items that hold these letters and nothing else. */
@@ -269,6 +292,14 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     const parent = row.parent as XmlText;
     const start = rowIn(row)!._start;
     let at = indexIn(parent, row);
+    // The row it was made below can be back further down, behind the deleted copies of both.
+    let origin = row.origin && getItem(doc.store, row.origin);
+    while (origin instanceof Item && origin.redone) {
+      origin = getItem(doc.store, origin.redone);
+    }
+    if (origin instanceof Item && !origin.deleted && origin.parent === parent) {
+      at = Math.max(at, indexIn(parent, origin) + 1);
+    }
     // Not even a deleted item, so its Enter was behind the last letter.
     if (!start) {
       const crossed = findCrossed(row);
@@ -435,6 +466,12 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       step.deletions = mergeDeleteSets([step.deletions, deletions]);
     }
 
+    // Without these, text that this step moves back would count as text that someone else moved.
+    step.insertions = mergeDeleteSets([
+      step.insertions,
+      redoneIn(step.insertions, transaction),
+    ]);
+
     restoring = [];
     const typed: ID[] = [];
     for (const letter of movedIn(step.insertions)) {
@@ -485,7 +522,15 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
         gone.push(letter);
         continue;
       }
-      const others = trail.filter((id) => !isOwn(id) && canHold(id));
+      // This client moved the text on from here itself, to the place that this step takes back. Someone else's copy
+      // that a repair replaced still counts, since their row break has to stay.
+      const hasLeft = (id: ID) =>
+        id.client === doc.clientID &&
+        !comesBack(id) &&
+        index.linksFrom(id).some((to) => isOwn(to) && isLive(doc, to));
+      const others = trail.filter(
+        (id) => !isOwn(id) && canHold(id) && !hasLeft(id)
+      );
       const place = others
         .filter(
           (id) =>

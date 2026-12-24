@@ -276,4 +276,54 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
       expect(people.an.rows()).toEqual(['ab', 'cd', 'ef']);
     }
   );
+
+  const enters = [
+    { name: 'two at one place', at: [0], letter: '' },
+    { name: 'two at different places', at: [2], letter: '' },
+    { name: 'three at one place', at: [0, 0], letter: '' },
+    { name: 'three at different places', at: [1, 2], letter: '' },
+    { name: 'a letter between the two', at: [1], letter: 'X' },
+    { name: 'a letter between the three', at: [1, 1], letter: 'X' },
+  ];
+  it.each(enters)(
+    'redoes what one person undid, twice over ($name)',
+    async ({ at, letter }) => {
+      const { server, an, binh } = await twoPeople(['abcdef'], [0, 2], ids);
+      server.release();
+      const states = [an.rows()];
+      const keep = async () => {
+        await settle();
+        an.undoManager.stopCapturing();
+        states.push(an.rows());
+      };
+      await an.enter();
+      await keep();
+      for (const offset of at) {
+        if (letter) {
+          await an.type(letter);
+          await keep();
+        }
+        const last = an.rows().filter((text) => text !== '').length - 1;
+        if (offset > 0) an.caret(last, offset);
+        await an.enter();
+        await keep();
+      }
+      const check = async (rows: string[]) => {
+        await settle();
+        expect(an.rows()).toEqual(rows);
+        expect(binh.rows()).toEqual(rows);
+      };
+      for (let round = 0; round < 2; round++) {
+        for (const rows of states.slice(0, -1).reverse()) {
+          await an.undo();
+          await check(rows);
+        }
+        for (const rows of states.slice(1)) {
+          an.undoManager.redo();
+          await check(rows);
+        }
+      }
+      expect([...an.errors, ...binh.errors]).toEqual([]);
+    }
+  );
 });
