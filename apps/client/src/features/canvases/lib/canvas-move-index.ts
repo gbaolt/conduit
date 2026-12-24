@@ -367,10 +367,14 @@ export function createMoveIndex(doc: Doc) {
     /** Whether this letter came from another place. */
     isCopy: movesTo.has,
 
-    /** Whether any of `length` letters from this one on did. A discarded text can claim millions of them. */
-    hasCopy(first: ID, length: number) {
+    /**
+     * Whether any of `length` letters from this one on came from a place that is not in `isNear`. A discarded text can
+     * claim millions of them.
+     */
+    hasCopy(first: ID, length: number, isNear: (origin: ID) => boolean) {
       for (let i = 0; i < length; i += movesTo.reach(idAt(first, i))) {
-        if (movesTo.has(idAt(first, i))) return true;
+        const letter = idAt(first, i);
+        if (movesTo.has(letter) && !originsOf(letter).some(isNear)) return true;
       }
       return false;
     },

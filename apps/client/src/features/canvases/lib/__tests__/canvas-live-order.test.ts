@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { $getRoot, type ElementNode } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -107,6 +108,29 @@ describe.each(clientIds)('the order of letters (%i, %i)', (...ids) => {
     await an.backspace();
     await binh.boldStart();
     expect(await meet()).toEqual(['abcdefghij']);
+  });
+
+  it('keeps a joined row in order when both type in it after the other made the first one bold', async () => {
+    const { server, an, binh, meet } = await twoPeople(
+      ['abcde', 'fghij'],
+      [1, 1],
+      ids
+    );
+    await binh.boldStart();
+    an.caret(1, 0);
+    await an.backspace();
+    // A caret between nodes makes Lexical type a new node, and joining it writes the row again.
+    an.binding.editor.update(
+      () => void $getRoot().getFirstChildOrThrow<ElementNode>().select(1, 1),
+      { discrete: true }
+    );
+    server.deliver('binh');
+    await settle();
+    await binh.type('L');
+    await an.type('M');
+    const text = (await meet()).join('');
+    expect(text.replace(/[LM]/g, '')).toBe('abcdefghij');
+    expect([...text].sort().join('')).toBe('LMabcdefghij');
   });
 
   it('keeps a joined row behind the text that someone else pushes down', async () => {

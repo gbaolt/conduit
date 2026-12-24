@@ -157,15 +157,24 @@ function createAddedCheck(doc: Doc, index: MoveIndex) {
     const run = [text];
     const startOf = ({ id }: Item) => id.clock;
     const endOf = ({ id, length }: Item) => id.clock + length;
-    for (let one = textAt(client, startOf(text) - 1); one; ) {
+    let start = startOf(text);
+    for (let one = textAt(client, start - 1); one; ) {
       run.push(one);
-      one = textAt(client, startOf(one) - 1);
+      start = startOf(one);
+      one = textAt(client, start - 1);
     }
-    for (let one = textAt(client, endOf(text)); one; ) {
+    let end = endOf(text);
+    for (let one = textAt(client, end); one; ) {
       run.push(one);
-      one = textAt(client, endOf(one));
+      end = endOf(one);
+      one = textAt(client, end);
     }
-    const hasCopy = run.some(({ id, length }) => index.hasCopy(id, length));
+    // A copy of these same letters came in a later edit, so it says nothing about the one that typed them.
+    const isNear = (id: ID) =>
+      id.client === client && id.clock >= start && id.clock < end;
+    const hasCopy = run.some(({ id, length }) =>
+      index.hasCopy(id, length, isNear)
+    );
     for (const one of run) known.set(one, hasCopy);
     return hasCopy;
   };
