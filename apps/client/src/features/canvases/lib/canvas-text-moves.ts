@@ -19,12 +19,13 @@ import { createMoveIndex } from './canvas-move-index';
 import {
   changedLog,
   encodeEntry,
-  type Homeless,
   logOf,
+  type Mark,
   type Move,
   RECORD,
   REPAIR,
   toMoves,
+  toStretches,
 } from './canvas-move-log';
 import {
   changedRows,
@@ -52,7 +53,7 @@ import { encodeDeletions } from './yjs-update-parts';
 type Unsettled = {
   /** Letters that two edits moved to different places. */
   moved: ID[];
-  /** Copies of letters that someone deleted while someone else moved them. */
+  /** Letters that someone deleted while someone else moved them. */
   deleted: ID[];
   stranded: Stranded[];
   /** This person's caret followed the text, and peers have yet to hear of it. */
@@ -101,7 +102,7 @@ export function trackTextMoves(
   // These are set during a transaction and emptied before it ends.
   /** What the senders of the edit being applied deleted. */
   let sent: Transaction['deleteSet'][] = [];
-  let unrecorded: (Move | Homeless)[] = [];
+  let unrecorded: (Move | Mark)[] = [];
   /** What this client deleted in the edit being applied. */
   let unsent: Stretch[] = [];
 
@@ -124,9 +125,13 @@ export function trackTextMoves(
   };
 
   const onRemoteEdit = (transaction: Transaction) => {
-    const { moved, deleted } = index.learn(transaction);
+    const { moved, deleted, erased } = index.learn(transaction);
     unsettled.moved.push(...moved);
     unsettled.deleted.push(...deleted);
+    // Nobody else can tell it from a move that crossed another one.
+    for (const letters of toStretches(erased)) {
+      unrecorded.push({ kind: 'erased', ...letters });
+    }
     // Nothing in a document that just opened is this person's to save.
     if (transaction.beforeState.size > 0) {
       const { stranded } = unsettled;

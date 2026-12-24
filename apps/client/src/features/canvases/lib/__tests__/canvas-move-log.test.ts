@@ -82,7 +82,10 @@ function receiveLog(discarded: number, records: unknown[], text = 'hello') {
   const doc = new Doc();
   doc.clientID = CLIENT + 1;
   const index = createMoveIndex(doc);
-  let crossed: ReturnType<typeof index.learn> = { moved: [], deleted: [] };
+  let crossed: Pick<ReturnType<typeof index.learn>, 'moved' | 'deleted'> = {
+    moved: [],
+    deleted: [],
+  };
   doc.on('beforeObserverCalls', (transaction) => {
     crossed = index.learn(transaction);
   });
@@ -106,6 +109,11 @@ it.each([
     [move(0, HUGE, HUGE), move(HUGE, 1, HUGE - 1)],
   ],
   ['letters without a text node', [['homeless', CLIENT, 0, HUGE]]],
+  ['erased letters', [['erased', CLIENT, 0, HUGE]]],
+  [
+    'erased letters that moved',
+    [move(0, HUGE, HUGE), ['erased', CLIENT, 0, HUGE]],
+  ],
 ])('takes a record that claims 200,000,000 letters: %s', (_, records) => {
   const { index, time } = receiveLog(HUGE * 2, records);
   const start = performance.now();

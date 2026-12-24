@@ -250,6 +250,41 @@ describe.each(clientIds)('live edits at one spot (%i, %i)', (...ids) => {
     expect([...rows.join('')].sort().join('')).toBe('LMabcdefghi');
   });
 
+  it('keeps letters deleted from a row that someone else pushes down and pulls back up', async () => {
+    const { server, an, binh, meet } = await twoPeople(
+      ['abc', 'def'],
+      [1, 1],
+      ids
+    );
+    binh.caret(1, 2);
+    await an.enter();
+    await binh.backspace();
+    await an.backspace();
+    server.deliver('an');
+    await settle();
+    await binh.backspace();
+    expect((await meet()).join('')).toBe('abcf');
+  });
+
+  it('keeps a letter deleted from a row that one person joins to text another one moves', async () => {
+    const { server, an, binh, meet } = await twoPeople(
+      ['abc', 'def'],
+      [0, 0],
+      ids
+    );
+    server.release();
+    const chi = openCanvas(server, 'chi', 500_002);
+    await settle();
+    server.hold();
+    binh.caret(1, 3);
+    chi.caret(1, 0);
+    await chi.backspace();
+    await an.enter();
+    await binh.backspace();
+    expect((await meet()).join('')).toBe('abcde');
+    expect(chi.rows()).toEqual(an.rows());
+  });
+
   it('keeps a letter typed where someone else saw the text run out of letters', async () => {
     const { server, an, binh, meet } = await twoPeople(['abcde'], [0, 1], ids);
     await binh.backspace();

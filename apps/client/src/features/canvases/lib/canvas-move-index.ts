@@ -11,13 +11,20 @@ import {
 } from 'yjs';
 
 import {
-  type Homeless,
+  type Mark,
   type Move,
   readNewEntries,
   REPAIR,
 } from './canvas-move-log';
 import { createRowOrder } from './canvas-row-order';
-import { idAt, isLive, isTextNode, rowOf, textOf } from './canvas-text-rows';
+import {
+  idAt,
+  isLive,
+  isTextNode,
+  rowOf,
+  type Stretch,
+  textOf,
+} from './canvas-text-rows';
 
 /** Letters looked at since the last edit. */
 type Work = { steps: number };
@@ -76,18 +83,22 @@ export function createMoveIndex(doc: Doc) {
   const work: Work = { steps: 0 };
   const isOverworked = () => work.steps > MAX_STEPS;
   const known: Move[] = [];
-  const movesFrom = createStretchIndex<ID>(work);
+  const movesFrom = createStretchIndex<{ to: ID; isRestored: boolean }>(work);
   const movesTo = createStretchIndex<ID>(work);
   const homeless = createStretchIndex<null>(work);
   /** Letters that came back together with their row. */
   const recreated = createStretchIndex<null>(work);
+  /** Letters that someone erased, whatever moved them since. */
+  const marked = createStretchIndex<null>(work);
+  let hasMarks = false;
   const compareRows = createRowOrder(doc);
   let erased = createDeleteSet();
 
   const linksFrom = (id: ID) => {
     const links: ID[] = [];
     for (const move of movesFrom.near(id)) {
-      if (covers(move, id)) links.push(idAt(move.value, id.clock - move.start));
+      if (covers(move, id))
+        links.push(idAt(move.value.to, id.clock - move.start));
     }
     return links;
   };
@@ -121,18 +132,45 @@ export function createMoveIndex(doc: Doc) {
   const isRecreated = (id: ID) =>
     recreated.near(id).some((letters) => covers(letters, id));
 
+  const isMarked = (id: ID) =>
+    marked.near(id).some((letters) => covers(letters, id));
+
+  /** Marks a letter as erased, with every copy that moves made of it. */
+  const mark = (letter: ID) => {
+    const rest = [letter];
+    for (let id = rest.pop(); id && !isOverworked(); id = rest.pop()) {
+      if (isMarked(id)) continue;
+      marked.add(id, 1, null);
+      hasMarks = true;
+      for (const move of movesFrom.near(id)) {
+        if (!covers(move, id) || move.value.isRestored) continue;
+        rest.push(idAt(move.value.to, id.clock - move.start));
+      }
+    }
+  };
+
   /** Someone deleted the letter itself, rather than moving it or replacing the row around it. */
   const isErased = (id: ID) =>
-    isDeleted(erased, id) && linksFrom(id).length === 0 && !wasHomeless(id);
+    isMarked(id) ||
+    (isDeleted(erased, id) && linksFrom(id).length === 0 && !wasHomeless(id));
 
-  const add = (entry: Move | Homeless) => {
+  const add = (entry: Move | Mark) => {
     const { from, length } = entry;
-    if (entry.kind === 'homeless') {
-      homeless.add(from, length, null);
+    if (!('to' in entry)) {
+      if (entry.kind === 'homeless') homeless.add(from, length, null);
+      if (entry.kind === 'erased') {
+        for (let i = 0; i < length && !isOverworked(); i++) mark(idAt(from, i));
+      }
       return;
     }
     known.push(entry);
-    movesFrom.add(from, length, entry.to);
+    const isRestored = entry.kind === 'restored';
+    movesFrom.add(from, length, { to: entry.to, isRestored });
+    if (hasMarks && !isRestored) {
+      for (let i = 0; i < length && !isOverworked(); i++) {
+        if (isMarked(idAt(from, i))) mark(idAt(entry.to, i));
+      }
+    }
     // What undo brought back stays where it was, so it goes along with its neighbors as typed letters do.
     if (entry.kind === 'move') movesTo.add(entry.to, length, from);
     else if (rowOf(doc, from) !== rowOf(doc, entry.to)) {
@@ -140,30 +178,22 @@ export function createMoveIndex(doc: Doc) {
     }
   };
 
-  /** The letters of a new move that a crossing edit moved somewhere else, and the copies of those it deleted. */
-  const findCrossed = (
-    { kind, from, to, length }: Move,
+  /**
+   * The letters of a stretch that someone else erased before this edit. The edit itself can delete the letter too, as
+   * a move does.
+   */
+  const findErased = (
+    { from, length }: Stretch,
     { deleteSet }: Transaction
   ) => {
-    const moved: ID[] = [];
-    const deleted: ID[] = [];
+    const letters: ID[] = [];
     for (let i = 0; i < length && !isOverworked(); i++) {
-      const letter = idAt(from, i);
-      const copy = idAt(to, i);
-      const links = linksFrom(letter);
-      if (links.some((link) => !compareIDs(link, copy))) {
-        moved.push(letter);
-      } else if (
-        kind === 'move' &&
-        links.length === 0 &&
-        isErased(letter) &&
-        !isDeleted(deleteSet, letter)
-      ) {
-        // The move itself deletes `letter`. A deletion from before it is someone else's.
-        deleted.push(copy);
+      const id = idAt(from, i);
+      if (isErased(id) && !isMarked(id) && !isDeleted(deleteSet, id)) {
+        letters.push(id);
       }
     }
-    return { moved, deleted };
+    return letters;
   };
 
   /** Every place a letter was at before, the last one first. */
@@ -183,6 +213,35 @@ export function createMoveIndex(doc: Doc) {
       }
     }
     return origins;
+  };
+
+  /** The letters of a new move that a crossing edit moved somewhere else. */
+  const findCrossed = ({ from, to, length }: Move) => {
+    const moved: ID[] = [];
+    for (let i = 0; i < length && !isOverworked(); i++) {
+      const letter = idAt(from, i);
+      const copy = idAt(to, i);
+      if (linksFrom(letter).some((link) => !compareIDs(link, copy))) {
+        moved.push(letter);
+      }
+    }
+    return moved;
+  };
+
+  /** The letters of these entries that someone erased, though a copy is still there. */
+  const findLeft = (entries: (Move | Mark)[]) => {
+    const letters: ID[] = [];
+    for (const { from, length } of entries) {
+      for (let i = 0; i < length && !isOverworked(); i++) {
+        const id = idAt(from, i);
+        if (!isMarked(id)) continue;
+        const { places } = placesOf(id) ?? { places: [] };
+        if (places.some((one) => isMarked(one) && isLive(doc, one))) {
+          letters.push(id);
+        }
+      }
+    }
+    return letters;
   };
 
   /**
@@ -267,24 +326,37 @@ export function createMoveIndex(doc: Doc) {
     settle,
     findBefore,
 
-    /** Reads the entries this transaction added. Returns the letters that a crossing edit also touched. */
+    /**
+     * Reads the entries this transaction added. Returns the letters that crossing edits moved to different places and
+     * those that one erased and another moved. `erased` has the letters of which nobody has recorded yet that they are.
+     */
     learn(transaction: Transaction) {
       // The repairs of an edit share its limit, since each one can set off the next.
       if (transaction.origin !== REPAIR) work.steps = 0;
       // Nothing of this client's can cross what a document held when it was opened.
       const canCross = transaction.beforeState.size > 0;
+      // This client records what it deletes right after it, so its own entry crosses nothing.
+      const canErase = canCross && !transaction.local;
       const moved: ID[] = [];
-      const deleted: ID[] = [];
-      for (const entry of readNewEntries(transaction)) {
-        // Before the move is added, since a letter that has a link no longer counts as erased.
-        if (canCross && entry.kind !== 'homeless') {
-          const crossed = findCrossed(entry, transaction);
-          for (const id of crossed.moved) moved.push(id);
-          for (const id of crossed.deleted) deleted.push(id);
+      const erased: ID[] = [];
+      const entries = readNewEntries(transaction);
+      for (const entry of entries) {
+        // Before the entry is added, since a letter that has one no longer counts as erased.
+        if (canErase && (entry.kind === 'move' || entry.kind === 'homeless')) {
+          for (const id of findErased(entry, transaction)) {
+            erased.push(id);
+            mark(id);
+          }
+        }
+        if (canCross && 'to' in entry) {
+          for (const id of findCrossed(entry)) moved.push(id);
         }
         add(entry);
       }
-      return isOverworked() ? { moved: [], deleted: [] } : { moved, deleted };
+      const deleted = canCross && hasMarks ? findLeft(entries) : [];
+      return isOverworked()
+        ? { moved: [], deleted: [], erased: [] }
+        : { moved, deleted, erased };
     },
   };
 }
