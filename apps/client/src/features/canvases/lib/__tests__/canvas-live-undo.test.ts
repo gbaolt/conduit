@@ -145,6 +145,24 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     expect(an.rows()).toEqual(['ab', 'c', 'de', 'fg']);
   });
 
+  it('brings back a removed row that someone else had taken text out of', async () => {
+    const people = await twoPeople(['xy', 'abcd'], [1, 1], ids);
+    const { an, binh, meet } = people;
+    binh.caret(1, 1);
+    await binh.enter();
+    await meet();
+    an.caret(1, 1);
+    await an.backspace();
+    await an.backspace();
+    await meet();
+    expect(an.rows()).toEqual(['xy', 'bcd']);
+    await an.undo();
+    an.caret(1, 2);
+    await an.type('X');
+    expect((await meet()).join('')).toBe('xyabXcd');
+    expect(an.errors).toEqual([]);
+  });
+
   it('shows a letter once when a redone Enter takes it along', async () => {
     const people = await twoPeople(['abc', 'defgh'], [1, 0], ids);
     const { server, an, binh, meet } = people;

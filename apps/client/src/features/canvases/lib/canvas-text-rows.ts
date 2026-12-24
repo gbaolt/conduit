@@ -322,6 +322,22 @@ export function splitRow(letter: ID, gone: ID, transaction: Transaction) {
   return links;
 }
 
+/**
+ * Takes out each text node this client just added right after the text of a like one, whose letters then count as its
+ * own. Lexical joins two such nodes by itself, and the binding cannot follow that for nodes that came in one edit.
+ */
+export function joinNewNodes(transaction: Transaction) {
+  for (const item of insertedBy(transaction.doc.clientID, transaction)) {
+    if (item.deleted || !isTextNode(item)) continue;
+    let left = item.left;
+    while (left && (left.deleted || textOf(left) !== null)) left = left.left;
+    if (!left || !isTextNode(left)) continue;
+    if (hasSameAttributes(attributesOf(left), attributesOf(item))) {
+      removeItem(item, transaction);
+    }
+  }
+}
+
 /** What `tidyRows` took out of the rows. */
 export type Untidy = { letters: Stretch[]; nodes: Stretch[] };
 

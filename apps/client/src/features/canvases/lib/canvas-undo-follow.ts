@@ -32,6 +32,7 @@ import {
   isLive,
   isTextNode,
   itemsFrom,
+  joinNewNodes,
   offsetOf,
   PLAIN_TEXT,
   removeItem,
@@ -603,6 +604,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       moved.push(...within(transaction, () => bringRest(own, transaction)));
       restoring = [];
       tidyRows(transaction);
+      joinNewNodes(transaction);
       // Yjs sorted these before, and looks them up by halves.
       for (const stretches of transaction.deleteSet.clients.values()) {
         stretches.sort((a, b) => a.clock - b.clock);
