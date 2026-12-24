@@ -1,5 +1,7 @@
 import {
+  ContentString,
   ContentType,
+  createID,
   createSnapshot,
   decodeUpdate,
   encodeSnapshot,
@@ -36,7 +38,45 @@ export function encodeDeletions(deletions: Deletions) {
   return Uint8Array.from([0, ...snapshot.subarray(0, -1)]);
 }
 
-/** Whether a row or a text node starts here. A cut anywhere else could leave a text node without its letters. */
+/**
+ * Cuts a text, or a list of values, into items of at most `maxBytes`. Each one after the first follows the last
+ * letter of the one before it, as if it was typed there. A single value can stay larger.
+ */
+function* cutItem(
+  item: Item,
+  maxBytes: number
+): Generator<{ item: Item; bytes: Uint8Array }> {
+  const encoder = new UpdateEncoderV1();
+  item.write(encoder, 0);
+  const bytes = encoder.toUint8Array();
+  const { id, content } = item;
+  let half = Math.floor(item.length / 2);
+  // Yjs replaces both halves of a surrogate pair that is cut.
+  if (
+    content instanceof ContentString &&
+    /[\uD800-\uDBFF]/.test(content.str[half - 1] ?? '')
+  )
+    half--;
+  if (bytes.byteLength <= maxBytes || half === 0 || !item.countable) {
+    yield { item, bytes };
+    return;
+  }
+  const rest = new Item(
+    createID(id.client, id.clock + half),
+    null,
+    createID(id.client, id.clock + half - 1),
+    null,
+    item.rightOrigin,
+    item.parent,
+    item.parentSub,
+    content.splice(half)
+  );
+  item.length = half;
+  yield* cutItem(item, maxBytes);
+  yield* cutItem(rest, maxBytes);
+}
+
+/** Whether a row or a text node starts here. A cut in front of its first letters would leave it without any. */
 const startsNode = (struct: unknown) =>
   struct instanceof Item &&
   struct.content instanceof ContentType &&
@@ -45,8 +85,8 @@ const startsNode = (struct: unknown) =>
 
 /**
  * Cuts an update of one client into smaller ones, to apply in order. The deletions come last. If the rest never
- * arrives, others see some new rows next to the old ones, and nothing is lost. Null when a part would still be too
- * large, as with one text of that size.
+ * arrives, others see some new text next to the old one, and nothing is lost. Null when a part would still be too
+ * large.
  */
 export function splitUpdate(update: Uint8Array, maxBytes: number) {
   const { structs, ds } = decodeUpdate(update);
@@ -59,23 +99,33 @@ export function splitUpdate(update: Uint8Array, maxBytes: number) {
     size: number;
     items: Uint8Array[];
   };
+  const room = maxBytes - HEADER_BYTES;
   const nodes: Part[] = [];
   for (const struct of structs) {
     if (struct.id.client !== client) return null;
-    const encoder = new UpdateEncoderV1();
-    struct.write(encoder, 0);
-    const item = encoder.toUint8Array();
-    if (nodes.length === 0 || startsNode(struct)) {
-      nodes.push({ clock: struct.id.clock, count: 0, size: 0, items: [] });
+    const pieces: { clock: number; bytes: Uint8Array }[] = [];
+    if (struct instanceof Item) {
+      // Half the room leaves the other half for the text node in front of the first letters.
+      for (const { item, bytes } of cutItem(struct, room / 2)) {
+        pieces.push({ clock: item.id.clock, bytes });
+      }
+    } else {
+      const encoder = new UpdateEncoderV1();
+      struct.write(encoder, 0);
+      pieces.push({ clock: struct.id.clock, bytes: encoder.toUint8Array() });
     }
-    const node = nodes.at(-1)!;
-    node.count++;
-    node.size += item.byteLength;
-    node.items.push(item);
+    pieces.forEach(({ clock, bytes }, i) => {
+      if (nodes.length === 0 || i > 0 || startsNode(struct)) {
+        nodes.push({ clock, count: 0, size: 0, items: [] });
+      }
+      const node = nodes.at(-1)!;
+      node.count++;
+      node.size += bytes.byteLength;
+      node.items.push(bytes);
+    });
   }
 
   const parts: Part[] = [];
-  const room = maxBytes - HEADER_BYTES;
   for (const node of nodes) {
     if (node.size > room) return null;
     const last = parts.at(-1);

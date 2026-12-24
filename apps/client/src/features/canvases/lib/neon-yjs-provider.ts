@@ -623,9 +623,13 @@ export function createNeonYjsProvider({
         peerListeners.delete(listener);
       };
     },
-    seed(write: () => void) {
-      if (outbox) outbox.seed(write);
-      else write();
+    seed(write: () => void, onStored: () => void = () => {}) {
+      if (outbox) {
+        outbox.seed(write, onStored);
+        return;
+      }
+      write();
+      onStored();
     },
   };
   const remoteEdits = createRemoteEdits({

@@ -446,7 +446,8 @@ export class PrismaCanvasesRepository implements CanvasesRepository {
               ORDER BY "id" LIMIT ${YJS_COMPACTION_BATCH_ROWS}
             ), prefix AS (
               SELECT "id",
-                sum("size") OVER (ORDER BY "id") AS "bytes",
+                -- The first row always folds, since a seed can be larger than a whole batch.
+                sum("size") OVER (ORDER BY "id") - first_value("size") OVER (ORDER BY "id") AS "bytes",
                 max("createdAt") OVER (ORDER BY "id") AS "newest"
               FROM candidates
             )

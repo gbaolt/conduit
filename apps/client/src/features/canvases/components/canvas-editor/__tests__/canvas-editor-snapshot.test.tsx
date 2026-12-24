@@ -442,12 +442,12 @@ it('saves nothing from an editor whose seed lost to another one', async () => {
       rejectSeed = () => reject(new ORPCError('already_seeded'));
     });
   await openCanvas();
-  await pass(50);
-  await writeRow('mine');
+  // What someone types before the server has the seed would go with it.
+  expect(editor).toBeNull();
   server.append = append;
   server.snapshot = 'the seed that won';
   rejectSeed();
-  await settle();
+  await pass(SNAPSHOT_DELAY_MS);
   expect(server.snapshot).toBe('the seed that won');
 });
 

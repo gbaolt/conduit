@@ -137,7 +137,11 @@ export function CanvasEditorLive({
           abandonedRef.current = true;
           onReopen();
         },
-        onDenied: setDeniedReason,
+        onDenied: (reason) => {
+          setDeniedReason(reason);
+          // A refused seed still shows what the canvas holds.
+          setSeeded(true);
+        },
         onDiverged: onReopen,
         onEditorError: (error) => {
           abandonedRef.current = true;
@@ -171,11 +175,19 @@ export function CanvasEditorLive({
       .mutateAsync({ canvasId: canvas.id })
       .then((result) => {
         // Another client's seed can arrive over the stream while the claim is in flight.
-        if (!result.claimed || root.length > 0) return;
-        provider.seed(() => seedCanvas(editor, result, names));
+        if (!result.claimed || root.length > 0) {
+          setSeeded(true);
+          return;
+        }
+        provider.seed(
+          () => seedCanvas(editor, result, names),
+          () => setSeeded(true)
+        );
       })
-      .catch((error: Error) => toast.error(error.message))
-      .finally(() => setSeeded(true));
+      .catch((error: Error) => {
+        toast.error(error.message);
+        setSeeded(true);
+      });
   });
 
   useEffect(() => {
