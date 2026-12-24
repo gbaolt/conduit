@@ -310,3 +310,28 @@ describe.each(clientIds)(
     });
   }
 );
+
+describe.each(clientIds)(
+  'a row that one person splits while the other joins it to the one above (%i, %i)',
+  (...ids) => {
+    it.each([true, false])(
+      'stays below an Enter in the row above, first person splits: %s',
+      async (isFirst) => {
+        const { an, binh, meet } = await twoPeople(
+          ['abcde', 'fghij'],
+          [1, 2],
+          ids
+        );
+        const [splitter, joiner] = isFirst ? [an, binh] : [binh, an];
+        await splitter.enter();
+        joiner.caret(1, 0);
+        await joiner.backspace();
+        joiner.caret(0, 3);
+        await joiner.enter();
+        await meet();
+        expect(an.rows()).toEqual(['abc', 'defg', 'hij']);
+        expect(binh.rows()).toEqual(an.rows());
+      }
+    );
+  }
+);

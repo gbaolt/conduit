@@ -468,9 +468,9 @@ const hasText = (row: XmlText) =>
   [...textItems(row)].some(({ deleted }) => !deleted);
 
 /**
- * Rows with text that got in front of a row that someone else's Enter split off, the other side of `findOvertaken`.
- * The order check would move only their letters, into the row above, and leave the row blank. `originsOf` tells where a
- * letter was before.
+ * This client's rows with text that got in front of a row that someone else's Enter split off, the other side of
+ * `findOvertaken`. The order check would move only their letters, into the row above, and leave the row blank.
+ * `originsOf` tells where a letter was before.
  */
 export function findOvertaking(
   transaction: Transaction,
@@ -479,23 +479,23 @@ export function findOvertaking(
   const { doc } = transaction;
   const found: Overtaking[] = [];
   // A split leaves the row there, though a break that was undone and redone has deleted rows in between. A row that is
-  // gone was made into another kind, such as a list.
-  const isStillThere = (id: ID | null) => {
+  // gone was made into another kind, such as a list, or joined to the one above.
+  const findSource = (id: ID | null) => {
     for (let at = id; at; ) {
       const row = getItem(doc.store, at);
-      if (!(row instanceof Item)) return false;
-      if (!row.deleted) return true;
+      if (!(row instanceof Item)) return null;
+      if (!row.deleted) return rowIn(row);
       at = row.origin;
     }
-    return false;
+    return null;
   };
   for (const client of doc.store.clients.keys()) {
     for (const split of insertedBy(client, transaction)) {
       const { origin, rightOrigin } = split;
       const own = rowIn(split);
       const above = own && origin && getItem(doc.store, origin);
-      const source = above instanceof Item ? rowIn(above) : null;
-      if (!own || !source || !isStillThere(origin)) continue;
+      const source = own && findSource(origin);
+      if (!own || !source) continue;
       const holdsSource = (row: XmlText) =>
         [...textItems(row)].some(({ id }) =>
           originsOf(id).some((from) => rowOf(doc, from) === source)
@@ -507,6 +507,7 @@ export function findOvertaking(
         if (!item.deleted) rows.unshift(item);
         first = item;
       }
+      if (rows.some(({ id }) => id.client !== doc.clientID)) continue;
       // Someone who saw the split would have put their row in front of it on purpose.
       const isCrossing =
         first &&

@@ -228,10 +228,9 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       stranded.push(...findCircled(transaction));
       if (transaction.origin !== REPAIR) {
         unsettled.overtaken.push(...findOvertaken(transaction, index.isCopy));
-        for (const one of findOvertaking(transaction, index.originsOf)) {
-          const isOwn = one.rows.every(({ id }) => id.client === doc.clientID);
-          if (isOwn) unsettled.overtaking.push(one);
-        }
+        unsettled.overtaking.push(
+          ...findOvertaking(transaction, index.originsOf)
+        );
         order.doubt(findUnplaced(transaction, index, order.isDoubted));
       }
       if (followCaret(stranded, transaction)) {
