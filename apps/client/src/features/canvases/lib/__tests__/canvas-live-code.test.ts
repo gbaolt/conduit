@@ -15,6 +15,7 @@ import { tokenizer } from '@/components/editor/plugins/code-highlight-plugin';
 import { clientIds, createServer, openCanvas, settle } from './canvas-editors';
 
 const CODE = 'const total = price * count;';
+const LONG_CODE = 'const total = price * count + tax("a b", 12); // note';
 
 const setUp = (editor: LexicalEditor) =>
   void registerCodeHighlighting(editor, tokenizer);
@@ -51,7 +52,7 @@ const nodesOf = ({ binding }: ReturnType<typeof openCanvas>) =>
       .map((node) => node.getTextContent())
   );
 
-async function twoInCode(ids: [number, number]) {
+async function twoInCode(ids: [number, number], text = CODE) {
   const server = createServer();
   const an = openCanvas(server, 'an', ids[0], { setUp });
   const binh = openCanvas(server, 'binh', ids[1], { setUp });
@@ -61,7 +62,7 @@ async function twoInCode(ids: [number, number]) {
     () => {
       const block = $createCodeNode('javascript');
       $getRoot().append(block);
-      block.selectStart().insertText(CODE);
+      block.selectStart().insertText(text);
     },
     { discrete: true }
   );
@@ -85,13 +86,40 @@ const cases: [
   [[11, '"'], [20, '"'], 'const total" = price "* count;'],
 ];
 
+/** Each of these moves as many old letters on one side of the crossing as on the other. */
+const evenCases: typeof cases = [
+  [
+    [29, '`'],
+    [38, ' '],
+    'const total = price * count +` tax("a b ", 12); // note',
+  ],
+  [
+    [24, '7'],
+    [14, '`'],
+    'const total = `price * co7unt + tax("a b", 12); // note',
+  ],
+  [
+    [25, 'x'],
+    [17, '// '],
+    'const total = pri// ce * couxnt + tax("a b", 12); // note',
+  ],
+  [
+    [16, '/*'],
+    [25, 'x'],
+    'const total = pr/*ice * couxnt + tax("a b", 12); // note',
+  ],
+];
+
 describe.each(clientIds)(
   'two edits that cross in a code block (%i, %i)',
   (...ids) => {
-    it.each(cases)(
+    it.each([
+      ...cases.map((one) => [...one, CODE] as const),
+      ...evenCases.map((one) => [...one, LONG_CODE] as const),
+    ])(
       'keeps the code in order for %j and %j',
-      async (first, second, merged) => {
-        const { server, an, binh } = await twoInCode(ids);
+      async (first, second, merged, text) => {
+        const { server, an, binh } = await twoInCode(ids, text);
         server.hold();
         typeAt(an, first[0], first[1]);
         typeAt(binh, second[0], second[1]);

@@ -1,8 +1,10 @@
 import {
   type ContentType,
   createDeleteSet,
+  createID,
   type Doc,
   getItem,
+  getState,
   type ID,
   isDeleted,
   Item,
@@ -34,6 +36,8 @@ type Run = {
   now: Stretch[];
   row: XmlText | null;
   length: number;
+  /** How many of them were not typed by an edit that also moved text. */
+  weight: number;
   /** How many letters are in front of them now. */
   rank: number;
   isMisplaced: boolean;
@@ -118,11 +122,11 @@ const lengthOf = (row: XmlText | null) => {
  * counts for more than any other, since moving it would take a row break away.
  */
 function markMisplaced(runs: Run[]) {
-  const total = runs.reduce((sum, { length }) => sum + length, 0);
+  const total = runs.reduce((sum, { weight }) => sum + weight, 0);
   const best: { weight: number; before: number }[] = [];
   let last = 0;
-  runs.forEach(({ rank, length, row }, i) => {
-    const own = length === lengthOf(row) ? total + length : length;
+  runs.forEach(({ rank, length, weight, row }, i) => {
+    const own = length === lengthOf(row) ? total + weight : weight;
     let before = -1;
     for (let j = 0; j < i; j++) {
       if (runs[j]!.rank > rank) continue;
@@ -142,6 +146,27 @@ function markMisplaced(runs: Run[]) {
  */
 export function createOrderKeeper(doc: Doc, index: MoveIndex) {
   const root = doc.get('root', XmlText);
+
+  /**
+   * Whether someone typed this letter in an edit that also wrote old text again, as the code highlighter does. The
+   * people whose edits crossed that one do not have the letter in their order. If it counted, each side could pick
+   * other text to put back.
+   */
+  const isAdded = (letter: ID) => {
+    const isFirst = (id: ID) => index.originsOf(id).length === 0;
+    const first = [letter, ...index.originsOf(letter)].find(isFirst);
+    if (!first) return false;
+    for (const step of [-1, 1]) {
+      for (let clock = first.clock + step; clock >= 0; clock += step) {
+        const id = createID(first.client, clock);
+        if (clock >= getState(doc.store, id.client)) break;
+        const item = getItem(doc.store, id);
+        if (!(item instanceof Item) || textOf(item) === null) break;
+        if (!isFirst(id)) return true;
+      }
+    }
+    return false;
+  };
 
   /**
    * Where the letters of `order` are now. Letters that crossed a move that was meant to change the order are left out.
@@ -192,6 +217,7 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
           now: [now],
           row,
           length: now.length,
+          weight: 0,
           rank,
           isMisplaced: false,
         });
@@ -199,6 +225,11 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     }
     if (runs.every(({ rank }, i) => i === 0 || rank > runs[i - 1]!.rank)) {
       return [];
+    }
+    for (const run of runs) {
+      run.weight = toLetters(run.now).filter(
+        ({ from }) => !isAdded(from)
+      ).length;
     }
     markMisplaced(runs);
     return runs;
