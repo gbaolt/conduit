@@ -11,7 +11,8 @@ export type YjsBatchResult = 'sent' | 'seedRejected' | { refused: string };
 
 export type YjsOutboxStatus = 'connected' | 'disconnected';
 
-type PendingUpdate = { update: Uint8Array; seed: boolean };
+/** What one step of code changed, such as an edit and the record of what it moved. */
+type PendingEdit = { updates: Uint8Array[]; seed: boolean };
 
 const FLUSH_MS = 50;
 /** One failed attempt can be a blip, so only a second one in a row pauses the editor. */
@@ -52,8 +53,9 @@ export function createYjsOutbox({
   onSeedRejected: () => void;
   onRefused: (reason: string) => void;
 }) {
-  let pending: PendingUpdate[] = [];
-  const queue: YjsBatch[] = [];
+  let pending: PendingEdit[] = [];
+  let current: PendingEdit | null = null;
+  let queue: YjsBatch[] = [];
   let sending = false;
   let seeding = false;
   let failures = 0;
@@ -81,11 +83,12 @@ export function createYjsOutbox({
       let size = 0;
       let count = 0;
       while (count < pending.length && pending[count]!.seed === seed) {
-        size += pending[count]!.update.byteLength;
+        for (const { byteLength } of pending[count]!.updates)
+          size += byteLength;
         if (count > 0 && size > CANVAS_YJS_UPDATE_MAX_BYTES) break;
         count++;
       }
-      const updates = pending.slice(0, count).map((entry) => entry.update);
+      const updates = pending.slice(0, count).flatMap((edit) => edit.updates);
       pending = pending.slice(count);
       const update = updates.length === 1 ? updates[0]! : mergeUpdates(updates);
       if (update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
@@ -122,7 +125,8 @@ export function createYjsOutbox({
           refuse(result.refused);
           return;
         }
-        queue.shift();
+        // A page hide can have merged this batch into the one that now heads the queue.
+        if (queue[0] === batch) queue.shift();
         if (queue.length > 0) sendHead();
         else if (pending.length > 0) flush();
         else if (closed) stop();
@@ -146,7 +150,7 @@ export function createYjsOutbox({
   const flush = () => {
     clearTimeout(flushTimer);
     flushTimer = undefined;
-    if (sending || queue.length > 0) return;
+    if (stopped || sending || queue.length > 0) return;
     if (formBatches()) sendHead();
   };
 
@@ -157,29 +161,52 @@ export function createYjsOutbox({
 
   const onUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === remoteOrigin) return;
-    pending.push({ update, seed: seeding });
+    if (current && current === pending.at(-1) && current.seed === seeding) {
+      current.updates.push(update);
+    } else {
+      current = { updates: [update], seed: seeding };
+      pending.push(current);
+      queueMicrotask(() => {
+        current = null;
+      });
+    }
     if (!sending && queue.length === 0) {
       if (seeding) schedule();
-      else flush();
+      // Not at once, so an edit and the record of what it moved go out together.
+      else queueMicrotask(flush);
     }
   };
 
   /**
-   * Sends the unconfirmed batches again with `keepalive`, so they can land after the page unloads. The
-   * queue keeps them, since a page restored from the back-forward cache never unloaded. Nothing past an
-   * unconfirmed seed goes, because a rejected seed means the later edits build on a doc that lost.
+   * Sends the unconfirmed edits again with `keepalive`, so they can land after the page unloads. They go as
+   * one batch that starts at the oldest, because the server may store requests in any order, and a row that
+   * lands without the one before it deletes text on every other screen and inserts nothing. Edits past the
+   * `keepalive` limit wait in the queue, which a page restored from the back-forward cache sends on.
+   *
+   * A seed is never merged and nothing past it goes, because a rejected seed means the later edits build on
+   * a doc that lost.
    */
   const flushOnPageHide = () => {
     clearTimeout(flushTimer);
     flushTimer = undefined;
     if (!formBatches()) return;
-    const seedAt = queue.findIndex((batch) => batch.seed);
-    const sendable = seedAt === -1 ? queue : queue.slice(0, seedAt + 1);
-    for (const batch of sendable) {
-      void send(batch, {
-        keepalive: batch.update.byteLength < KEEPALIVE_MAX_BYTES,
-      }).catch(() => undefined);
+    let batch = queue[0];
+    if (!batch) return;
+    let size = batch.update.byteLength;
+    let count = 1;
+    while (!batch.seed && count < queue.length && !queue[count]!.seed) {
+      size += queue[count]!.update.byteLength;
+      if (size >= KEEPALIVE_MAX_BYTES) break;
+      count++;
     }
+    if (count > 1) {
+      const updates = queue.slice(0, count).map((entry) => entry.update);
+      batch = { batchId: crypto.randomUUID(), update: mergeUpdates(updates) };
+      queue = [batch, ...queue.slice(count)];
+    }
+    void send(batch, {
+      keepalive: batch.update.byteLength < KEEPALIVE_MAX_BYTES,
+    }).catch(() => undefined);
     sendHead();
   };
 
