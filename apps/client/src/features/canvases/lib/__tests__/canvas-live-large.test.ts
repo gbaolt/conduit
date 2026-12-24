@@ -93,14 +93,15 @@ describe.each(clientIds)(
     });
 
     it('keeps one copy when two people press Enter at the same place', async () => {
-      const { an, binh, meet } = await twoPeople([`a${large}`], [0, 1], ids);
+      const text = 'many words '.repeat(14_000);
+      const { an, binh, meet } = await twoPeople([`a${text}`], [0, 1], ids);
       await an.enter();
       await binh.enter();
-      expectText(await meet(), ['a', large]);
+      expectText(await meet(), ['a', text]);
       await an.undo();
       an.undoManager.redo();
       await settle();
-      expectText(await meet(), ['a', large]);
+      expectText(await meet(), ['a', text]);
     });
   },
   TIMEOUT
