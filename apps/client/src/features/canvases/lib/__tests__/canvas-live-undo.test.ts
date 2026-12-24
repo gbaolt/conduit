@@ -79,6 +79,40 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     }
   );
 
+  it.each(['an', 'binh'] as const)(
+    'breaks the row again when both undid a break at one place and one redoes it (%s)',
+    async (name) => {
+      const people = await twoPeople(['abcde'], [0, 1], ids);
+      await people.an.enter();
+      await people.binh.enter();
+      await people.meet();
+      people.server.hold();
+      await bothUndo(people, 'crossing');
+      expect(await people.meet()).toEqual(['abcde']);
+      people[name].undoManager.redo();
+      await settle();
+      expect(await people.meet()).toEqual(['a', 'bcde']);
+    }
+  );
+
+  it('shows a letter once when a redone Enter takes it along', async () => {
+    const people = await twoPeople(['abc', 'defgh'], [1, 0], ids);
+    const { server, an, binh, meet } = people;
+    await binh.enter();
+    await binh.type('L');
+    an.caret(1, 5);
+    await an.type('M');
+    await binh.undo();
+    server.deliver('binh');
+    await settle();
+    binh.undoManager.redo();
+    await settle();
+    const rows = binh.rows();
+    expect(rows.join('').split('M')).toHaveLength(2);
+    await binh.type('N');
+    expect((await meet()).join('').split('M')).toHaveLength(2);
+  });
+
   it.each(moments)(
     'brings text back once when both deleted it and both undo that (%s)',
     async (moment) => {

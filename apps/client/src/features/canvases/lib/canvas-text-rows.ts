@@ -40,6 +40,18 @@ export function attributesOf({ content }: Item) {
     : PLAIN_TEXT;
 }
 
+/** Whether Lexical would join two text nodes with these attributes when nothing is between them. */
+export const hasSameAttributes = (
+  some: [string, unknown][],
+  others: [string, unknown][]
+) => {
+  const values = new Map(others);
+  return (
+    some.length === others.length &&
+    some.every(([key, value]) => values.get(key) === value)
+  );
+};
+
 export const PLAIN_TEXT: [string, unknown][] = [
   ['__type', 'text'],
   ['__format', 0],
@@ -159,7 +171,8 @@ const isEmpty = (row: XmlText): boolean =>
     return type instanceof YMap || (type instanceof XmlText && isEmpty(type));
   });
 
-const indexIn = (row: XmlText, target: Item) => {
+/** Where an item is in its row, or a row among its siblings. */
+export const indexIn = (row: XmlText, target: Item) => {
   let index = 0;
   for (let item = row._start; item && item !== target; item = item.right) {
     if (!item.deleted) index += item.length;
@@ -253,6 +266,15 @@ export function tidyRows(transaction: Transaction): Untidy {
     for (let item = row._start; item; item = item.right) {
       if (item.deleted) continue;
       if (textOf(item) === null) {
+        if (
+          emptyNode &&
+          isTextNode(item) &&
+          hasSameAttributes(attributesOf(emptyNode), attributesOf(item))
+        ) {
+          // Lexical joins two like nodes into the first. Removing the first here would leave neither.
+          remove(item, removed.nodes);
+          continue;
+        }
         if (emptyNode) remove(emptyNode, removed.nodes);
         hasNode = isTextNode(item);
         emptyNode = hasNode ? item : null;
