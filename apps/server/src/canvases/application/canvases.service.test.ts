@@ -2015,7 +2015,18 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     ).toBeLessThan(4_000_000);
   });
 
-  it('keeps the watermark fixed when a higher update id commits before a lower one', async () => {
+  it('keeps the watermark fixed when a higher update id commits before a lower one', async ({
+    skip,
+  }) => {
+    const [backend] = await prisma.$queryRaw<{ type: string }[]>`
+      SELECT "backend_type" AS "type" FROM pg_stat_activity
+      WHERE "pid" = pg_backend_pid()
+    `;
+    // PGlite reports this type. It has one session, so nothing else can run while the lower append stays open.
+    skip(
+      backend?.type === 'standalone backend',
+      'needs two database sessions, and this database has only one'
+    );
     const canvas = await service.create(owner, {});
     const { clientId, updates } = textUpdates(2);
     const [fill, next] = updates;
