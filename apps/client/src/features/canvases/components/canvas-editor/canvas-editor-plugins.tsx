@@ -70,13 +70,14 @@ export function CanvasEditorPlugins({
 }) {
   return (
     <>
-      <LazyCodeHighlightPlugin />
       <CodeBlockPlugin />
       <LayoutPlugin />
       <CalloutPlugin />
       <TogglePlugin />
       {canvas.access.edit && (
         <>
+          {/* It writes the colors into the document. A viewer reads the ones writers stored, and cannot send its own. */}
+          <LazyCodeHighlightPlugin />
           <CanvasEditorMessagePaste />
           <CanvasEditorEditPlugins
             canvas={canvas}
