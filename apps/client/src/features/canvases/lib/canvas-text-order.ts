@@ -132,61 +132,54 @@ function markMisplaced(runs: Run[]) {
 }
 
 /**
- * Keeps letters in the order this person saw them in. A row break, a join and a change of format each write text again
- * somewhere else, and none of them changes the order. When two of them cross, Yjs orders the new text by who wrote it,
- * so what was in front can end up behind.
+ * Tells whether someone typed a letter in an edit that also wrote old text again, as the code highlighter does. The
+ * people whose edits crossed that one do not have the letter in their order. If it counted, each side could pick
+ * other text to put back. Yjs does not record which letters came in one edit, so letters that one client numbered in
+ * a row count as one.
  */
-export function createOrderKeeper(doc: Doc, index: MoveIndex) {
-  const root = doc.get('root', XmlText);
-
-  /**
-   * Tells whether someone typed a letter in an edit that also wrote old text again, as the code highlighter does. The
-   * people whose edits crossed that one do not have the letter in their order. If it counted, each side could pick
-   * other text to put back. Yjs does not record which letters came in one edit, so letters that one client numbered in
-   * a row count as one.
-   */
-  const createAddedCheck = () => {
-    const known = new Map<Item, boolean>();
-    const textAt = (client: number, clock: number) => {
-      if (clock < 0 || clock >= getState(doc.store, client)) return null;
-      const item = getItem(doc.store, createID(client, clock));
-      return item instanceof Item && wasText(item) ? item : null;
-    };
-    return (letter: ID) => {
-      const first = index.isCopy(letter)
-        ? index.originsOf(letter).find((id) => !index.isCopy(id))
-        : letter;
-      if (!first) return false;
-      const { client, clock } = first;
-      const text = textAt(client, clock);
-      if (!text) return false;
-      const answer = known.get(text);
-      if (answer !== undefined) return answer;
-      const run = [text];
-      const startOf = ({ id }: Item) => id.clock;
-      const endOf = ({ id, length }: Item) => id.clock + length;
-      for (let one = textAt(client, startOf(text) - 1); one; ) {
-        run.push(one);
-        one = textAt(client, startOf(one) - 1);
-      }
-      for (let one = textAt(client, endOf(text)); one; ) {
-        run.push(one);
-        one = textAt(client, endOf(one));
-      }
-      const hasCopy = run.some(({ id, length }) => index.hasCopy(id, length));
-      for (const one of run) known.set(one, hasCopy);
-      return hasCopy;
-    };
+function createAddedCheck(doc: Doc, index: MoveIndex) {
+  const known = new Map<Item, boolean>();
+  const textAt = (client: number, clock: number) => {
+    if (clock < 0 || clock >= getState(doc.store, client)) return null;
+    const item = getItem(doc.store, createID(client, clock));
+    return item instanceof Item && wasText(item) ? item : null;
   };
+  return (letter: ID) => {
+    const first = index.isCopy(letter)
+      ? index.originsOf(letter).find((id) => !index.isCopy(id))
+      : letter;
+    if (!first) return false;
+    const { client, clock } = first;
+    const text = textAt(client, clock);
+    if (!text) return false;
+    const answer = known.get(text);
+    if (answer !== undefined) return answer;
+    const run = [text];
+    const startOf = ({ id }: Item) => id.clock;
+    const endOf = ({ id, length }: Item) => id.clock + length;
+    for (let one = textAt(client, startOf(text) - 1); one; ) {
+      run.push(one);
+      one = textAt(client, startOf(one) - 1);
+    }
+    for (let one = textAt(client, endOf(text)); one; ) {
+      run.push(one);
+      one = textAt(client, endOf(one));
+    }
+    const hasCopy = run.some(({ id, length }) => index.hasCopy(id, length));
+    for (const one of run) known.set(one, hasCopy);
+    return hasCopy;
+  };
+}
+
+/** Compares an earlier order of letters with where they are now. */
+function createOrderComparison(doc: Doc, index: MoveIndex) {
+  const root = doc.get('root', XmlText);
 
   /**
    * Where the letters of `order` are now. Letters that crossed a move that was meant to change the order are left out.
    * Empty when all are in order.
    */
-  const compare = (
-    order: Stretch[],
-    follow: (letter: ID) => Stretch | null
-  ) => {
+  return (order: Stretch[], follow: (letter: ID) => Stretch | null) => {
     const ranks = new Map<Item, number>();
     let count = 0;
     for (const item of textItems(root)) {
@@ -237,7 +230,7 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     if (runs.every(({ rank }, i) => i === 0 || rank > runs[i - 1]!.rank)) {
       return [];
     }
-    const isAdded = createAddedCheck();
+    const isAdded = createAddedCheck(doc, index);
     for (const run of runs) {
       run.weight = toLetters(run.now).filter(
         ({ from }) => !isAdded(from)
@@ -246,6 +239,39 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     markMisplaced(runs);
     return runs;
   };
+}
+
+/** Letters right after this text that the order does not have. They were typed or brought back there. */
+function findFollowing(
+  doc: Doc,
+  { from, length }: Stretch,
+  known: Transaction['deleteSet']
+) {
+  const following: Stretch[] = [];
+  const last = idAt(from, length - 1);
+  const first = getItem(doc.store, last) as Item;
+  let start = last.clock - first.id.clock + 1;
+  for (const item of itemsFrom(first)) {
+    if (item.deleted) continue;
+    if (textOf(item) === null) break;
+    for (let i = start; i < item.length; i++) {
+      const letter = idAt(item.id, i);
+      if (isDeleted(known, letter)) return following;
+      following.push({ from: letter, length: 1 });
+    }
+    start = 0;
+  }
+  return following;
+}
+
+/**
+ * Keeps letters in the order this person saw them in. A row break, a join and a change of format each write text again
+ * somewhere else, and none of them changes the order. When two of them cross, Yjs orders the new text by who wrote it,
+ * so what was in front can end up behind.
+ */
+export function createOrderKeeper(doc: Doc, index: MoveIndex) {
+  const root = doc.get('root', XmlText);
+  const compare = createOrderComparison(doc, index);
 
   const findKept = (letter: ID) => {
     const { settled, length } = index.settleRun(letter);
@@ -359,28 +385,6 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     );
   };
 
-  /** Letters right after this text that the order does not have. They were typed or brought back there. */
-  const findFollowing = (
-    { from, length }: Stretch,
-    known: Transaction['deleteSet']
-  ) => {
-    const following: Stretch[] = [];
-    const last = idAt(from, length - 1);
-    const first = getItem(doc.store, last) as Item;
-    let start = last.clock - first.id.clock + 1;
-    for (const item of itemsFrom(first)) {
-      if (item.deleted) continue;
-      if (textOf(item) === null) break;
-      for (let i = start; i < item.length; i++) {
-        const letter = idAt(item.id, i);
-        if (isDeleted(known, letter)) return following;
-        following.push({ from: letter, length: 1 });
-      }
-      start = 0;
-    }
-    return following;
-  };
-
   /** The order before the remote edits that are being settled. */
   let current: Seen | null = null;
   /** Whether those edits or a repair since then moved letters. */
@@ -489,7 +493,7 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
         const row = rowOf(doc, beside)!;
         for (const { from, length } of [
           ...now,
-          ...findFollowing(lastNow, known),
+          ...findFollowing(doc, lastNow, known),
         ]) {
           const item = getItem(doc.store, from) as Item;
           const start = from.clock - item.id.clock;
