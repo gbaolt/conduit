@@ -478,15 +478,24 @@ export function findOvertaking(
 ) {
   const { doc } = transaction;
   const found: Overtaking[] = [];
+  // A split leaves the row there, though a break that was undone and redone has deleted rows in between. A row that is
+  // gone was made into another kind, such as a list.
+  const isStillThere = (id: ID | null) => {
+    for (let at = id; at; ) {
+      const row = getItem(doc.store, at);
+      if (!(row instanceof Item)) return false;
+      if (!row.deleted) return true;
+      at = row.origin;
+    }
+    return false;
+  };
   for (const client of doc.store.clients.keys()) {
     for (const split of insertedBy(client, transaction)) {
       const { origin, rightOrigin } = split;
       const own = rowIn(split);
       const above = own && origin && getItem(doc.store, origin);
-      // A row that is gone was made into another kind, such as a list, and not split.
-      const source =
-        above instanceof Item && !above.deleted ? rowIn(above) : null;
-      if (!own || !source) continue;
+      const source = above instanceof Item ? rowIn(above) : null;
+      if (!own || !source || !isStillThere(origin)) continue;
       const holdsSource = (row: XmlText) =>
         [...textItems(row)].some(({ id }) =>
           originsOf(id).some((from) => rowOf(doc, from) === source)

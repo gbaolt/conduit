@@ -327,3 +327,35 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     }
   );
 });
+
+describe.each(clientIds)(
+  'a row break that was undone and redone before others saw it (%i, %i)',
+  (...ids) => {
+    it.each([
+      [0, true],
+      [0, false],
+      [2, true],
+      [2, false],
+    ])(
+      'goes above the text typed below, split at %i, first person %s',
+      async (at, isFirst) => {
+        const { an, binh, meet } = await twoPeople(['abcdef'], [0, at], ids);
+        const [inside, atEnd] = isFirst ? [an, binh] : [binh, an];
+        inside.caret(0, at);
+        atEnd.caret(0, 6);
+        await inside.enter();
+        await atEnd.enter();
+        await atEnd.type('X');
+        await inside.undo();
+        inside.undoManager.redo();
+        await settle();
+        await meet();
+        expect(an.rows()).toEqual([
+          'abcdef'.slice(0, at),
+          'abcdef'.slice(at),
+          'X',
+        ]);
+      }
+    );
+  }
+);
