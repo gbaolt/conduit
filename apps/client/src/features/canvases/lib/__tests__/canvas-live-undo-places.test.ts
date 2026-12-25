@@ -201,4 +201,31 @@ describe.each(clientIds)('undo and redo in place (%i, %i)', (...ids) => {
       edits: [enter('an', 1, 2), bold('binh', 2, 0, 1)],
       rows: ['one two', 'en', '*d*'],
     }));
+
+  it('puts letters back inside a word that someone made bold at the same moment', async () => {
+    const people = await twoPeople(['one two three'], [0, 5], ids);
+    const { an, binh, meet } = people;
+    await run(an, bold('an', 0, 4, 3));
+    await run(binh, type('binh', 0, 5, 'XY'));
+    await meet();
+    const end = ['one *tXYwo* three'];
+    expect(formatted(an)).toEqual(end);
+
+    for (const round of [1, 2]) {
+      for (const { undoManager } of [an, binh]) {
+        undoManager.undo();
+        await settle();
+      }
+      expect([round, formatted(an)]).toEqual([round, ['one two three']]);
+      for (const { undoManager } of [an, binh]) {
+        undoManager.redo();
+        await settle();
+      }
+      expect([round, formatted(an), formatted(binh)]).toEqual([
+        round,
+        end,
+        end,
+      ]);
+    }
+  });
 });

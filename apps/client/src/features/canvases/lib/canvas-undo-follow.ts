@@ -674,7 +674,8 @@ export function createUndoFollower(
       let where = places.find(place);
       while (where?.left) {
         yield { id: where.left, end: where.leftEnd };
-        where = places.find(where.left);
+        if (where.before) yield { id: where.before, end: null };
+        where = places.find(where.before ?? where.left);
       }
     }
 
@@ -812,10 +813,15 @@ export function createUndoFollower(
         isTextNode(one) &&
         (compareIDs(one.id, held ? lastCopy(held) : null) ||
           hasSameAttributes(attributesOf(one), attributes));
-      const hasOwnNode = !isLike(node) && !isLike(next);
+      let before = left;
+      while (before && !isThere(before)) before = before.left;
+      const isInside =
+        where.isInside &&
+        [before, next].every((one) => one && textOf(one) !== null);
+      const hasOwnNode = !isInside && !isLike(node) && !isLike(next);
       if (hasOwnNode) {
         left = insertBehind(left, row, newNode(attributes), transaction);
-      } else if (!isLike(node)) {
+      } else if (!isInside && !isLike(node)) {
         left = next;
       }
       const text = itemsIn(letter, length, transaction).map(textOf).join('');
