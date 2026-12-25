@@ -225,6 +225,44 @@ describe.each(clientIds)('the order of letters (%i, %i)', (...ids) => {
       expect(an.rows()).toEqual(['one', 'two', text, 'tail']);
     }
   );
+
+  it.each([
+    ['its own text', ['end', 'tail']],
+    ['a joined row too', ['tail']],
+  ])(
+    'keeps a row that a split made below a split further left after a cut of %s',
+    async (_, rest) => {
+      const { server, an, binh, meet } = await twoPeople(
+        ['onetwo', 'end', 'tail'],
+        [0, 3],
+        ids
+      );
+      await an.enter();
+      if (rest.length === 1) {
+        await an.selectRow(2);
+        await an.backspace();
+      }
+      an.undoManager.stopCapturing();
+      an.binding.editor.update(
+        () => {
+          const row = $getRoot().getChildAtIndex<ElementNode>(1)!;
+          for (const text of row.getAllTextNodes()) text.remove();
+        },
+        { discrete: true }
+      );
+      await settle();
+      binh.caret(0, 1);
+      await binh.enter();
+      // The rows of a reconnect arrive in one transaction.
+      server.reconnect('binh');
+      await settle();
+      await meet();
+      expect(an.rows()).toEqual(['o', 'ne', '', ...rest]);
+      await an.undo();
+      const rows = await meet();
+      expect(rows.join('')).toMatch(/^one(two)?endtail$/);
+    }
+  );
 });
 
 it.each([

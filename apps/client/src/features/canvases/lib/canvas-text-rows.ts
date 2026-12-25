@@ -383,25 +383,39 @@ export function findOvertaken(
     );
   const isNew = ({ client, clock }: ID) =>
     clock >= (transaction.beforeState.get(client) ?? 0);
-  // A crossing split can have emptied a row that a break made. Its deleted letters then came from the row above, and
-  // those that a join or a paste brought in came from another one.
-  const hasMoved = (row: XmlText, above: XmlText | null): boolean =>
-    itemsFrom(row._start).some((one) => {
-      if (one.deleted) {
-        const origins = above ? originsOf(one.id) : [];
-        if (origins.some((from) => rowOf(doc, from) === above)) return true;
-      } else if (isMoved(one.id)) return true;
-      const inner = rowIn(one);
-      return inner !== null && hasMoved(inner, above);
-    });
-  const itemAt = (id: ID | null) => id && getItem(doc.store, id);
   // Text typed there does not matter. Its author may have got the split before typing, and then only this side can tell.
   const isAddedAtEnd = (item: Item) => {
     if (item.id.client === doc.clientID || item.deleted) return false;
     if (!isNew(item.id)) return false;
     const row = rowIn(item);
-    const above = itemAt(item.origin);
-    return row !== null && !hasMoved(row, above && rowIn(above));
+    return (
+      row !== null &&
+      ![...textItems(row)].some(({ id, deleted }) => !deleted && isMoved(id))
+    );
+  };
+  const itemAt = (id: ID | null) => id && getItem(doc.store, id);
+  /** How far into `above` a letter was, or `Infinity` if it came from another row. Deleted letters count. */
+  const placeIn = (above: XmlText | null, letter: ID | undefined) => {
+    const from =
+      above &&
+      letter &&
+      originsOf(letter).find((id) => rowOf(doc, id) === above);
+    if (!from) return Infinity;
+    const item = getItem(doc.store, from) as Item;
+    let place = from.clock - item.id.clock;
+    for (let left = item.left; left; left = left.left) place += left.length;
+    return place;
+  };
+  /** Where the first and the last letter that a break moved to this row were. */
+  const spanOf = (row: Item, above: XmlText | null) => {
+    const letters = itemsFrom(rowIn(row)!._start)
+      .filter(wasText)
+      .flatMap(({ id, length }) => [id, idAt(id, length - 1)])
+      .filter(isMoved);
+    return {
+      first: placeIn(above, letters[0]),
+      last: placeIn(above, letters.at(-1)),
+    };
   };
   /** The rows this client made out of the row above `front`, if neither person knew of the other's Enter. */
   const findCrossing = (front: Item) => {
@@ -436,6 +450,18 @@ export function findOvertaken(
       }
       const rows = findCrossing(front);
       if (!rows.some((row) => holdsMoved(rowIn(row)!))) continue;
+      const above = rowIn(getItem(doc.store, front.origin) as Item);
+      const { first, last } = spanOf(front, above);
+      // A split can have made `front`, and a cut or a crossing split emptied it. Then only the rows with text from
+      // further left go in front of it.
+      const isFurtherLeft = (row: Item) => {
+        const span = spanOf(row, above);
+        return span.first === first ? span.last < last : span.first < first;
+      };
+      while (first < Infinity && rows.length > 0) {
+        if (isFurtherLeft(rows.at(-1)!)) break;
+        rows.pop();
+      }
       const parent = front.parent as XmlText;
       for (const row of rows) {
         const other = found.get(row);
