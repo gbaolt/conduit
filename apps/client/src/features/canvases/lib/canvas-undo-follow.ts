@@ -765,12 +765,14 @@ export function createUndoFollower(
       }
     }
     const links: [ID, ID][] = [];
+    const isFromStep = (item: Item) =>
+      item.id.client === doc.clientID && item.id.clock >= own;
     for (const [row, { ids, to }] of left) {
       let node: Item | null = null;
       let rest: Item[] = [];
       for (const item of itemsFrom(row._start)) {
         if (ids.has(item)) rest = [];
-        else if (!item.deleted) rest.push(item);
+        else if (!item.deleted && !isFromStep(item)) rest.push(item);
         if (rest.length === 0 && isTextNode(item)) node = item;
       }
       if (rest.length === 0) continue;

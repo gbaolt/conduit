@@ -291,4 +291,44 @@ describe.each(clientIds)('undo and redo in place (%i, %i)', (...ids) => {
       expect(binh.rows()).toEqual(end);
     }
   );
+
+  it('redoes a multi-row paste into the middle of a row in order', async () => {
+    const { an, binh, server } = await twoPeople(
+      ['abcdef', 'ghij', 'klm'],
+      [0, 3],
+      ids
+    );
+    server.release();
+    await settle();
+
+    an.undoManager.stopCapturing();
+    an.binding.editor.update(
+      () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          selection.insertNodes(
+            ['P1', 'P2'].map((text) =>
+              $createParagraphNode().append($createTextNode(text))
+            )
+          );
+        }
+      },
+      { discrete: true }
+    );
+    await settle();
+    const afterPaste = ['abcP1', 'P2def', 'ghij', 'klm'];
+    expect(an.rows()).toEqual(afterPaste);
+
+    for (let round = 0; round < 3; round++) {
+      await an.undo();
+      await settle();
+      expect(an.rows()).toEqual(['abcdef', 'ghij', 'klm']);
+      expect(binh.rows()).toEqual(['abcdef', 'ghij', 'klm']);
+
+      an.undoManager.redo();
+      await settle();
+      expect(an.rows()).toEqual(afterPaste);
+      expect(binh.rows()).toEqual(afterPaste);
+    }
+  });
 });
