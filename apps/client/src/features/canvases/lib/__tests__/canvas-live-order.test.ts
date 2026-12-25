@@ -307,3 +307,32 @@ it('keeps rows in order when a split crosses a row emptied by an earlier crossin
   const rows = await meet();
   expect(rows.join('')).toBe('abcdefghij');
 });
+
+it('deduplicates a letter restored by two concurrent undos when a third Enter strands both', async () => {
+  const server = createServer();
+  const an = openCanvas(server, 'an', 500_000);
+  const binh = openCanvas(server, 'binh', 900_001);
+  const chi = openCanvas(server, 'chi', 100_002);
+  const people = [an, binh, chi];
+  await settle();
+  an.write(['abcde', 'fghij']);
+  await settle();
+  for (const person of people) {
+    person.undoManager.clear();
+    person.caret(1, 1);
+  }
+  await settle();
+  server.hold();
+  await binh.backspace();
+  await chi.backspace();
+  await an.backspace();
+  await an.undo();
+  await chi.enter();
+  await binh.undo();
+  server.release();
+  for (let i = 0; i < 3; i++) await settle();
+  for (const person of people) {
+    expect(person.errors).toEqual([]);
+    expect(person.rows().join('')).toBe('abcdefghij');
+  }
+});

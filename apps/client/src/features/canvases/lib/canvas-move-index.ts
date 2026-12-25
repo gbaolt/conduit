@@ -57,6 +57,8 @@ export function createMoveIndex(doc: Doc) {
   const returns = createStretchIndex<ID>(work);
   /** Letters that undo brought back. */
   const restored = createStretchIndex<null>(work);
+  /** Where a restored letter came from, so `findCrossed` can trace back through concurrent undos without marking it a copy. */
+  const restoredFrom = createStretchIndex<ID>(work);
   /** Letters that came back together with their row. */
   const recreated = createStretchIndex<null>(work);
   /** Letters that someone erased, whatever moved them since. */
@@ -141,7 +143,10 @@ export function createMoveIndex(doc: Doc) {
     known.push(entry);
     const isRestored = entry.kind !== 'move';
     movesFrom.add(from, length, { to: entry.to, isRestored });
-    if (isRestored) restored.add(entry.to, length, null);
+    if (isRestored) {
+      restored.add(entry.to, length, null);
+      restoredFrom.add(entry.to, length, from);
+    }
     if (hasMarks && !isRestored) {
       for (let i = 0; i < length && !isOverworked(); i++) {
         if (marked.has(idAt(from, i))) mark(idAt(entry.to, i));
@@ -187,6 +192,22 @@ export function createMoveIndex(doc: Doc) {
     return found.slice(1);
   };
 
+  /** Every place a letter was at before, including through `restored` links, for crossing detection. */
+  const ancestorsOf = (letter: ID) => {
+    const found = [letter];
+    for (let i = 0; i < found.length && !isOverworked(); i++) {
+      const id = found[i]!;
+      for (const index of [movesTo, restoredFrom]) {
+        for (const move of index.near(id)) {
+          if (!covers(move, id)) continue;
+          const origin = idAt(move.value, id.clock - move.start);
+          if (!found.some((one) => compareIDs(one, origin))) found.push(origin);
+        }
+      }
+    }
+    return found.slice(1);
+  };
+
   /** How many more edits may move a copy that a crossing left behind. */
   let crossedFor = 0;
 
@@ -203,7 +224,7 @@ export function createMoveIndex(doc: Doc) {
         crossed = letter;
       } else if (crossedFor > 0) {
         // Its author put it back, and someone else may have done so with another copy.
-        const origins = originsOf(letter);
+        const origins = ancestorsOf(letter);
         reach = Math.min(reach, ...origins.map(reachOf));
         const origin = origins
           .filter((one) => linksFrom(one).length > 1)
@@ -279,7 +300,14 @@ export function createMoveIndex(doc: Doc) {
   const reachOf = (id: ID) => {
     const item = getItem(doc.store, id);
     let reach = item.id.clock + item.length - id.clock;
-    for (const stretches of [movesFrom, movesTo, homeless, recreated, marked]) {
+    for (const stretches of [
+      movesFrom,
+      movesTo,
+      restoredFrom,
+      homeless,
+      recreated,
+      marked,
+    ]) {
       reach = Math.min(reach, stretches.reach(id));
     }
     const deletes = erased.clients.get(id.client) ?? [];
