@@ -499,6 +499,39 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     }
   });
 
+  it.each([
+    [2, 4],
+    [4, 4],
+    [4, 2],
+  ])(
+    'brings back rows in their order when both undo a break and then redo it (at %i and %i)',
+    async (first, second) => {
+      const { server, an, binh, meet } = await twoPeople(
+        ['milk', 'eggs', 'bread'],
+        [1, first],
+        ids
+      );
+      binh.caret(1, second);
+      const add = async (person: typeof an, text: string) => {
+        await person.enter();
+        await person.type(text);
+      };
+      await Promise.all([add(an, 'A'), add(binh, 'B')]);
+      const edited = await meet();
+      server.release();
+      for (let round = 0; round < 2; round++) {
+        await an.undo();
+        await settle();
+        await binh.undo();
+        expect(await meet()).toEqual(['milk', 'eggs', 'bread']);
+        an.undoManager.redo();
+        await settle();
+        binh.undoManager.redo();
+        expect(await meet()).toEqual(edited);
+      }
+    }
+  );
+
   it('keeps the text when both undo their break, the upper one first', async () => {
     const edits = [entersAt('an', 0, 2), entersAt('binh', 1, 2)];
     const undo = [undoes('an'), undoes('binh')];

@@ -333,6 +333,19 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
         if (!isBlank || !isCrossing(above, row)) break;
         at -= above.length;
       }
+    } else {
+      // This one goes behind all deleted rows, so someone else's row that was above it can be back below that place.
+      const above: ID[] = [];
+      for (let item = row.left; item?.deleted; item = item.left) {
+        if (isCrossing(item, row)) above.push(item.id);
+      }
+      const isBack = ({ id }: Item) =>
+        above.some((old) => old.client === id.client && old.clock < id.clock);
+      for (let below = row.right; below; below = below.right) {
+        if (below.deleted) continue;
+        if (!isBack(below)) break;
+        at += below.length;
+      }
     }
     return at;
   };
