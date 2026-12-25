@@ -181,4 +181,17 @@ describe.each(clientIds)('undo and redo in place (%i, %i)', (...ids) => {
       rows: ['one two', 'e', 'nd', ''],
     },
   ])('gives two people back the same rows ($name)', expectReplay);
+
+  it.each<Case>([
+    {
+      name: 'a break inside text that the other one typed',
+      edits: [enter('binh', 1, 2), type('an', 1, 1, 'QW'), enter('binh', 1, 2)],
+      rows: ['one two', 'eQ', 'Wn', 'd'],
+    },
+    {
+      name: 'a bold letter that a break of the other one moved',
+      edits: [bold('binh', 1, 2, 1), enter('an', 1, 1)],
+      rows: ['one two', 'e', 'n*d*'],
+    },
+  ])('knows a letter that someone else brought back ($name)', expectReplay);
 });

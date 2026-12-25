@@ -142,7 +142,7 @@ export function createUndoFollower(
       const back = index
         .linksFrom(id)
         .filter((to) => to.client === doc.clientID || index.isRestored(to));
-      for (const to of [...back]) {
+      for (const to of [...back, ...index.returnsOf(id)]) {
         if (!same.some((one) => compareIDs(one, to))) same.push(to);
       }
     }
@@ -1146,11 +1146,16 @@ export function createUndoFollower(
       const own = transaction.beforeState.get(doc.clientID) ?? 0;
       const moved: [ID, ID][] = [];
       const restored: [ID, ID][] = [];
+      const returned: [ID, ID][] = [];
       for (const { letter, places } of restoring) {
         const back = redoneAs(letter, own);
         if (!back) continue;
         for (const { id, wasLive } of places) {
           (wasLive ? moved : restored).push([id, back]);
+        }
+        // Whoever made this copy has to know that it is back, wherever the letter has been since.
+        if (!places.some(({ id }) => compareIDs(id, letter))) {
+          returned.push([letter, back]);
         }
       }
       moved.push(
@@ -1167,7 +1172,11 @@ export function createUndoFollower(
       for (const stretches of transaction.deleteSet.clients.values()) {
         stretches.sort((a, b) => a.clock - b.clock);
       }
-      return [...toMoves(moved), ...toMoves(restored, 'restored')];
+      return [
+        ...toMoves(moved),
+        ...toMoves(restored, 'restored'),
+        ...toMoves(returned, 'returned'),
+      ];
     },
   };
 }

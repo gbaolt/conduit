@@ -12,10 +12,15 @@ import {
 
 import { insertedBy, type Stretch, wasText } from './canvas-text-rows';
 
+const MOVES = ['move', 'restored', 'returned'] as const;
+
 /** Letters that left `from` and were typed again at `to`, in one edit. */
 export type Move = Stretch & {
-  /** `restored` when undo brought back letters that were deleted. Any earlier deletion of them no longer counts. */
-  kind: 'move' | 'restored';
+  /**
+   * `restored` when undo brought back letters that were deleted. Any earlier deletion of them no longer counts.
+   * `returned` is the same for a copy that had moved on before, so nobody takes it for the one that came back last.
+   */
+  kind: (typeof MOVES)[number];
   to: ID;
 };
 
@@ -71,10 +76,12 @@ function decodeEntry(value: unknown): Move | Mark | null {
   const [kind, ...ids] = value;
   if (!ids.every((part) => Number.isSafeInteger(part) && part >= 0))
     return null;
-  if ((kind === 'move' || kind === 'restored') && ids.length === 5) {
+  const move = MOVES.find((one) => one === kind);
+  if (move && ids.length === 5) {
     const [fromClient, fromClock, toClient, toClock, length] = ids;
     const from = createID(fromClient, fromClock);
-    return { kind, from, to: createID(toClient, toClock), length };
+    const to = createID(toClient, toClock);
+    return { kind: move, from, to, length };
   }
   const mark = MARKS.find((one) => one === kind);
   if (mark && ids.length === 3) {

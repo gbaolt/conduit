@@ -53,6 +53,8 @@ export function createMoveIndex(doc: Doc) {
   const movesFrom = createStretchIndex<{ to: ID; isRestored: boolean }>(work);
   const movesTo = createStretchIndex<ID>(work);
   const homeless = createStretchIndex<null>(work);
+  /** Where undo brought back copies that had moved on before. It crosses nothing. */
+  const returns = createStretchIndex<ID>(work);
   /** Letters that undo brought back. */
   const restored = createStretchIndex<null>(work);
   /** Letters that came back together with their row. */
@@ -72,6 +74,13 @@ export function createMoveIndex(doc: Doc) {
     }
     return links;
   };
+
+  /** Where undo brought this copy back, though the letter had moved on from here. */
+  const returnsOf = (id: ID) =>
+    returns
+      .near(id)
+      .filter((one) => covers(one, id))
+      .map(({ start, value }) => idAt(value, id.clock - start));
 
   /**
    * Every place a letter ended up, and in `trail` also those it passed. More than one place means that edits
@@ -125,8 +134,12 @@ export function createMoveIndex(doc: Doc) {
       }
       return;
     }
+    if (entry.kind === 'returned') {
+      returns.add(from, length, entry.to);
+      return;
+    }
     known.push(entry);
-    const isRestored = entry.kind === 'restored';
+    const isRestored = entry.kind !== 'move';
     movesFrom.add(from, length, { to: entry.to, isRestored });
     if (isRestored) restored.add(entry.to, length, null);
     if (hasMarks && !isRestored) {
@@ -348,6 +361,7 @@ export function createMoveIndex(doc: Doc) {
 
   return {
     linksFrom,
+    returnsOf,
     originsOf,
     placesOf,
     compareRows,
@@ -417,7 +431,7 @@ export function createMoveIndex(doc: Doc) {
             mark(id);
           }
         }
-        if (canCross && 'to' in entry) {
+        if (canCross && 'to' in entry && entry.kind !== 'returned') {
           for (const id of findCrossed(entry)) moved.push(id);
           if (moved.length > 0) crossedFor = CROSSED_EDITS;
         }
