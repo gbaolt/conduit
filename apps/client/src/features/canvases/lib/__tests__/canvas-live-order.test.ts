@@ -192,6 +192,39 @@ describe.each(clientIds)('the order of letters (%i, %i)', (...ids) => {
       }
     }
   );
+
+  it.each([
+    ['cut from', ''],
+    ['put back in', 'end'],
+  ])(
+    'keeps a row that text was joined into and %s below a split of the row above',
+    async (_, text) => {
+      const { server, an, binh, meet } = await twoPeople(
+        ['onetwo', 'end', 'tail'],
+        [0, 6],
+        ids
+      );
+      await an.enter();
+      await an.selectRow(2);
+      await an.backspace();
+      an.undoManager.stopCapturing();
+      an.binding.editor.update(
+        () => void $getRoot().getAllTextNodes()[1]!.remove(),
+        { discrete: true }
+      );
+      await settle();
+      expect(an.rows()).toEqual(['onetwo', '', 'tail']);
+      binh.caret(0, 3);
+      await binh.enter();
+      // The rows of a reconnect arrive in one transaction.
+      server.reconnect('binh');
+      await settle();
+      await meet();
+      if (text) await an.undo();
+      await meet();
+      expect(an.rows()).toEqual(['one', 'two', text, 'tail']);
+    }
+  );
 });
 
 it.each([

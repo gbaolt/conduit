@@ -366,13 +366,14 @@ export const rowIn = ({ content }: Item) =>
 /**
  * This client's row breaks that a row from the end of the same row got in front of. Both people put their new row
  * after the same one, and Yjs orders the two by client id. The row from the end belongs below the text.
- * `isMoved` tells whether a letter came from another row. Either person can have pressed Enter more than once. Then
- * all rows that this client made there go in front of all the blank ones. They come in document order, and moving
- * them one after another keeps it.
+ * `isMoved` tells whether a letter came from another row, and `originsOf` where it was before. Either person can have
+ * pressed Enter more than once. Then all rows that this client made there go in front of all the blank ones. They come
+ * in document order, and moving them one after another keeps it.
  */
 export function findOvertaken(
   transaction: Transaction,
-  isMoved: (letter: ID) => boolean
+  isMoved: (letter: ID) => boolean,
+  originsOf: (letter: ID) => ID[]
 ) {
   const { doc } = transaction;
   const found = new Map<Item, Item>();
@@ -382,20 +383,26 @@ export function findOvertaken(
     );
   const isNew = ({ client, clock }: ID) =>
     clock >= (transaction.beforeState.get(client) ?? 0);
-  const hasMoved = (row: XmlText): boolean =>
+  // A crossing split can have emptied a row that a break made. Its deleted letters then came from the row above, and
+  // those that a join or a paste brought in came from another one.
+  const hasMoved = (row: XmlText, above: XmlText | null): boolean =>
     itemsFrom(row._start).some((one) => {
-      if (isMoved(one.id)) return true;
+      if (one.deleted) {
+        const origins = above ? originsOf(one.id) : [];
+        if (origins.some((from) => rowOf(doc, from) === above)) return true;
+      } else if (isMoved(one.id)) return true;
       const inner = rowIn(one);
-      return inner !== null && hasMoved(inner);
+      return inner !== null && hasMoved(inner, above);
     });
+  const itemAt = (id: ID | null) => id && getItem(doc.store, id);
   // Text typed there does not matter. Its author may have got the split before typing, and then only this side can tell.
   const isAddedAtEnd = (item: Item) => {
     if (item.id.client === doc.clientID || item.deleted) return false;
     if (!isNew(item.id)) return false;
     const row = rowIn(item);
-    return row !== null && !hasMoved(row);
+    const above = itemAt(item.origin);
+    return row !== null && !hasMoved(row, above && rowIn(above));
   };
-  const itemAt = (id: ID | null) => id && getItem(doc.store, id);
   /** The rows this client made out of the row above `front`, if neither person knew of the other's Enter. */
   const findCrossing = (front: Item) => {
     // The author of `front` had not seen the rows in front of the one that was below it then.

@@ -229,7 +229,9 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       }
       stranded.push(...findCircled(transaction));
       if (transaction.origin !== REPAIR) {
-        unsettled.overtaken.push(...findOvertaken(transaction, index.isCopy));
+        unsettled.overtaken.push(
+          ...findOvertaken(transaction, index.isCopy, index.originsOf)
+        );
         unsettled.overtaking.push(
           ...findOvertaking(transaction, index.originsOf)
         );
