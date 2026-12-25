@@ -24,16 +24,13 @@ import {
   attributesOf,
   hasSameAttributes,
   idAt,
-  indexIn,
   isTextNode,
   keyOf,
-  PLAIN_ROW,
   PLAIN_TEXT,
   rowIn,
   rowOf,
   textNodeBefore,
   textOf,
-  wasText,
 } from './canvas-text-rows';
 import type { Place, PlaceLog, RowMark } from './canvas-undo-places';
 import {
@@ -102,24 +99,16 @@ function insertBehind(
 const newNode = (attributes: [string, unknown][]) =>
   new ContentType(new YMap(attributes));
 
-/** A temporary row created on redo because the original row was deleted and no neighbor is live yet. */
-export type WaitingRow = {
-  row: XmlText;
-  anchors: { id: ID; side: 'before' | 'after' }[];
-};
-
 /**
  * Brings back what a step deleted, each piece behind what was in front of it when it went. The last one to go comes
  * back first, so what was in front of each one is there again. Yjs would go by the deleted items around it, and those
- * can have been there at another time. Returns the letters that have nowhere to go, and any restored into a temporary
- * row waiting for their neighbors to come back.
+ * can have been there at another time. Returns the letters that have nowhere to go.
  */
 export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
   return (
     step: UndoStep,
     letters: { letter: ID; place: ID }[],
-    transaction: Transaction,
-    waitingRows?: WaitingRow[]
+    transaction: Transaction
   ) => {
     type Piece = {
       item: Item;
@@ -285,54 +274,9 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
         right = findNow(id, null);
         id = places.find(id)?.right ?? null;
       }
-      if (right) {
-        const { left, parent } = getItemCleanStart(transaction, right);
-        return { left, row: parent as XmlText };
-      }
-      // Neighbors deleted before this letter went are not in `where`, but still sit beside it in the deleted row.
-      for (let prev = item.left; prev; prev = prev.left) {
-        if (!wasText(prev)) continue;
-        const now = findNow(prev.lastId, null);
-        if (!now) continue;
-        const left = getItemCleanEnd(transaction, doc.store, now) as Item;
-        return at(left, left.parent as XmlText);
-      }
-      for (let next = item.right; next; next = next.right) {
-        if (!wasText(next)) continue;
-        const now = findNow(next.id, null);
-        if (!now) continue;
-        const { left, parent } = getItemCleanStart(transaction, now);
-        return { left, row: parent as XmlText };
-      }
-      const oldRow = rowOf(doc, place);
-      const oldItem = oldRow?._item;
-      if (
-        waitingRows &&
-        oldRow &&
-        oldItem?.deleted &&
-        oldItem.parent instanceof XmlText &&
-        !oldItem.parent._item?.deleted
-      ) {
-        const anchors: { id: ID; side: 'before' | 'after' }[] = [];
-        for (let prev = item.left; prev; prev = prev.left) {
-          if (wasText(prev)) anchors.push({ id: prev.lastId, side: 'after' });
-        }
-        for (let next = item.right; next; next = next.right) {
-          if (wasText(next)) anchors.push({ id: next.id, side: 'before' });
-        }
-        if (anchors.length > 0) {
-          const parent = oldItem.parent;
-          const fresh = new XmlText();
-          parent.insertEmbed(indexIn(parent, oldItem), fresh);
-          const attrs = places.find(oldItem.id)?.rowAttributes ?? PLAIN_ROW;
-          for (const [key, value] of attrs) {
-            fresh.setAttribute(key, value as string);
-          }
-          markRedone(oldItem, fresh._item!.id);
-          return { left: null, row: fresh, anchors };
-        }
-      }
-      return null;
+      if (!right) return null;
+      const { left, parent } = getItemCleanStart(transaction, right);
+      return { left, row: parent as XmlText };
     };
 
     /** The next item at or beside this one that is there once the step is done. */
@@ -425,14 +369,6 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
       const { id } = copy;
       if (hasOwnNode) endNode(copy);
       bringBack(doc, letter, length, id, transaction);
-      if (
-        'anchors' in spot &&
-        spot.anchors &&
-        waitingRows &&
-        !waitingRows.some((one) => one.row === row)
-      ) {
-        waitingRows.push({ row, anchors: spot.anchors });
-      }
       if (!compareIDs(place, letter)) {
         for (let i = 0; i < length; i++) {
           back.set(keyOf(idAt(place, i)), idAt(id, i));

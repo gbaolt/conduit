@@ -63,7 +63,6 @@ export function createMoveIndex(doc: Doc) {
   const marked = createStretchIndex<null>(work);
   let hasMarks = false;
   const ordered = createStretchIndex<null>(work);
-  const undone = createStretchIndex<null>(work);
   const compareRows = createRowOrder(doc);
   let erased = createDeleteSet();
 
@@ -130,7 +129,6 @@ export function createMoveIndex(doc: Doc) {
     if (!('to' in entry)) {
       if (entry.kind === 'homeless') homeless.add(from, length, null);
       if (entry.kind === 'ordered') ordered.add(from, length, null);
-      if (entry.kind === 'undone') undone.add(from, length, null);
       if (entry.kind === 'erased') {
         for (let i = 0; i < length && !isOverworked(); i++) mark(idAt(from, i));
       }
@@ -383,7 +381,6 @@ export function createMoveIndex(doc: Doc) {
     compareRows,
     isErased,
     wasHomeless: homeless.has,
-    wasUndone: undone.has,
     isRecreated: recreated.has,
 
     /** Keeps what a client deleted on purpose. */

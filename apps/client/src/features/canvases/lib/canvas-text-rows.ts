@@ -246,7 +246,7 @@ export function isFromBreak(doc: Doc, letter: ID) {
 }
 
 /** Whether a row holds no letters. The split that moved them leaves its copies of line breaks and links behind. */
-export const isEmpty = (row: XmlText): boolean =>
+const isEmpty = (row: XmlText): boolean =>
   itemsFrom(row._start).every(({ content, deleted }) => {
     if (deleted) return true;
     if (!(content instanceof ContentType)) return false;

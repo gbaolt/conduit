@@ -24,7 +24,7 @@ export type Move = Stretch & {
   to: ID;
 };
 
-const MARKS = ['homeless', 'erased', 'placed', 'ordered', 'undone'] as const;
+const MARKS = ['homeless', 'erased', 'placed', 'ordered'] as const;
 
 export type Mark = Stretch & {
   /**
@@ -32,7 +32,6 @@ export type Mark = Stretch & {
    * `erased` for letters someone did erase, while someone else moved them or took them out.
    * `placed` for letters that someone put in another order than before on purpose, so nobody puts them back.
    * `ordered` for letters that a repair put back in order, so the letters around them stay where they are.
-   * `undone` for letters that an undo deleted in another client's row, so that client can remove a spared row.
    */
   kind: (typeof MARKS)[number];
 };
