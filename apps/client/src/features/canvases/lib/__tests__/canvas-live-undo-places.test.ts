@@ -194,4 +194,11 @@ describe.each(clientIds)('undo and redo in place (%i, %i)', (...ids) => {
       rows: ['one two', 'e', 'n*d*'],
     },
   ])('knows a letter that someone else brought back ($name)', expectReplay);
+
+  it('makes a row bold again that someone else made again since', () =>
+    expectReplay({
+      name: '',
+      edits: [enter('an', 1, 2), bold('binh', 2, 0, 1)],
+      rows: ['one two', 'en', '*d*'],
+    }));
 });

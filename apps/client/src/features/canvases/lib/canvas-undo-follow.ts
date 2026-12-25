@@ -832,6 +832,35 @@ export function createUndoFollower(
       return true;
     };
 
+    /**
+     * Changes the format of a text node back, also when someone replaced that node since. Yjs would do it to the old
+     * one, and only after the text has come back.
+     */
+    const formatNode = (value: Item) => {
+      const { parent, parentSub, redone } = value;
+      if (parentSub === null || redone || isOwn(value.id)) return;
+      const node = parent instanceof YMap ? parent._item : null;
+      if (!node || !isTextNode(node) || waiting.has(keyOf(node.id))) return;
+      let held = getItem(doc.store, lastCopy(node.id));
+      if (held.deleted) {
+        const first = places.find(node.id)?.right;
+        const now = first && findNow(first, null);
+        const next = now && textNodeBefore(getItem(doc.store, now) as Item);
+        if (!next) return;
+        held = next;
+      }
+      if (!(held instanceof Item) || !isThere(held)) return;
+      const type = (held.content as ContentType).type as YMap<unknown>;
+      const current = type._map.get(parentSub);
+      // Someone else changed it since.
+      if (held === node && current && !isOwn(current.id)) return;
+      type.set(parentSub, value.content.getContent()[0]);
+      markRedone(value, type._map.get(parentSub)!.id);
+    };
+    iterateDeletedStructs(transaction, step.deletions, (item) => {
+      if (item instanceof Item && item.deleted) formatNode(item);
+    });
+
     const stuck = new Set<string>();
     const done = new Set<Piece>();
     for (const piece of pieces) {
