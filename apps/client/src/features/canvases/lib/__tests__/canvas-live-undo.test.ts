@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { $getRoot } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
 import { clientIds, settle, twoPeople } from './canvas-editors';
@@ -374,6 +375,158 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
       );
     }
   );
+
+  /** Everyone sees each edit before the next one. */
+  const editInTurn = async (
+    rows: string[],
+    edits: ((people: People) => unknown)[]
+  ) => {
+    const people = await twoPeople(rows, [0, 0], ids);
+    people.server.release();
+    for (const edit of edits) {
+      people.an.undoManager.stopCapturing();
+      people.binh.undoManager.stopCapturing();
+      await edit(people);
+      await settle();
+      expect(people.binh.rows()).toEqual(people.an.rows());
+    }
+    expect([...people.an.errors, ...people.binh.errors]).toEqual([]);
+    return people.an.rows();
+  };
+  type Name = 'an' | 'binh';
+  const entersAt = (name: Name, row: number, offset: number) => (all: People) =>
+    enterAt(row, offset)(all[name]);
+  const types =
+    (name: Name, row: number, offset: number, text: string) =>
+    async (all: People) => {
+      all[name].caret(row, offset);
+      await all[name].type(text);
+    };
+  const undoes = (name: Name) => (all: People) => all[name].undo();
+  const redoes = (name: Name) => (all: People) => all[name].undoManager.redo();
+
+  const kept: {
+    name: string;
+    edits: ((people: People) => unknown)[];
+    rows: string[];
+  }[] = [
+    {
+      name: 'behind the text that an Enter moved',
+      edits: [entersAt('an', 0, 3), types('binh', 1, 3, 'X'), undoes('an')],
+      rows: ['abcdefX', 'ghi'],
+    },
+    {
+      name: 'in front of the text that an Enter moved',
+      edits: [entersAt('an', 0, 3), types('binh', 1, 0, 'X'), undoes('an')],
+      rows: ['abcXdef', 'ghi'],
+    },
+    {
+      name: 'in a row that the other person added',
+      edits: [
+        async ({ an }) => {
+          an.caret(0, 6);
+          await an.enter();
+          await an.type('new');
+        },
+        types('binh', 1, 3, 'X'),
+        undoes('an'),
+      ],
+      rows: ['abcdef', 'X', 'ghi'],
+    },
+    {
+      name: 'in a text node that the other person made',
+      edits: [
+        entersAt('binh', 0, 6),
+        async ({ an }) => {
+          await an.selectRow(1);
+          await an.type('new');
+        },
+        types('binh', 1, 3, 'X'),
+        undoes('an'),
+      ],
+      rows: ['abcdef', 'X', 'ghi'],
+    },
+    {
+      name: 'in a joined row, once its author redoes it',
+      edits: [
+        (all) => joinRow(1)(all.an),
+        types('binh', 0, 9, 'X'),
+        undoes('an'),
+        undoes('binh'),
+        redoes('an'),
+        redoes('binh'),
+      ],
+      rows: ['abcdefghiX'],
+    },
+  ];
+  it.each(kept)(
+    'keeps what someone else typed $name',
+    async ({ edits, rows }) => {
+      expect(await editInTurn(['abcdef', 'ghi'], edits)).toEqual(rows);
+    }
+  );
+
+  it('makes only the same word bold again when someone else typed behind it', async () => {
+    const people = await twoPeople(['abcdef'], [0, 6], ids);
+    const { an, binh } = people;
+    people.server.release();
+    const boldText = () =>
+      [an, binh].map(({ binding }) =>
+        binding.editor.read(() =>
+          $getRoot()
+            .getAllTextNodes()
+            .filter((node) => node.hasFormat('bold'))
+            .map((node) => node.getTextContent())
+            .join('|')
+        )
+      );
+    await an.boldStart();
+    await settle();
+    await binh.type('X');
+    await settle();
+    for (let round = 0; round < 2; round++) {
+      await an.undo();
+      await settle();
+      expect(boldText()).toEqual(['', '']);
+      await binh.undo();
+      await settle();
+      an.undoManager.redo();
+      await settle();
+      binh.undoManager.redo();
+      await settle();
+      expect(boldText()).toEqual(['ab', 'ab']);
+      expect([an.rows(), binh.rows()]).toEqual([['abcdefX'], ['abcdefX']]);
+    }
+  });
+
+  it('keeps the text when both undo their break, the upper one first', async () => {
+    const edits = [entersAt('an', 0, 2), entersAt('binh', 1, 2)];
+    const undo = [undoes('an'), undoes('binh')];
+    const redo = [redoes('an'), redoes('binh')];
+    const rows = await editInTurn(
+      ['abcdef'],
+      [...edits, ...undo, ...redo, ...undo]
+    );
+    expect(rows).toEqual(['abcdef']);
+  });
+
+  it('does not take back an older step along with one that has nothing left to undo', async () => {
+    const rows = await editInTurn(
+      ['abc'],
+      [
+        entersAt('an', 0, 2),
+        types('binh', 1, 1, 'XY'),
+        undoes('an'),
+        entersAt('binh', 0, 1),
+        entersAt('an', 1, 1),
+        entersAt('an', 1, 0),
+        undoes('binh'),
+        types('binh', 1, 1, 'Z'),
+        undoes('an'),
+      ]
+    );
+    expect([...rows.join('')].sort().join('')).toBe('XYZabc');
+  });
 
   it('shows the other person every row of a long paste that was redone', async () => {
     const { server, an, binh } = await twoPeople(['abcdef'], [0, 6], ids);

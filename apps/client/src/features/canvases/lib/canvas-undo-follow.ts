@@ -34,6 +34,7 @@ import {
   itemsFrom,
   joinNewNodes,
   keyOf,
+  nodeAttributesOf,
   offsetOf,
   PLAIN_TEXT,
   removeItem,
@@ -50,6 +51,13 @@ import { addToClosed, keepContent, markRedone } from './canvas-yjs-internals';
 type Ids = Transaction['deleteSet'];
 /** One step of undo or redo. It deletes what is in `insertions` and brings back what is in `deletions`. */
 type Step = UndoManager['undoStack'][number];
+
+/** `left` and `right` are the nearest letters of the row that come back somewhere else. */
+type Spared = Stretch & {
+  attributes: [string, unknown][];
+  left: ID | null;
+  right: ID | null;
+};
 
 const idsOf = (letters: ID[]) => deleteSetOf(toStretches(letters));
 
@@ -89,6 +97,8 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
   const remade: { row: ID; insertions: Ids; deletions: Ids }[] = [];
   /** The letters that the current undo brings back, and where each one was before. */
   let restoring: { letter: ID; places: { id: ID; wasLive: boolean }[] }[] = [];
+  /** Text in rows that the current undo removes and that its step did not make, with the letters beside it. */
+  let spared: Spared[] = [];
 
   const lettersIn = (ids: Ids, transaction: Transaction) => {
     const letters: ID[] = [];
@@ -493,6 +503,7 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     }
 
     restoring = [];
+    spared = [];
     const typed: ID[] = [];
     for (const letter of movedIn(step.insertions)) {
       if (index.isCopy(letter)) continue;
@@ -576,8 +587,8 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
   };
 
   /**
-   * The letters that come back where they were and have no text node to hold them. Those `behind` follow a letter that
-   * has left the row since, and `bare` are the others.
+   * The letters that come back where they were and have no text node or no row to hold them. Those `behind` follow a
+   * letter that has left the row since, and `bare` are the others. The `stuck` ones have nowhere to go.
    */
   const findUnheld = (
     step: Step,
@@ -595,10 +606,11 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       return canHold(keep, step) ? keep : null;
     };
     const behind: { letter: ID; left: ID }[] = [];
+    const stuck: typeof restoring = [];
     let last: { letter: ID; left: ID | null } | null = null;
-    for (const { letter } of restoring) {
-      if (isMoving.has(keyOf(letter)) || !canHold(letter, step)) continue;
-      if (isBack.has(keyOf(letter))) continue;
+    for (const one of restoring) {
+      const { letter, places } = one;
+      if (isMoving.has(keyOf(letter)) || isBack.has(keyOf(letter))) continue;
       const follows: boolean =
         last !== null && compareIDs(idAt(last.letter, 1), letter);
       const left: ID | null = follows ? last!.left : findLeft(letter);
@@ -607,11 +619,141 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
         behind.push({ letter, left });
         continue;
       }
+      // The row of the letter can be gone, when someone else undid their break or joined it to another one.
+      if (!canHold(letter, step)) {
+        const isTaken = places.some(({ id, wasLive }) => wasLive && isOwn(id));
+        if (isTaken) stuck.push(one);
+        continue;
+      }
       const item = getItem(doc.store, letter) as Item;
       if (!known.has(item)) known.set(item, hasNode(item, step));
       if (!known.get(item)) bare.push({ letter, place: letter });
     }
-    return { bare, behind };
+    return { bare, behind, stuck };
+  };
+
+  /**
+   * Keeps what a step did not make in the rows and text nodes that it takes back. Yjs deletes a row with all that is in
+   * it, and the others would take that for text that this person meant to delete. The text goes along with the letters
+   * beside it that come back in another row. Without such a letter the row stays. The `stuck` letters count as such text.
+   */
+  const spareRest = (
+    step: Step,
+    stuck: typeof restoring,
+    transaction: Transaction
+  ) => {
+    const staying: Stretch[] = stuck.flatMap(({ places }) =>
+      places
+        .filter(({ wasLive }) => wasLive)
+        .map(({ id }) => ({ from: id, length: 1 }))
+    );
+    const isStuck = deleteSetOf(staying);
+    const comingBack = new Map<string, ID>();
+    for (const { letter, places } of restoring) {
+      for (const { id, wasLive } of places) {
+        if (wasLive && !isDeleted(isStuck, id)) {
+          comingBack.set(keyOf(id), letter);
+        }
+      }
+    }
+    const isOwn = (id: ID) =>
+      isDeleted(step.insertions, id) && !isDeleted(isStuck, id);
+    /** Yjs would also take the attributes of a row or a text node back. */
+    const stay = (item: Item) => {
+      const values = (item.content as ContentType).type._map.values();
+      for (const { id, length } of [item, ...values]) {
+        staying.push({ from: id, length });
+      }
+    };
+    const rows = new Set<XmlText>();
+    iterateDeletedStructs(transaction, step.insertions, (struct) => {
+      if (!(struct instanceof Item) || struct.deleted) return;
+      const row = isTextNode(struct) ? struct.parent : rowIn(struct);
+      if (row instanceof XmlText) rows.add(row);
+    });
+    const leaving: ID[] = [];
+    for (const row of rows) {
+      const rest = new Set<Item>();
+      const text: Spared[] = [];
+      const back: ID[] = [];
+      let left: ID | null = null;
+      for (const item of itemsFrom(row._start)) {
+        if (item.deleted || isTextNode(item)) continue;
+        if (textOf(item) === null) {
+          if (!isOwn(item.id)) rest.add(item);
+          continue;
+        }
+        let run: Spared | null = null;
+        for (let i = 0; i < item.length; i++) {
+          const id = idAt(item.id, i);
+          const letter = comingBack.get(keyOf(id));
+          if (letter) {
+            for (const one of text) one.right ??= letter;
+            left = letter;
+            back.push(id);
+          }
+          if (letter || isOwn(id)) {
+            run = null;
+          } else if (run) {
+            run.length++;
+          } else {
+            const attributes = nodeAttributesOf(item);
+            run = { from: id, length: 1, attributes, left, right: null };
+            text.push(run);
+            rest.add(item);
+          }
+        }
+      }
+      if (rest.size === 0) continue;
+      const isGoing = row._item !== null && isOwn(row._item.id);
+      if (isGoing && left && [...rest].every((item) => textOf(item) !== null)) {
+        spared.push(...text);
+        continue;
+      }
+      if (isGoing) leaving.push(...back);
+      for (const item of rest) {
+        // Text whose node goes away joins the one in front, if there is one.
+        if (textOf(item) === null || hasNode(item, step)) continue;
+        const node = textNodeBefore(item);
+        if (node) stay(node);
+      }
+      for (let at = row._item; at && isOwn(at.id); ) {
+        stay(at);
+        at = (at.parent as XmlText)._item;
+      }
+    }
+    if (staying.length > 0) {
+      step.insertions = mergeDeleteSets([
+        without(step.insertions, deleteSetOf(staying)),
+        idsOf(leaving),
+      ]);
+    }
+  };
+
+  /** Puts the text that `spareRest` found beside the letters that came back. Returns where each letter went. */
+  const bringSpared = (own: number, transaction: Transaction) => {
+    const links: [ID, ID][] = [];
+    /** The end of the text that went behind a letter, so what follows goes behind that. */
+    const ends = new Map<string, ID>();
+    for (const { from, length, attributes, left, right } of spared) {
+      const beside = (left ?? right)!;
+      const back = ends.get(keyOf(beside)) ?? redoneAs(beside, own);
+      const row = back && rowOf(doc, back);
+      if (!row) continue;
+      const text = itemsIn(from, length, transaction).map(textOf).join('');
+      const isBehind = left !== null || ends.has(keyOf(beside));
+      const to = insertText(
+        row,
+        offsetOf(doc, back) + (isBehind ? 1 : 0),
+        text,
+        attributes
+      );
+      ends.set(keyOf(beside), idAt(to, length - 1));
+      for (let i = 0; i < length; i++) {
+        links.push([idAt(from, i), idAt(to, i)]);
+      }
+    }
+    return links;
   };
 
   /** Makes a step fit where its letters are now, and types those that Yjs would put in the wrong place. */
@@ -642,10 +784,19 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       });
     }
     if (gone.length > 0) leaveOut(gone, step);
-    const { bare, behind } = findUnheld(step, moves, isBack);
+    const { bare, behind, stuck } = findUnheld(step, moves, isBack);
+    if (stuck.length > 0) {
+      const isStuck = new Set(stuck);
+      restoring = restoring.filter((one) => !isStuck.has(one));
+      leaveOut(
+        stuck.map(({ letter }) => letter),
+        step
+      );
+    }
     if (isRedo) redoRows(step, transaction);
     typeAgain([...moves, ...bare], step, transaction);
     typeBehind(behind, transaction);
+    spareRest(step, stuck, transaction);
   };
 
   /**
@@ -697,6 +848,17 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     return idAt(redone, letter.clock - id.clock);
   };
 
+  /** Whether Yjs can bring an item back in this step. It needs the row or the text node that the item is in. */
+  const canReturn = (item: Item, { deletions }: Step) => {
+    let at = (item.parent as XmlText)._item;
+    while (at?.deleted) {
+      if (at.redone) at = getItem(doc.store, at.redone) as Item;
+      else if (isDeleted(deletions, at.id)) at = (at.parent as XmlText)._item;
+      else return false;
+    }
+    return true;
+  };
+
   /** Whether Yjs finds something to do in this step. If not, it goes on to the one before. */
   const doesSomething = (step: Step, transaction: Transaction) => {
     let does = false;
@@ -709,9 +871,9 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
       if (item && !item.deleted) does = true;
     });
     iterateDeletedStructs(transaction, step.deletions, (struct) => {
-      if (struct instanceof Item && !isDeleted(step.insertions, struct.id)) {
-        does = true;
-      }
+      if (!(struct instanceof Item)) return;
+      if (isDeleted(step.insertions, struct.id)) return;
+      if (canReturn(struct, step)) does = true;
     });
     return does;
   };
@@ -764,9 +926,13 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
         }
       }
       moved.push(
-        ...addToClosed(doc, transaction, () => bringRest(own, transaction))
+        ...addToClosed(doc, transaction, () => [
+          ...bringRest(own, transaction),
+          ...bringSpared(own, transaction),
+        ])
       );
       restoring = [];
+      spared = [];
       tidyRows(transaction);
       joinNewNodes(transaction);
       // Yjs sorted these before, and looks them up by halves.
