@@ -497,6 +497,7 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
         moves.push(...rows);
         // Others saw these rows the wrong way round, and would put the letters back in that order.
         marks = markAs('placed', rows);
+        moves.push(...undo.cleanUpRows(transaction));
       }
       if (moves.length > 0) log.push([...moves, ...marks].map(encodeEntry));
       tidyRows(transaction);
@@ -523,7 +524,10 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       const { moved, deleted, stranded, overtaken, overtaking, caretMoved } =
         unsettled;
       if (moved.length + deleted.length > 0) return repair;
-      if (stranded.length + overtaken.length + overtaking.length > 0) {
+      if (
+        stranded.length + overtaken.length + overtaking.length > 0 ||
+        undo.needsRowCleanup()
+      ) {
         return repair;
       }
       unsettled.misplaced = index.whileUnchanged(order.findMisplaced);

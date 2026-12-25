@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import {
+  $createParagraphNode,
   $createRangeSelection,
+  $createTextNode,
   $getRoot,
   $getSelection,
   $isElementNode,
@@ -228,4 +230,65 @@ describe.each(clientIds)('undo and redo in place (%i, %i)', (...ids) => {
       ]);
     }
   });
+
+  it.each(['turns', 'crossing'] as const)(
+    'leaves no empty row when both undo a paste that the other typed in (%s)',
+    async (way) => {
+      const people = await twoPeople(['top', ''], [0, 0], ids);
+      const { an, binh, server } = people;
+      server.release();
+      await settle();
+
+      const pasted = ['row 0 pasted', 'row 1 pasted', 'row 2 pasted'];
+      await an.selectRow(1);
+      an.undoManager.stopCapturing();
+      an.binding.editor.update(
+        () => {
+          const selection = $getSelection();
+          if ($isRangeSelection(selection)) {
+            selection.insertNodes(
+              pasted.map((text) =>
+                $createParagraphNode().append($createTextNode(text))
+              )
+            );
+          }
+        },
+        { discrete: true }
+      );
+      await settle();
+      expect(an.rows()).toEqual(['top', ...pasted]);
+
+      binh.undoManager.stopCapturing();
+      await run(binh, type('binh', 2, 3, 'BEN'));
+      await settle();
+      const end = ['top', 'row 0 pasted', 'rowBEN 1 pasted', 'row 2 pasted'];
+      expect(an.rows()).toEqual(end);
+      expect(binh.rows()).toEqual(end);
+
+      await an.undo();
+      await settle();
+      expect(an.rows()).toEqual(['top', '', 'BEN']);
+      an.undoManager.redo();
+      await settle();
+      expect(an.rows()).toEqual(end);
+
+      if (way === 'crossing') server.hold();
+      await an.undo();
+      if (way === 'turns') await settle();
+      await binh.undo();
+      server.release();
+      await settle();
+      expect(an.rows()).toEqual(['top', '']);
+      expect(binh.rows()).toEqual(['top', '']);
+
+      if (way === 'crossing') server.hold();
+      an.undoManager.redo();
+      if (way === 'turns') await settle();
+      binh.undoManager.redo();
+      server.release();
+      await settle();
+      expect(an.rows()).toEqual(end);
+      expect(binh.rows()).toEqual(end);
+    }
+  );
 });

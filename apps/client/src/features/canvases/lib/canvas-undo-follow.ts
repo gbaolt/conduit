@@ -27,6 +27,7 @@ import {
   idAt,
   indexIn,
   insertText,
+  isEmpty,
   isLive,
   isTextNode,
   itemsFrom,
@@ -35,7 +36,9 @@ import {
   nodeAttributesOf,
   offsetOf,
   PLAIN_TEXT,
+  removeIfEmpty,
   removeItem,
+  removeLetters,
   rowIn,
   rowOf,
   type Stretch,
@@ -50,6 +53,7 @@ import {
   createPutBack,
   itemsIn,
   type UndoStep as Step,
+  type WaitingRow,
 } from './canvas-undo-put-back';
 import { addToClosed, keepContent, markRedone } from './canvas-yjs-internals';
 
@@ -106,7 +110,28 @@ export function createUndoFollower(
   let restoring: { letter: ID; places: { id: ID; wasLive: boolean }[] }[] = [];
   /** Text in rows that the current undo removes and that its step did not make, with the letters beside it. */
   let spared: Spared[] = [];
+  /** Rows that undo spared only because someone else had content in them. */
+  const sparedRows: { row: XmlText; item: Item; ids: Ids; undone: boolean }[] =
+    [];
+  /** Temporary rows created on redo when the original row was deleted and no neighbor was live yet. */
+  const waitingRows: WaitingRow[] = [];
   const putBack = createPutBack(doc, index, places);
+
+  const touchesRow = (ids: Ids, row: XmlText, transaction: Transaction) => {
+    let found = false;
+    iterateDeletedStructs(transaction, ids, (struct) => {
+      if (found || !(struct instanceof Item)) return;
+      let at = struct.parent;
+      while (at instanceof XmlText) {
+        if (at === row) {
+          found = true;
+          return;
+        }
+        at = at._item?.parent ?? null;
+      }
+    });
+    return found;
+  };
 
   const lettersIn = (ids: Ids, transaction: Transaction) => {
     const letters: ID[] = [];
@@ -602,6 +627,19 @@ export function createUndoFollower(
       }
       for (let at = row._item; at && isOwn(at.id); ) {
         stay(at);
+        const target = rowIn(at);
+        if (target) {
+          const existing = sparedRows.find((one) => one.item === at);
+          if (existing) {
+            existing.undone = true;
+          } else {
+            const values = (at.content as ContentType).type._map.values();
+            const ids = deleteSetOf(
+              [at, ...values].map(({ id, length }) => ({ from: id, length }))
+            );
+            sparedRows.push({ row: target, item: at, ids, undone: true });
+          }
+        }
         at = (at.parent as XmlText)._item;
       }
     }
@@ -641,6 +679,28 @@ export function createUndoFollower(
 
   /** Makes a step fit where its letters are now, and types those that Yjs would put in the wrong place. */
   const follow = (step: Step, isRedo: boolean, transaction: Transaction) => {
+    for (let i = sparedRows.length - 1; i >= 0; i--) {
+      const entry = sparedRows[i]!;
+      if (isRedo) {
+        if (
+          !entry.undone ||
+          !touchesRow(step.deletions, entry.row, transaction)
+        )
+          continue;
+        if (entry.item.deleted) {
+          step.deletions = mergeDeleteSets([step.deletions, entry.ids]);
+          sparedRows.splice(i, 1);
+        } else {
+          entry.undone = false;
+        }
+      } else if (
+        !entry.undone &&
+        !entry.item.deleted &&
+        touchesRow(step.insertions, entry.row, transaction)
+      ) {
+        step.insertions = mergeDeleteSets([step.insertions, entry.ids]);
+      }
+    }
     const isBack = includeMoved(step, transaction);
     const gone: ID[] = [];
     const coming: { letter: ID; place: ID; places: ID[] }[] = [];
@@ -668,7 +728,7 @@ export function createUndoFollower(
     }
     if (gone.length > 0) leaveOut(gone, step);
     if (isRedo) redoRows(step, transaction);
-    const isStuck = putBack(step, moves, transaction);
+    const isStuck = putBack(step, moves, transaction, waitingRows);
     const stuck = restoring.filter(({ letter }) => isStuck.has(keyOf(letter)));
     if (stuck.length > 0) {
       restoring = restoring.filter(({ letter }) => !isStuck.has(keyOf(letter)));
@@ -678,6 +738,12 @@ export function createUndoFollower(
       );
     }
     spareRest(step, stuck, transaction);
+    for (let i = sparedRows.length - 1; i >= 0; i--) {
+      const entry = sparedRows[i]!;
+      if (!entry.undone && isDeleted(step.insertions, entry.item.id)) {
+        sparedRows.splice(i, 1);
+      }
+    }
   };
 
   /**
@@ -830,6 +896,80 @@ export function createUndoFollower(
         ...toMoves(restored, 'restored'),
         ...toMoves(returned, 'returned'),
       ];
+    },
+
+    /** Whether any spared row is now empty, or any waiting row's anchor came back elsewhere. */
+    needsRowCleanup() {
+      if (
+        sparedRows.some(
+          ({ row, item, undone }) => undone && !item.deleted && isEmpty(row)
+        )
+      ) {
+        return true;
+      }
+      return waitingRows.some(({ row, anchors, letters }) => {
+        if (row._item?.deleted) return false;
+        if (!letters.some((id) => isLive(doc, id))) return false;
+        return anchors.some(({ id }) => {
+          const target = index.settle(id).keep;
+          return target !== null && rowOf(doc, target) !== row;
+        });
+      });
+    },
+
+    /** Removes empty spared rows and moves waiting-row text to its returned anchor row. */
+    cleanUpRows(transaction: Transaction): Move[] {
+      for (const { row, item, undone } of sparedRows) {
+        if (!undone || item.deleted || !isEmpty(row)) continue;
+        keepContent(item);
+        for (const value of (item.content as ContentType).type._map.values()) {
+          keepContent(value);
+        }
+        removeIfEmpty(row);
+      }
+      const links: [ID, ID][] = [];
+      for (let i = waitingRows.length - 1; i >= 0; i--) {
+        const entry = waitingRows[i]!;
+        if (entry.row._item?.deleted) {
+          waitingRows.splice(i, 1);
+          continue;
+        }
+        const live = entry.letters.filter((id) => isLive(doc, id));
+        if (live.length === 0) {
+          waitingRows.splice(i, 1);
+          continue;
+        }
+        let found: {
+          target: ID;
+          dest: XmlText;
+          side: 'before' | 'after';
+        } | null = null;
+        for (const { id, side } of entry.anchors) {
+          const target = index.settle(id).keep;
+          const dest = target && rowOf(doc, target);
+          if (target && dest && dest !== entry.row) {
+            found = { target, dest, side };
+            break;
+          }
+        }
+        if (!found) continue;
+        waitingRows.splice(i, 1);
+        const stretches = toStretches(live);
+        const text = stretches
+          .flatMap(({ from, length }) =>
+            itemsIn(doc, from, length, transaction).map(textOf)
+          )
+          .join('');
+        const at =
+          offsetOf(doc, found.target) + (found.side === 'after' ? 1 : 0);
+        const to = insertText(found.dest, at, text, entry.attributes);
+        for (let k = 0; k < live.length; k++) {
+          links.push([live[k]!, idAt(to, k)]);
+        }
+        for (const stretch of stretches) removeLetters(stretch, transaction);
+        removeIfEmpty(entry.row);
+      }
+      return toMoves(links);
     },
   };
 }
