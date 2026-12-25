@@ -195,6 +195,26 @@ describe.each(clientIds)('undo and redo in place (%i, %i)', (...ids) => {
       edits: [bold('binh', 1, 2, 1), enter('an', 1, 1)],
       rows: ['one two', 'e', 'n*d*'],
     },
+    {
+      name: 'a second bold edit in the same row that was already undone',
+      edits: [bold('binh', 0, 0, 1), bold('an', 0, 6, 1)],
+      rows: ['*o*ne tw*o*', 'end'],
+    },
+    {
+      name: 'a bold letter between two bold edits in the same row',
+      edits: [
+        bold('binh', 0, 2, 2),
+        bold('an', 0, 5, 1),
+        type('binh', 0, 3, 'QW'),
+        type('binh', 0, 8, 'V'),
+      ],
+      rows: ['on*e*QW* *t*w*Vo', 'end'],
+    },
+    {
+      name: 'plain text typed inside a bold word after both undo and redo',
+      edits: [bold('an', 0, 5, 2), type('binh', 0, 6, 'V')],
+      rows: ['one t*w*V*o*', 'end'],
+    },
   ])('knows a letter that someone else brought back ($name)', expectReplay);
 
   it('makes a row bold again that someone else made again since', () =>

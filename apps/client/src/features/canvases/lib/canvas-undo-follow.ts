@@ -506,8 +506,12 @@ export function createUndoFollower(
         trail.some((to) => isOwn(to) && isLive(doc, to))
       );
     };
+    const movedInRow = (id: ID) =>
+      index
+        .linksFrom(id)
+        .some((to) => isOwn(to) && rowOf(doc, id) === rowOf(doc, to));
     const others = trail.filter(
-      (id) => !isOwn(id) && canHold(id, step) && !hasLeft(id)
+      (id) => !isOwn(id) && canHold(id, step) && !hasLeft(id) && !movedInRow(id)
     );
     const place = others
       .filter(
