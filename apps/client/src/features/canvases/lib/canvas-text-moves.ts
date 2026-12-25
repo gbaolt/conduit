@@ -65,6 +65,7 @@ import {
 } from './canvas-text-rows';
 import { placeTypedText } from './canvas-typed-text';
 import { createUndoFollower } from './canvas-undo-follow';
+import { createPlaceLog } from './canvas-undo-places';
 import { changeOrigin } from './canvas-yjs-internals';
 import { encodeDeletions } from './yjs-update-parts';
 
@@ -139,7 +140,8 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
   const index = createMoveIndex(doc);
   placeTypedText(doc);
   const followCaret = createCaretFollower(awareness, index);
-  const undo = createUndoFollower(doc, index);
+  const places = createPlaceLog();
+  const undo = createUndoFollower(doc, index, places);
   const order = createOrderKeeper(doc, index);
   let unsettled = nothingUnsettled();
   /** Letters another copy replaced. Someone may be dropping that copy for this one at the same moment. */
@@ -263,12 +265,15 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
 
   // Runs before the binding applies the edit and before Yjs discards the text of deleted rows.
   doc.on('beforeObserverCalls', (transaction: Transaction) => {
+    places.record(transaction);
     // A repair strands text and moves the caret as someone else's edit does.
     if (transaction.local && transaction.origin !== REPAIR) {
       onLocalEdit(transaction);
     } else {
       onRemoteEdit(transaction);
     }
+    // An undo also tidies up what it brought back.
+    if (transaction.local) places.record(transaction);
   });
 
   // A peer that saw only the deletion would drop its own copy, so the record has to travel with the move. The
