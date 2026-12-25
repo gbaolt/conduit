@@ -532,6 +532,47 @@ describe.each(clientIds)('undo with two people (%i, %i)', (...ids) => {
     }
   );
 
+  it('brings text back as plain as it was behind a bold word that someone split', async () => {
+    const people = await twoPeople(['abcdef'], [0, 1], ids);
+    const { an, binh } = people;
+    people.server.release();
+    await an.boldStart();
+    await settle();
+    an.undoManager.clear();
+    an.caret(0, 1);
+    await an.enter();
+    await settle();
+    await binh.selectRow(1);
+    binh.binding.editor.update(() => void $getRoot().selectEnd(), {
+      discrete: true,
+    });
+    await binh.type('X');
+    await settle();
+    const formats = () =>
+      [an, binh].map(({ binding }) =>
+        binding.editor.read(() =>
+          $getRoot()
+            .getAllTextNodes()
+            .map((node) => [node.getTextContent(), node.hasFormat('bold')])
+        )
+      );
+    const before = formats();
+    expect(before[0]).toEqual([
+      ['a', true],
+      ['b', true],
+      ['cdefX', false],
+    ]);
+    await an.undo();
+    await settle();
+    await binh.undo();
+    await settle();
+    an.undoManager.redo();
+    await settle();
+    binh.undoManager.redo();
+    await settle();
+    expect(formats()).toEqual(before);
+  });
+
   it('keeps the text when both undo their break, the upper one first', async () => {
     const edits = [entersAt('an', 0, 2), entersAt('binh', 1, 2)];
     const undo = [undoes('an'), undoes('binh')];

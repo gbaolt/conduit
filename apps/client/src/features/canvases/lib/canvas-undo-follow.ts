@@ -1,5 +1,6 @@
 import {
   compareIDs,
+  ContentDeleted,
   type ContentType,
   createDeleteSet,
   createID,
@@ -66,6 +67,16 @@ const liveTextIn = (row: Item) =>
   [...textItems(rowIn(row)!)].filter(({ deleted }) => !deleted);
 
 const isLiveNode = (item: Item) => !item.deleted && isTextNode(item);
+
+/** The text node that a deleted letter was in, or null when Yjs can have discarded that one. */
+const oldNodeOf = (letter: Item) => {
+  let item = letter.left;
+  while (item && !isTextNode(item)) {
+    if (item.content instanceof ContentDeleted) return null;
+    item = item.left;
+  }
+  return item;
+};
 
 /** `ids` without some of them. */
 const without = (ids: Ids, some: Ids) => {
@@ -260,12 +271,14 @@ export function createUndoFollower(doc: Doc, index: MoveIndex) {
     runs.sort((a, b) => (isInFront(a.from, b.from) ? 1 : -1));
     for (const { from, length, left } of runs) {
       const text = itemsIn(from, length, transaction).map(textOf).join('');
-      const node = textNodeBefore(getItem(doc.store, from) as Item, true);
+      const node = oldNodeOf(getItem(doc.store, from) as Item);
       const back = insertText(
         rowOf(doc, left)!,
         offsetOf(doc, left) + 1,
         text,
-        node ? attributesOf(node) : PLAIN_TEXT
+        node
+          ? attributesOf(node)
+          : nodeAttributesOf(getItem(doc.store, left) as Item)
       );
       bringBack(from, length, back, transaction);
     }
