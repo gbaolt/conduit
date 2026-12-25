@@ -290,3 +290,20 @@ it('keeps the text when the repairs of three people cross', async () => {
     expect(person.rows()).toEqual(['abcde', 'fghXij']);
   }
 });
+
+it('keeps rows in order when a split crosses a row emptied by an earlier crossing Enter', async () => {
+  const { server, an, binh, meet } = await twoPeople(
+    ['abcde', 'fghij'],
+    [0, 0],
+    [100_000, 500_001]
+  );
+  await binh.enter();
+  await an.enter();
+  server.deliver('an');
+  await settle();
+  binh.caret(0, 4);
+  await binh.enter();
+  await an.enter();
+  const rows = await meet();
+  expect(rows.join('')).toBe('abcdefghij');
+});

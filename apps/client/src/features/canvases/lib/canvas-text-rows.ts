@@ -388,15 +388,18 @@ export function findOvertaken(
     );
   const isNew = ({ client, clock }: ID) =>
     clock >= (transaction.beforeState.get(client) ?? 0);
+  const hasMoved = (row: XmlText): boolean =>
+    itemsFrom(row._start).some((one) => {
+      if (isMoved(one.id)) return true;
+      const inner = rowIn(one);
+      return inner !== null && hasMoved(inner);
+    });
   // Text typed there does not matter. Its author may have got the split before typing, and then only this side can tell.
   const isAddedAtEnd = (item: Item) => {
     if (item.id.client === doc.clientID || item.deleted) return false;
     if (!isNew(item.id)) return false;
     const row = rowIn(item);
-    return (
-      row !== null &&
-      ![...textItems(row)].some((one) => !one.deleted && isMoved(one.id))
-    );
+    return row !== null && !hasMoved(row);
   };
   const itemAt = (id: ID | null) => id && getItem(doc.store, id);
   /** The rows this client made out of the row above `front`, if neither person knew of the other's Enter. */
