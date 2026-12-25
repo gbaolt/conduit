@@ -292,9 +292,10 @@ export function findStranded(
               next = next.right;
               continue;
             }
-            if (next.id.client !== doc.clientID || isLineBreak(next)) break;
+            if (next.id.client !== doc.clientID) break;
             const nextText = textOf(next);
-            if (nextText === null && !isTextNode(next)) break;
+            if (nextText === null && !isTextNode(next) && !isLineBreak(next))
+              break;
             if (
               nextText !== null &&
               Array.from({ length: next.length }, (_, i) =>
@@ -573,7 +574,7 @@ export function placeStranded(
           links.push([idAt(part.id, i), idAt(first, i)]);
         }
         offset += partText.length;
-      } else if (isTextNode(part)) {
+      } else if (isTextNode(part) || isLineBreak(part)) {
         at.row.insertEmbed(offset, (part.content as ContentType).type.clone());
         offset += 1;
       }

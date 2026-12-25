@@ -1,6 +1,6 @@
 import {
   compareIDs,
-  type ContentType,
+  ContentType,
   createDeleteSet,
   createID,
   type Doc,
@@ -13,12 +13,12 @@ import {
   Map as YMap,
   mergeDeleteSets,
   type Transaction,
-  type UndoManager,
+  UndoManager,
   XmlText,
 } from 'yjs';
 
 import type { MoveIndex } from './canvas-move-index';
-import { type Move, toMoves, toStretches } from './canvas-move-log';
+import { type Mark, type Move, toMoves, toStretches } from './canvas-move-log';
 import {
   attributesOf,
   copyItems,
@@ -30,6 +30,7 @@ import {
   isEmpty,
   isLive,
   isTextNode,
+  itemsAt,
   itemsFrom,
   joinNewNodes,
   keyOf,
@@ -38,7 +39,6 @@ import {
   PLAIN_TEXT,
   removeIfEmpty,
   removeItem,
-  removeLetters,
   rowIn,
   rowOf,
   type Stretch,
@@ -867,7 +867,7 @@ export function createUndoFollower(
     },
 
     /** Call it when that transaction is done. Returns where the letters went that came back. */
-    finishUndo(transaction: Transaction): Move[] {
+    finishUndo(transaction: Transaction): (Move | Mark)[] {
       const own = transaction.beforeState.get(doc.clientID) ?? 0;
       const moved: [ID, ID][] = [];
       const restored: [ID, ID][] = [];
@@ -897,25 +897,76 @@ export function createUndoFollower(
       for (const stretches of transaction.deleteSet.clients.values()) {
         stretches.sort((a, b) => a.clock - b.clock);
       }
+      const undoneMarks: Mark[] = [];
+      if (
+        transaction.origin instanceof UndoManager &&
+        transaction.origin.undoing
+      ) {
+        const deletedInOtherRow: ID[] = [];
+        iterateDeletedStructs(transaction, transaction.deleteSet, (struct) => {
+          if (
+            !(struct instanceof Item) ||
+            !(struct.parent instanceof XmlText) ||
+            textOf(struct) === null
+          ) {
+            return;
+          }
+          const row = struct.parent;
+          if (row._item && row._item.id.client !== doc.clientID) {
+            for (let i = 0; i < struct.length; i++) {
+              deletedInOtherRow.push(idAt(struct.id, i));
+            }
+          }
+        });
+        for (const stretch of toStretches(deletedInOtherRow)) {
+          undoneMarks.push({ kind: 'undone', ...stretch });
+        }
+      }
       return [
         ...toMoves(moved),
         ...toMoves(restored, 'restored'),
         ...toMoves(returned, 'returned'),
+        ...undoneMarks,
       ];
     },
 
-    /** Whether any spared row is now empty, or any waiting row's anchor came back elsewhere. */
+    /** Drops spared rows once a non-undo edit inserts into them, so normal edits never lose a row. */
+    watchRowInserts(transaction: Transaction) {
+      for (let i = sparedRows.length - 1; i >= 0; i--) {
+        const entry = sparedRows[i]!;
+        if (!entry.undone || entry.item.deleted) continue;
+        const hasNewInsert = itemsFrom(entry.row._start).some(
+          (item) =>
+            !item.deleted &&
+            textOf(item) !== null &&
+            !index.isRestored(item.id) &&
+            !index.isCopy(item.id) &&
+            item.id.clock >= (transaction.beforeState.get(item.id.client) ?? 0)
+        );
+        if (hasNewInsert) entry.undone = false;
+      }
+    },
+
+    /** Whether any spared row was emptied by undo, or any waiting row's anchor came back elsewhere. */
     needsRowCleanup() {
+      const wasEmptiedByUndo = (row: XmlText) =>
+        isEmpty(row) &&
+        itemsFrom(row._start).some(
+          (item) =>
+            item.deleted &&
+            item.id.client !== doc.clientID &&
+            index.wasUndone(item.id)
+        );
       if (
         sparedRows.some(
-          ({ row, item, undone }) => undone && !item.deleted && isEmpty(row)
+          ({ row, item, undone }) =>
+            undone && !item.deleted && wasEmptiedByUndo(row)
         )
       ) {
         return true;
       }
-      return waitingRows.some(({ row, anchors, letters }) => {
-        if (row._item?.deleted) return false;
-        if (!letters.some((id) => isLive(doc, id))) return false;
+      return waitingRows.some(({ row, anchors }) => {
+        if (row._item?.deleted || isEmpty(row)) return false;
         return anchors.some(({ id }) => {
           const target = index.settle(id).keep;
           return target !== null && rowOf(doc, target) !== row;
@@ -923,10 +974,17 @@ export function createUndoFollower(
       });
     },
 
-    /** Removes empty spared rows and moves waiting-row text to its returned anchor row. */
+    /** Removes spared rows emptied by undo and moves waiting-row content to its returned anchor row. */
     cleanUpRows(transaction: Transaction): Move[] {
       for (const { row, item, undone } of sparedRows) {
         if (!undone || item.deleted || !isEmpty(row)) continue;
+        const byUndo = itemsFrom(row._start).some(
+          (one) =>
+            one.deleted &&
+            one.id.client !== doc.clientID &&
+            index.wasUndone(one.id)
+        );
+        if (!byUndo) continue;
         keepContent(item);
         for (const value of (item.content as ContentType).type._map.values()) {
           keepContent(value);
@@ -936,12 +994,7 @@ export function createUndoFollower(
       const links: [ID, ID][] = [];
       for (let i = waitingRows.length - 1; i >= 0; i--) {
         const entry = waitingRows[i]!;
-        if (entry.row._item?.deleted) {
-          waitingRows.splice(i, 1);
-          continue;
-        }
-        const live = entry.letters.filter((id) => isLive(doc, id));
-        if (live.length === 0) {
+        if (entry.row._item?.deleted || isEmpty(entry.row)) {
           waitingRows.splice(i, 1);
           continue;
         }
@@ -960,19 +1013,51 @@ export function createUndoFollower(
         }
         if (!found) continue;
         waitingRows.splice(i, 1);
-        const stretches = toStretches(live);
-        const text = stretches
-          .flatMap(({ from, length }) =>
-            itemsIn(doc, from, length, transaction).map(textOf)
-          )
-          .join('');
-        const at =
+        const liveItems = itemsFrom(entry.row._start).filter(
+          (item) => !item.deleted
+        );
+        if (liveItems.length === 0) continue;
+        let offset =
           offsetOf(doc, found.target) + (found.side === 'after' ? 1 : 0);
-        const to = insertText(found.dest, at, text, entry.attributes);
-        for (let k = 0; k < live.length; k++) {
-          links.push([live[k]!, idAt(to, k)]);
+        const { node, next } = itemsAt(found.dest, offset);
+        let currentAttrs = node ? attributesOf(node) : null;
+        for (const item of liveItems) {
+          const text = textOf(item);
+          if (text !== null) {
+            const first = createID(
+              doc.clientID,
+              getState(doc.store, doc.clientID)
+            );
+            found.dest.insert(offset, text);
+            for (let k = 0; k < text.length; k++) {
+              links.push([idAt(item.id, k), idAt(first, k)]);
+            }
+            offset += text.length;
+          } else if (isTextNode(item)) {
+            const attrs = attributesOf(item);
+            if (!currentAttrs || !hasSameAttributes(currentAttrs, attrs)) {
+              found.dest.insertEmbed(offset, new YMap(attrs));
+              offset += 1;
+              currentAttrs = attrs;
+            }
+          } else if (item.content instanceof ContentType) {
+            found.dest.insertEmbed(offset, item.content.type.clone());
+            offset += 1;
+            currentAttrs = null;
+          }
         }
-        for (const stretch of stretches) removeLetters(stretch, transaction);
+        if (
+          node &&
+          next &&
+          textOf(next) !== null &&
+          (!currentAttrs ||
+            !hasSameAttributes(currentAttrs, attributesOf(node)))
+        ) {
+          found.dest.insertEmbed(offset, new YMap(attributesOf(node)));
+        }
+        for (const item of liveItems) {
+          if (!item.deleted) removeItem(item, transaction);
+        }
         removeIfEmpty(entry.row);
       }
       return toMoves(links);

@@ -22,12 +22,12 @@ import {
 import type { MoveIndex } from './canvas-move-index';
 import {
   attributesOf,
-  copyAttributes,
   hasSameAttributes,
   idAt,
   indexIn,
   isTextNode,
   keyOf,
+  PLAIN_ROW,
   PLAIN_TEXT,
   rowIn,
   rowOf,
@@ -102,12 +102,10 @@ function insertBehind(
 const newNode = (attributes: [string, unknown][]) =>
   new ContentType(new YMap(attributes));
 
-/** Letters restored into a temporary row because their original row was deleted and no neighbor is live yet. */
+/** A temporary row created on redo because the original row was deleted and no neighbor is live yet. */
 export type WaitingRow = {
   row: XmlText;
   anchors: { id: ID; side: 'before' | 'after' }[];
-  letters: ID[];
-  attributes: [string, unknown][];
 };
 
 /**
@@ -326,7 +324,10 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
           const parent = oldItem.parent;
           const fresh = new XmlText();
           parent.insertEmbed(indexIn(parent, oldItem), fresh);
-          copyAttributes(oldRow, fresh);
+          const attrs = places.find(oldItem.id)?.rowAttributes ?? PLAIN_ROW;
+          for (const [key, value] of attrs) {
+            fresh.setAttribute(key, value as string);
+          }
           markRedone(oldItem, fresh._item!.id);
           return { left: null, row: fresh, anchors };
         }
@@ -424,13 +425,13 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
       const { id } = copy;
       if (hasOwnNode) endNode(copy);
       bringBack(doc, letter, length, id, transaction);
-      if ('anchors' in spot && spot.anchors && waitingRows) {
-        waitingRows.push({
-          row,
-          anchors: spot.anchors,
-          letters: Array.from({ length }, (_, i) => idAt(id, i)),
-          attributes,
-        });
+      if (
+        'anchors' in spot &&
+        spot.anchors &&
+        waitingRows &&
+        !waitingRows.some((one) => one.row === row)
+      ) {
+        waitingRows.push({ row, anchors: spot.anchors });
       }
       if (!compareIDs(place, letter)) {
         for (let i = 0; i < length; i++) {

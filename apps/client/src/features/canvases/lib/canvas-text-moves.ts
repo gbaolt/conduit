@@ -175,8 +175,9 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     const { moved } = index.learn(transaction);
     unsettled.moved = unsettled.moved.concat(moved);
     index.erase([transaction.deleteSet]);
-    const moves = finishLocalEdit(transaction);
-    unrecorded = unrecorded.concat(moves);
+    const entries = finishLocalEdit(transaction);
+    unrecorded = unrecorded.concat(entries);
+    const moves = entries.filter((entry): entry is Move => 'to' in entry);
     if (moves.length > 0)
       reordering = { before: order.read(transaction), moves };
   };
@@ -274,6 +275,9 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     }
     // An undo also tidies up what it brought back.
     if (transaction.local) places.record(transaction);
+    if (!(transaction.origin instanceof UndoManager)) {
+      undo.watchRowInserts(transaction);
+    }
   });
 
   // A peer that saw only the deletion would drop its own copy, so the record has to travel with the move. The
@@ -506,10 +510,10 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
         const settled = settleStranded(current, transaction);
         moves = settled.moves;
         const rows = settleOvertaken(current, transaction);
-        moves.push(...rows);
+        const cleaned = undo.cleanUpRows(transaction);
+        moves.push(...rows, ...cleaned);
         // Others saw these rows the wrong way round, and would put the letters back in that order.
-        marks = markAs('placed', [...settled.placed, ...rows]);
-        moves.push(...undo.cleanUpRows(transaction));
+        marks = markAs('placed', [...settled.placed, ...rows, ...cleaned]);
       }
       if (moves.length > 0) log.push([...moves, ...marks].map(encodeEntry));
       tidyRows(transaction);

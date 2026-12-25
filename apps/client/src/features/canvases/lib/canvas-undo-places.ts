@@ -12,6 +12,7 @@ import {
   attributesOf,
   idAt,
   isTextNode,
+  PLAIN_ROW,
   rowIn,
   textItems,
   textOf,
@@ -37,9 +38,22 @@ export type Place = {
   leftEnd: RowMark | null;
   /** The same for the first letter of `right`. */
   rightStart: RowMark | null;
+  /** The attributes of a deleted row, so redo can recreate it even after Yjs discards them. */
+  rowAttributes: [string, unknown][] | null;
   /** Counts the edits, so a later one has a higher number. */
   time: number;
 };
+
+function rowAttributesOf(item: Item): [string, unknown][] | null {
+  const type = rowIn(item);
+  if (!type) return null;
+  const attrs = [...type._map].map(
+    ([key, entry]) => [key, entry.content.getContent()[0]] as [string, unknown]
+  );
+  return attrs.some(([key, value]) => key === '__type' && value)
+    ? attrs
+    : PLAIN_ROW;
+}
 
 function markRow(
   row: Item | null,
@@ -118,6 +132,7 @@ export function createPlaceLog() {
             textOf(next) !== null,
           leftEnd: markRow(left, 'last', wasThere),
           rightStart: markRow(right, 'first', wasThere),
+          rowAttributes: rowAttributesOf(item),
           time,
         });
       });

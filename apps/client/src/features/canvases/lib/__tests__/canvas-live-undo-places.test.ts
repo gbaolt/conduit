@@ -351,4 +351,174 @@ describe.each(clientIds)('undo and redo in place (%i, %i)', (...ids) => {
       expect(binh.rows()).toEqual(afterPaste);
     }
   });
+
+  it('keeps a typed row when the other person redoes first and edits inside it', async () => {
+    const people = await twoPeople(['top', ''], [0, 0], ids);
+    const { an, binh, server } = people;
+    server.release();
+    await settle();
+
+    const pasted = ['row 0 pasted', 'row 1 pasted', 'row 2 pasted'];
+    await an.selectRow(1);
+    an.undoManager.stopCapturing();
+    an.binding.editor.update(
+      () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          selection.insertNodes(
+            pasted.map((text) =>
+              $createParagraphNode().append($createTextNode(text))
+            )
+          );
+        }
+      },
+      { discrete: true }
+    );
+    await settle();
+
+    binh.undoManager.stopCapturing();
+    await run(binh, type('binh', 2, 3, 'BEN'));
+    await settle();
+
+    server.hold();
+    await an.undo();
+    await binh.undo();
+    server.release();
+    await settle();
+    expect(an.rows()).toEqual(['top', '']);
+    expect(binh.rows()).toEqual(['top', '']);
+
+    // Binh redoes first, settles, types more text, then An redoes.
+    binh.undoManager.redo();
+    await settle();
+    expect(an.errors).toEqual([]);
+    expect(binh.errors).toEqual([]);
+    expect(binh.rows()).toEqual(['top', '', 'BEN']);
+    expect(an.rows()).toEqual(['top', '', 'BEN']);
+
+    await run(binh, type('binh', 2, 3, 'NY'));
+    await settle();
+    expect(binh.rows()).toEqual(['top', '', 'BENNY']);
+
+    an.undoManager.redo();
+    await settle();
+    expect(an.errors).toEqual([]);
+    expect(binh.errors).toEqual([]);
+    expect(an.rows()).toEqual([
+      'top',
+      'row 0 pasted',
+      'rowBEN 1 pastedNY',
+      'row 2 pasted',
+    ]);
+    expect(binh.rows()).toEqual(an.rows());
+  });
+
+  it('preserves bold text in a waiting row when the anchor row returns', async () => {
+    const people = await twoPeople(['top', ''], [0, 0], ids);
+    const { an, binh, server } = people;
+    server.release();
+    await settle();
+
+    const pasted = ['row 0 pasted', 'row 1 pasted', 'row 2 pasted'];
+    await an.selectRow(1);
+    an.undoManager.stopCapturing();
+    an.binding.editor.update(
+      () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          selection.insertNodes(
+            pasted.map((text) =>
+              $createParagraphNode().append($createTextNode(text))
+            )
+          );
+        }
+      },
+      { discrete: true }
+    );
+    await settle();
+
+    binh.undoManager.stopCapturing();
+    await run(binh, type('binh', 2, 3, 'BEN'));
+    await settle();
+    binh.undoManager.stopCapturing();
+    await run(binh, bold('binh', 2, 4, 1));
+    await settle();
+    expect(formatted(binh)).toEqual([
+      'top',
+      'row 0 pasted',
+      'rowB*E*N 1 pasted',
+      'row 2 pasted',
+    ]);
+
+    server.hold();
+    await an.undo();
+    await binh.undo();
+    await binh.undo();
+    server.release();
+    await settle();
+    expect(an.rows()).toEqual(['top', '']);
+
+    binh.undoManager.redo();
+    await settle();
+    binh.undoManager.redo();
+    await settle();
+    expect(formatted(binh)).toEqual(['top', '', 'B*E*N']);
+
+    an.undoManager.redo();
+    await settle();
+    expect(an.errors).toEqual([]);
+    expect(binh.errors).toEqual([]);
+    expect(formatted(an)).toEqual([
+      'top',
+      'row 0 pasted',
+      'rowB*E*N 1 pasted',
+      'row 2 pasted',
+    ]);
+    expect(formatted(binh)).toEqual(formatted(an));
+  });
+
+  it('keeps a spared row alive when the other person backspaces to retype', async () => {
+    const people = await twoPeople(['top', ''], [0, 0], ids);
+    const { an, binh, server } = people;
+    server.release();
+    await settle();
+
+    const pasted = ['row 0 pasted', 'row 1 pasted', 'row 2 pasted'];
+    await an.selectRow(1);
+    an.undoManager.stopCapturing();
+    an.binding.editor.update(
+      () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          selection.insertNodes(
+            pasted.map((text) =>
+              $createParagraphNode().append($createTextNode(text))
+            )
+          );
+        }
+      },
+      { discrete: true }
+    );
+    await settle();
+
+    binh.undoManager.stopCapturing();
+    await run(binh, type('binh', 2, 3, 'BEN'));
+    await settle();
+
+    await an.undo();
+    await settle();
+    expect(an.rows()).toEqual(['top', '', 'BEN']);
+
+    // Binh backspaces "BEN" one letter at a time and retypes "new".
+    binh.caret(1, 3);
+    for (let i = 0; i < 3; i++) {
+      await binh.backspace();
+      await settle();
+    }
+    expect(binh.rows()).toEqual(['top', '', '']);
+    await binh.type('new');
+    await settle();
+    expect(an.rows()).toEqual(['top', '', 'new']);
+    expect(binh.rows()).toEqual(['top', '', 'new']);
+  });
 });

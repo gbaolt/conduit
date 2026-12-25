@@ -55,8 +55,6 @@ export function createMoveIndex(doc: Doc) {
   const homeless = createStretchIndex<null>(work);
   /** Where undo brought back copies that had moved on before. It crosses nothing. */
   const returns = createStretchIndex<ID>(work);
-  /** Letters that undo brought back. */
-  const restored = createStretchIndex<null>(work);
   /** Where a restored letter came from, so `findCrossed` can trace back through concurrent undos without marking it a copy. */
   const restoredFrom = createStretchIndex<ID>(work);
   /** Letters that came back together with their row. */
@@ -65,6 +63,7 @@ export function createMoveIndex(doc: Doc) {
   const marked = createStretchIndex<null>(work);
   let hasMarks = false;
   const ordered = createStretchIndex<null>(work);
+  const undone = createStretchIndex<null>(work);
   const compareRows = createRowOrder(doc);
   let erased = createDeleteSet();
 
@@ -131,6 +130,7 @@ export function createMoveIndex(doc: Doc) {
     if (!('to' in entry)) {
       if (entry.kind === 'homeless') homeless.add(from, length, null);
       if (entry.kind === 'ordered') ordered.add(from, length, null);
+      if (entry.kind === 'undone') undone.add(from, length, null);
       if (entry.kind === 'erased') {
         for (let i = 0; i < length && !isOverworked(); i++) mark(idAt(from, i));
       }
@@ -143,10 +143,7 @@ export function createMoveIndex(doc: Doc) {
     known.push(entry);
     const isRestored = entry.kind !== 'move';
     movesFrom.add(from, length, { to: entry.to, isRestored });
-    if (isRestored) {
-      restored.add(entry.to, length, null);
-      restoredFrom.add(entry.to, length, from);
-    }
+    if (isRestored) restoredFrom.add(entry.to, length, from);
     if (hasMarks && !isRestored) {
       for (let i = 0; i < length && !isOverworked(); i++) {
         if (marked.has(idAt(from, i))) mark(idAt(entry.to, i));
@@ -177,28 +174,13 @@ export function createMoveIndex(doc: Doc) {
     return letters;
   };
 
-  /** Every place a letter was at before, the last one first. */
-  const originsOf = (letter: ID) => {
+  const trace = (letter: ID, indexes: (typeof movesTo)[]) => {
     // A letter has few of them, so reading the list is faster than looking one up.
     const found = [letter];
     for (let i = 0; i < found.length && !isOverworked(); i++) {
       const id = found[i]!;
-      for (const move of movesTo.near(id)) {
-        if (!covers(move, id)) continue;
-        const origin = idAt(move.value, id.clock - move.start);
-        if (!found.some((one) => compareIDs(one, origin))) found.push(origin);
-      }
-    }
-    return found.slice(1);
-  };
-
-  /** Every place a letter was at before, including through `restored` links, for crossing detection. */
-  const ancestorsOf = (letter: ID) => {
-    const found = [letter];
-    for (let i = 0; i < found.length && !isOverworked(); i++) {
-      const id = found[i]!;
-      for (const index of [movesTo, restoredFrom]) {
-        for (const move of index.near(id)) {
+      for (const idx of indexes) {
+        for (const move of idx.near(id)) {
           if (!covers(move, id)) continue;
           const origin = idAt(move.value, id.clock - move.start);
           if (!found.some((one) => compareIDs(one, origin))) found.push(origin);
@@ -207,6 +189,12 @@ export function createMoveIndex(doc: Doc) {
     }
     return found.slice(1);
   };
+
+  /** Every place a letter was at before, the last one first. */
+  const originsOf = (letter: ID) => trace(letter, [movesTo]);
+
+  /** Every place a letter was at before, including through `restored` links, for crossing detection. */
+  const ancestorsOf = (letter: ID) => trace(letter, [movesTo, restoredFrom]);
 
   /** How many more edits may move a copy that a crossing left behind. */
   let crossedFor = 0;
@@ -395,6 +383,7 @@ export function createMoveIndex(doc: Doc) {
     compareRows,
     isErased,
     wasHomeless: homeless.has,
+    wasUndone: undone.has,
     isRecreated: recreated.has,
 
     /** Keeps what a client deleted on purpose. */
@@ -422,7 +411,7 @@ export function createMoveIndex(doc: Doc) {
     },
 
     /** Whether undo brought this letter back. */
-    isRestored: restored.has,
+    isRestored: restoredFrom.has,
 
     settle,
     settleRun,

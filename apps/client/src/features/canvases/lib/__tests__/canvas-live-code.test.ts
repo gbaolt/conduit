@@ -204,5 +204,26 @@ describe.each(clientIds)(
       expect(binh.rows()).toEqual(an.rows());
       expect(an.rows()[1]).toBe('/* let a = 1;\nlet b = 2;');
     }, 30_000);
+
+    it('keeps multiple blank lines after text that a highlight rewrite moved', async () => {
+      const { server, an, binh } = await twoInCode(ids, 'let a = 1;');
+      server.hold();
+      an.binding.editor.update(
+        () => {
+          const code = $getRoot().getLastChildOrThrow<ElementNode>();
+          code.selectEnd().insertRawText('\n\nlet b = 2;');
+        },
+        { discrete: true }
+      );
+      typeAt(binh, 0, '/* ');
+      await settle();
+      server.release();
+      await settle();
+      await settle();
+      expect(an.errors).toEqual([]);
+      expect(binh.errors).toEqual([]);
+      expect(binh.rows()).toEqual(an.rows());
+      expect(an.rows()[1]).toBe('/* let a = 1;\n\nlet b = 2;');
+    }, 30_000);
   }
 );
