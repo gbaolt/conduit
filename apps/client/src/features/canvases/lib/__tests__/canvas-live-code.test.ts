@@ -183,5 +183,26 @@ describe.each(clientIds)(
       expect(binh.rows()[1]).toBe(an.rows()[1]);
       expect(an.rows()[1]).toBe(merged);
     }, 30_000);
+
+    it('keeps a line break after text that a highlight rewrite moved', async () => {
+      const { server, an, binh } = await twoInCode(ids, 'let a = 1;');
+      server.hold();
+      an.binding.editor.update(
+        () => {
+          const code = $getRoot().getLastChildOrThrow<ElementNode>();
+          code.selectEnd().insertRawText('\nlet b = 2;');
+        },
+        { discrete: true }
+      );
+      typeAt(binh, 0, '/* ');
+      await settle();
+      server.release();
+      await settle();
+      await settle();
+      expect(an.errors).toEqual([]);
+      expect(binh.errors).toEqual([]);
+      expect(binh.rows()).toEqual(an.rows());
+      expect(an.rows()[1]).toBe('/* let a = 1;\nlet b = 2;');
+    }, 30_000);
   }
 );

@@ -52,6 +52,12 @@ export const textOf = ({ content }: Item) =>
 export const wasText = ({ content }: Item) =>
   content instanceof ContentString || content instanceof ContentDeleted;
 
+/** `@lexical/yjs` stores a line break inside a code block or paragraph as a map with `__type: 'linebreak'`. */
+export const isLineBreak = ({ content }: Item) =>
+  content instanceof ContentType &&
+  content.type instanceof YMap &&
+  content.type._map.get('__type')?.content.getContent()[0] === 'linebreak';
+
 /** `@lexical/yjs` stores a text node as a map, with the node's letters right after it. */
 export const isTextNode = ({ content }: Item) =>
   content instanceof ContentType &&
