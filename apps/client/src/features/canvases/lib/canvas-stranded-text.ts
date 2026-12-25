@@ -29,11 +29,13 @@ import {
   copyAttributes,
   hasSameAttributes,
   idAt,
+  indexIn,
   insertedBy,
   isLineBreak,
   isLive,
   isTextNode,
   itemsAt,
+  offsetOf,
   PLAIN_ROW,
   removeItem,
   removeLetters,
@@ -274,7 +276,13 @@ export function findStranded(
     if (text === null && !item.deleted) {
       if (isLineBreak(item) && item.id.client === doc.clientID) {
         const left = movedLeftOf(item.id);
-        if (left && !compareIDs(index.settle(left).latest, live)) {
+        const settled = left && index.settle(left).latest;
+        const isBehind =
+          settled &&
+          isLive(doc, settled) &&
+          (rowOf(doc, settled) !== row ||
+            offsetOf(doc, settled) > indexIn(row, item));
+        if (left && isBehind) {
           const following: Item[] = [];
           const ids: ID[] = [];
           let trailText = '';
