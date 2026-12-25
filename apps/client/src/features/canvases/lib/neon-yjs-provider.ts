@@ -111,6 +111,14 @@ const fromBase64 = (text: string) =>
 const bytesOf = (row: Record<string, unknown>) =>
   row.update instanceof Uint8Array ? row.update : null;
 
+/**
+ * The stream sends rows in any order. Yjs can then stop part of the way for good, although it has every update, and the
+ * canvas opens blank. An update only builds on rows with a lower id.
+ */
+const inOrder = <Entry extends { row: Record<string, unknown> }>(
+  rows: readonly Entry[]
+) => [...rows].sort((a, b) => Number(a.row.id) - Number(b.row.id));
+
 function decodeAwarenessStates(update: Uint8Array) {
   let pos = 0;
   const readVarUint = () => {
@@ -421,7 +429,7 @@ export function createNeonYjsProvider({
       const rows = isSnapshot
         ? update.rows
         : update.changes.filter((change) => change.type === 'upsert');
-      const updates = rows.flatMap(({ row }) => bytesOf(row) ?? []);
+      const updates = inOrder(rows).flatMap(({ row }) => bytesOf(row) ?? []);
       if (
         isSnapshot &&
         (synced || Date.now() - readAt >= CHECKPOINT_STALE_MS)

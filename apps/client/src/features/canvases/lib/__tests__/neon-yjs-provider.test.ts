@@ -174,6 +174,32 @@ describe('createNeonYjsProvider', () => {
     expect(onSync).toHaveBeenCalledWith(true);
   });
 
+  it('shows the whole canvas when its rows arrive out of order', async () => {
+    const updates: Uint8Array[] = [];
+    for (const [letter, writer] of Object.entries({
+      a: 2,
+      b: 1,
+      c: 2,
+      d: 2,
+      e: 1,
+      f: 1,
+    })) {
+      const other = new Doc();
+      for (const update of updates) applyUpdate(other, update);
+      other.clientID = writer;
+      other.once('update', (update: Uint8Array) => updates.push(update));
+      other.getText('t').insert(other.getText('t').length, letter);
+    }
+    const { doc, provider, yjsStream } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Yjs alone stops after "ab" in this order, although it has every update.
+    const rows = [2, 5, 3, 0, 1, 4].map((i) => row(String(i + 8), updates[i]!));
+    yjsStream().onUpdate({ type: 'rows', rows });
+    expect(text(doc)).toBe('abcdef');
+  });
+
   it('skips a row it cannot decode and applies the ones after it', async () => {
     const { doc, provider, yjsStream, onEditorError } = setup();
     provider.connect();
