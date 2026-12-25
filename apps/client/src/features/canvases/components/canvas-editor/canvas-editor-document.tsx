@@ -18,6 +18,7 @@ import {
   type CanvasEditorExportState,
   useCanvasEditorHandoff,
 } from '../../hooks/use-canvas-editor-handoff';
+import { keepPausedCaret } from '../../lib/canvas-paused-caret';
 import { useCanvasCollab } from '../canvas-collab-provider';
 import { CanvasCommentsPluginLive } from '../canvas-comments-plugin';
 import { CanvasIssueEmbedRenderer } from '../canvas-issue-embed';
@@ -144,6 +145,7 @@ export function CanvasEditorDocument({
   useEffect(() => {
     editor.setEditable(editable);
   }, [editor, editable]);
+  useEffect(() => keepPausedCaret(editor), [editor]);
 
   useCanvasEditorHandoff({
     editor,
