@@ -29,15 +29,11 @@ import {
   copyAttributes,
   hasSameAttributes,
   idAt,
-  indexIn,
   insertedBy,
-  isLineBreak,
   isLive,
   isTextNode,
   itemsAt,
-  offsetOf,
   PLAIN_ROW,
-  removeItem,
   removeLetters,
   rowOf,
   skipText,
@@ -70,8 +66,6 @@ export type Stranded = {
   /** The removed text node, and its row if that is gone too, to put back when no neighbor moved. */
   node: Removed | null;
   row: RemovedRow | null;
-  /** Set when a line break and any own items right after it were stranded behind moved text. */
-  lineBreak?: { item: Item; following: Item[] };
 };
 
 const readRemoved = ({ id, content }: Item): Removed => ({
@@ -274,64 +268,6 @@ export function findStranded(
   for (let item = row._start; item; item = item.right) {
     const text = textOf(item);
     if (text === null && !item.deleted) {
-      if (isLineBreak(item) && item.id.client === doc.clientID) {
-        const left = movedLeftOf(item.id);
-        const settled = left && index.settle(left).latest;
-        const isBehind =
-          settled &&
-          isLive(doc, settled) &&
-          (rowOf(doc, settled) !== row ||
-            offsetOf(doc, settled) > indexIn(row, item));
-        if (left && isBehind) {
-          const following: Item[] = [];
-          const ids: ID[] = [];
-          let trailText = '';
-          let next = item.right;
-          while (next) {
-            if (next.deleted) {
-              next = next.right;
-              continue;
-            }
-            if (next.id.client !== doc.clientID) break;
-            const nextText = textOf(next);
-            if (nextText === null && !isTextNode(next) && !isLineBreak(next))
-              break;
-            if (
-              nextText !== null &&
-              Array.from({ length: next.length }, (_, i) =>
-                idAt(next!.id, i)
-              ).some((id) => index.linksFrom(id).length > 0)
-            ) {
-              break;
-            }
-            following.push(next);
-            if (nextText !== null) {
-              trailText += nextText;
-              for (let i = 0; i < next.length; i++) {
-                ids.push(idAt(next.id, i));
-              }
-            }
-            next = next.right;
-          }
-          found.push({
-            text: trailText,
-            ids,
-            left,
-            letters,
-            at: letters.length,
-            node: null,
-            row: null,
-            lineBreak: { item, following },
-          });
-          // Skip items already claimed by this stranded line break.
-          if (following.length > 0) item = following.at(-1)!;
-          hasNode = false;
-          goneNode = null;
-          live = null;
-          run = null;
-          continue;
-        }
-      }
       hasNode = isTextNode(item);
       goneNode = null;
       live = null;
@@ -548,46 +484,8 @@ export function placeStranded(
   transaction: Transaction,
   index: MoveIndex
 ): Move[] {
-  const { ids, text, lineBreak } = stranded;
+  const { ids, text } = stranded;
   const { doc } = transaction;
-  if (lineBreak) {
-    const { item, following } = lineBreak;
-    if (item.deleted || !stranded.left) return [];
-    const at = positionBeside(
-      { letter: stranded.left, side: 'after' },
-      doc,
-      index
-    );
-    if (!at) return [];
-    const { node, next } = itemsAt(at.row, at.index);
-    let offset = at.index;
-    at.row.insertEmbed(offset, (item.content as ContentType).type.clone());
-    offset += 1;
-    const links: [ID, ID][] = [];
-    for (const part of following) {
-      if (part.deleted) continue;
-      const partText = textOf(part);
-      if (partText !== null) {
-        const first = createID(doc.clientID, getState(doc.store, doc.clientID));
-        at.row.insert(offset, partText);
-        for (let i = 0; i < partText.length; i++) {
-          links.push([idAt(part.id, i), idAt(first, i)]);
-        }
-        offset += partText.length;
-      } else if (isTextNode(part) || isLineBreak(part)) {
-        at.row.insertEmbed(offset, (part.content as ContentType).type.clone());
-        offset += 1;
-      }
-    }
-    if (node && next && textOf(next) !== null) {
-      at.row.insertEmbed(offset, new YMap(attributesOf(node)));
-    }
-    removeItem(item, transaction);
-    for (const part of following) {
-      if (!part.deleted) removeItem(part, transaction);
-    }
-    return toMoves(links);
-  }
   const at =
     findPlace(stranded, doc, index) ?? restorePlace(stranded, doc, index);
   if (!at) return [];

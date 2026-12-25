@@ -422,18 +422,9 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     return toMoves([...links.values(), ...split]);
   };
 
-  const settleStranded = (
-    { stranded }: Unsettled,
-    transaction: Transaction
-  ) => {
-    const placed: Move[] = [];
+  const settleStranded = ({ stranded }: Unsettled, transaction: Transaction) =>
     // Back to front, so two stretches typed after the same letter keep their order.
-    const moves = stranded.reverse().flatMap((letters) => {
-      if (letters.lineBreak) {
-        const moved = placeStranded(letters, transaction, index);
-        placed.push(...moved);
-        return moved;
-      }
+    stranded.reverse().flatMap((letters) => {
       const isPlaced = letters.ids.map(
         (id) => index.linksFrom(id).length > 0 && !index.settle(id).isLost
       );
@@ -459,8 +450,6 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
         .reverse()
         .flatMap((one) => placeStranded(one, transaction, index));
     });
-    return { moves, placed };
-  };
 
   const settleOvertaken = (
     { overtaken, overtaking }: Unsettled,
@@ -503,12 +492,11 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
         moves = order.putBack(current.misplaced, transaction);
         marks = markAs('ordered', moves);
       } else {
-        const settled = settleStranded(current, transaction);
-        moves = settled.moves;
+        moves = settleStranded(current, transaction);
         const rows = settleOvertaken(current, transaction);
         moves.push(...rows);
         // Others saw these rows the wrong way round, and would put the letters back in that order.
-        marks = markAs('placed', [...settled.placed, ...rows]);
+        marks = markAs('placed', rows);
       }
       if (moves.length > 0) log.push([...moves, ...marks].map(encodeEntry));
       tidyRows(transaction);
