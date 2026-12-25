@@ -192,6 +192,77 @@ describe.each(clientIds)('the order of letters (%i, %i)', (...ids) => {
       }
     }
   );
+
+  it.each([
+    ['cut from', ''],
+    ['put back in', 'end'],
+  ])(
+    'keeps a row that text was joined into and %s below a split of the row above',
+    async (_, text) => {
+      const { server, an, binh, meet } = await twoPeople(
+        ['onetwo', 'end', 'tail'],
+        [0, 6],
+        ids
+      );
+      await an.enter();
+      await an.selectRow(2);
+      await an.backspace();
+      an.undoManager.stopCapturing();
+      an.binding.editor.update(
+        () => void $getRoot().getAllTextNodes()[1]!.remove(),
+        { discrete: true }
+      );
+      await settle();
+      expect(an.rows()).toEqual(['onetwo', '', 'tail']);
+      binh.caret(0, 3);
+      await binh.enter();
+      // The rows of a reconnect arrive in one transaction.
+      server.reconnect('binh');
+      await settle();
+      await meet();
+      if (text) await an.undo();
+      await meet();
+      expect(an.rows()).toEqual(['one', 'two', text, 'tail']);
+    }
+  );
+
+  it.each([
+    ['its own text', ['end', 'tail']],
+    ['a joined row too', ['tail']],
+  ])(
+    'keeps a row that a split made below a split further left after a cut of %s',
+    async (_, rest) => {
+      const { server, an, binh, meet } = await twoPeople(
+        ['onetwo', 'end', 'tail'],
+        [0, 3],
+        ids
+      );
+      await an.enter();
+      if (rest.length === 1) {
+        await an.selectRow(2);
+        await an.backspace();
+      }
+      an.undoManager.stopCapturing();
+      an.binding.editor.update(
+        () => {
+          const row = $getRoot().getChildAtIndex<ElementNode>(1)!;
+          for (const text of row.getAllTextNodes()) text.remove();
+        },
+        { discrete: true }
+      );
+      await settle();
+      binh.caret(0, 1);
+      await binh.enter();
+      // The rows of a reconnect arrive in one transaction.
+      server.reconnect('binh');
+      await settle();
+      await meet();
+      expect(an.rows()).toEqual(['o', 'ne', '', ...rest]);
+      await an.undo();
+      const rows = await meet();
+      expect(rows.join('')).toMatch(/^one(two)?endtail$/);
+    }
+  );
 });
 
 it.each([
@@ -288,5 +359,51 @@ it('keeps the text when the repairs of three people cross', async () => {
   for (const person of people) {
     expect(person.errors).toEqual([]);
     expect(person.rows()).toEqual(['abcde', 'fghXij']);
+  }
+});
+
+it('keeps rows in order when a split crosses a row emptied by an earlier crossing Enter', async () => {
+  const { server, an, binh, meet } = await twoPeople(
+    ['abcde', 'fghij'],
+    [0, 0],
+    [100_000, 500_001]
+  );
+  await binh.enter();
+  await an.enter();
+  server.deliver('an');
+  await settle();
+  binh.caret(0, 4);
+  await binh.enter();
+  await an.enter();
+  const rows = await meet();
+  expect(rows.join('')).toBe('abcdefghij');
+});
+
+it('deduplicates a letter restored by two concurrent undos when a third Enter strands both', async () => {
+  const server = createServer();
+  const an = openCanvas(server, 'an', 500_000);
+  const binh = openCanvas(server, 'binh', 900_001);
+  const chi = openCanvas(server, 'chi', 100_002);
+  const people = [an, binh, chi];
+  await settle();
+  an.write(['abcde', 'fghij']);
+  await settle();
+  for (const person of people) {
+    person.undoManager.clear();
+    person.caret(1, 1);
+  }
+  await settle();
+  server.hold();
+  await binh.backspace();
+  await chi.backspace();
+  await an.backspace();
+  await an.undo();
+  await chi.enter();
+  await binh.undo();
+  server.release();
+  for (let i = 0; i < 3; i++) await settle();
+  for (const person of people) {
+    expect(person.errors).toEqual([]);
+    expect(person.rows().join('')).toBe('abcdefghij');
   }
 });

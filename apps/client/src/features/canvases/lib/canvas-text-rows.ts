@@ -366,13 +366,14 @@ export const rowIn = ({ content }: Item) =>
 /**
  * This client's row breaks that a row from the end of the same row got in front of. Both people put their new row
  * after the same one, and Yjs orders the two by client id. The row from the end belongs below the text.
- * `isMoved` tells whether a letter came from another row. Either person can have pressed Enter more than once. Then
- * all rows that this client made there go in front of all the blank ones. They come in document order, and moving
- * them one after another keeps it.
+ * `isMoved` tells whether a letter came from another row, and `originsOf` where it was before. Either person can have
+ * pressed Enter more than once. Then all rows that this client made there go in front of all the blank ones. They come
+ * in document order, and moving them one after another keeps it.
  */
 export function findOvertaken(
   transaction: Transaction,
-  isMoved: (letter: ID) => boolean
+  isMoved: (letter: ID) => boolean,
+  originsOf: (letter: ID) => ID[]
 ) {
   const { doc } = transaction;
   const found = new Map<Item, Item>();
@@ -389,10 +390,33 @@ export function findOvertaken(
     const row = rowIn(item);
     return (
       row !== null &&
-      ![...textItems(row)].some((one) => !one.deleted && isMoved(one.id))
+      ![...textItems(row)].some(({ id, deleted }) => !deleted && isMoved(id))
     );
   };
   const itemAt = (id: ID | null) => id && getItem(doc.store, id);
+  /** How far into `above` a letter was, or `Infinity` if it came from another row. Deleted letters count. */
+  const placeIn = (above: XmlText | null, letter: ID | undefined) => {
+    const from =
+      above &&
+      letter &&
+      originsOf(letter).find((id) => rowOf(doc, id) === above);
+    if (!from) return Infinity;
+    const item = getItem(doc.store, from) as Item;
+    let place = from.clock - item.id.clock;
+    for (let left = item.left; left; left = left.left) place += left.length;
+    return place;
+  };
+  /** Where the first and the last letter that a break moved to this row were. */
+  const spanOf = (row: Item, above: XmlText | null) => {
+    const letters = itemsFrom(rowIn(row)!._start)
+      .filter(wasText)
+      .flatMap(({ id, length }) => [id, idAt(id, length - 1)])
+      .filter(isMoved);
+    return {
+      first: placeIn(above, letters[0]),
+      last: placeIn(above, letters.at(-1)),
+    };
+  };
   /** The rows this client made out of the row above `front`, if neither person knew of the other's Enter. */
   const findCrossing = (front: Item) => {
     // The author of `front` had not seen the rows in front of the one that was below it then.
@@ -426,6 +450,18 @@ export function findOvertaken(
       }
       const rows = findCrossing(front);
       if (!rows.some((row) => holdsMoved(rowIn(row)!))) continue;
+      const above = rowIn(getItem(doc.store, front.origin) as Item);
+      const { first, last } = spanOf(front, above);
+      // A split can have made `front`, and a cut or a crossing split emptied it. Then only the rows with text from
+      // further left go in front of it.
+      const isFurtherLeft = (row: Item) => {
+        const span = spanOf(row, above);
+        return span.first === first ? span.last < last : span.first < first;
+      };
+      while (first < Infinity && rows.length > 0) {
+        if (isFurtherLeft(rows.at(-1)!)) break;
+        rows.pop();
+      }
       const parent = front.parent as XmlText;
       for (const row of rows) {
         const other = found.get(row);
