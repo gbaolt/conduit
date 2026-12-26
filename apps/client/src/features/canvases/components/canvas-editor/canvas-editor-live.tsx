@@ -114,6 +114,29 @@ function CanvasEditorLiveBanner({
   );
 }
 
+function useClaimUncolored(
+  provider: NeonYjsProvider | null,
+  active: boolean,
+  onChange?: (claim: boolean) => void
+) {
+  useEffect(() => {
+    if (!onChange) return;
+    if (!active || !provider) {
+      onChange(false);
+      return;
+    }
+    const update = () => {
+      onChange(
+        provider
+          .getPeers()
+          .every((p) => !p.canWrite || provider.doc.clientID < p.clientId)
+      );
+    };
+    update();
+    return provider.subscribePeers(update);
+  }, [active, onChange, provider]);
+}
+
 /**
  * Binds the editor to the canvas's live Yjs document: other people's edits and cursors, per-person undo,
  * the one-time seed of an empty document, a banner while the connection is down, and avatars in the header.
@@ -128,6 +151,7 @@ export function CanvasEditorLive({
   onEditorError,
   onStateChange,
   onStatusChange,
+  onClaimUncoloredChange,
 }: {
   canvas: CanvasDocument;
   checkpoint: ReadCanvasYjsCheckpoint | undefined;
@@ -139,6 +163,7 @@ export function CanvasEditorLive({
   onEditorError: () => boolean;
   onStateChange: (state: CanvasLiveState) => void;
   onStatusChange: (status: CanvasSaveStatus) => void;
+  onClaimUncoloredChange?: (claim: boolean) => void;
 }) {
   const [editor] = useLexicalComposerContext();
   const { data: session } = useQuery(sessionQuery);
@@ -233,6 +258,11 @@ export function CanvasEditorLive({
   if (loaded) state = offline ? 'offline' : 'ready';
   else if (deniedReason !== null) state = 'failed';
   useEffect(() => onStateChange(state), [state, onStateChange]);
+  useClaimUncolored(
+    provider,
+    canEdit && loaded && !offline,
+    onClaimUncoloredChange
+  );
 
   return (
     <>

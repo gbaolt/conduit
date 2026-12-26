@@ -106,6 +106,7 @@ export function CanvasEditorDocument({
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const cursorsRef = useRef<HTMLDivElement | null>(null);
   const [liveState, setLiveState] = useState<CanvasLiveState>('loading');
+  const [claimUncolored, setClaimUncolored] = useState(false);
   const [previewEditor, setPreviewEditor] = useState<LexicalEditor | null>(
     null
   );
@@ -180,6 +181,7 @@ export function CanvasEditorDocument({
                 presenceSlot={presenceSlot}
                 onStateChange={handleLiveStateChange}
                 onStatusChange={onStatusChange}
+                onClaimUncoloredChange={setClaimUncolored}
               />
               {editable && !canvas.roomId && canvas.access.manageSharing && (
                 <CanvasEditorSharePrompt canvasId={canvas.id} />
@@ -188,6 +190,7 @@ export function CanvasEditorDocument({
                 canvas={canvas}
                 anchor={anchor}
                 insertBarSlot={!loading && !previewId ? insertBarSlot : null}
+                claimUncolored={claimUncolored}
               />
               <CanvasEditorOutline
                 active={active}
