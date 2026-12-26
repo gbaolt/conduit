@@ -134,3 +134,27 @@ it('joins after a blank row arrives and another row is cut and split', async () 
   await an.undo();
   await check('', 'abcdef', '', '');
 });
+
+it('keeps text typed into a row that a repair moved', async () => {
+  const { server, an, binh, chi, check } = await start(
+    500_000,
+    100_001,
+    900_002
+  );
+  await split(an, 0, 0);
+  await split(binh, 0, 6);
+  await split(chi!, 1, 2);
+  await cut(binh, 0, 0, 6);
+  server.deliver('binh');
+  await settle();
+  await binh.selectRow(4);
+  await binh.type('AB');
+  await settle();
+  await binh.selectRow(2);
+  await binh.type('CD');
+  await settle();
+  server.release();
+  await check('', 'CD', '', 'gh', 'AB');
+  await an.undo();
+  await check('', 'CD', '', 'gh', 'AB');
+});
