@@ -1,6 +1,7 @@
 import { EMOJI_PATTERN } from '@conduit/ui/components/twemoji';
 import { defineExtension, TextNode } from 'lexical';
 
+import { $isCodeText } from '@/components/editor/nodes/code-block-node';
 import {
   $createEmojiNode,
   EmojiNode,
@@ -30,7 +31,7 @@ function $textNodeTransform(node: TextNode): void {
 
   while (targetNode !== null) {
     // Code stays as typed, as it does in a sent message.
-    if (!targetNode.isSimpleText() || targetNode.hasFormat('code')) {
+    if (!targetNode.isSimpleText() || $isCodeText(targetNode)) {
       return;
     }
 

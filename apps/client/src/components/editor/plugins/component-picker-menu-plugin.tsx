@@ -19,6 +19,7 @@ import {
 import { createPortal } from 'react-dom';
 
 import { useEditorModal } from '@/components/editor/editor-hooks/use-modal';
+import { excludeCodeTrigger } from '@/components/editor/nodes/code-block-node';
 import type { ComponentPickerOption } from '@/components/editor/plugins/picker/component-picker-option';
 import { matchesPickerQuery } from '@/components/editor/utils/picker-query';
 import { cn } from '@/lib/utils';
@@ -111,9 +112,13 @@ export function ComponentPickerMenuPlugin({
   const [modal, showModal] = useEditorModal();
   const [queryString, setQueryString] = useState<string | null>(null);
 
-  const checkForTriggerMatch = useBasicTypeaheadTriggerMatch('/', {
+  const baseTriggerMatch = useBasicTypeaheadTriggerMatch('/', {
     minLength: 0,
   });
+  const checkForTriggerMatch = useMemo(
+    () => excludeCodeTrigger(baseTriggerMatch),
+    [baseTriggerMatch]
+  );
 
   const options = useMemo(() => {
     if (!queryString) {

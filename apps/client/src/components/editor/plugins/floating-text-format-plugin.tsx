@@ -3,7 +3,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@conduit/ui/components/toggle-group';
-import { $isCodeHighlightNode, $isCodeNode } from '@lexical/code';
+import { $isCodeHighlightNode } from '@lexical/code';
 import { $isLinkNode, TOGGLE_LINK_COMMAND } from '@lexical/link';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { mergeRegister } from '@lexical/utils';
@@ -38,6 +38,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { $isSelectionInCode } from '@/components/editor/nodes/code-block-node';
 import { getDOMRangeRect } from '@/components/editor/utils/get-dom-range-rect';
 import { getSelectedNode } from '@/components/editor/utils/get-selected-node';
 import { setFloatingElemPosition } from '@/components/editor/utils/set-floating-elem-position';
@@ -370,8 +371,7 @@ function useFloatingTextFormatToolbar(
 
       if (
         !$isCodeHighlightNode(selection.anchor.getNode()) &&
-        !$isCodeNode(selection.anchor.getNode()) &&
-        !$isCodeNode(selection.anchor.getNode().getParent()) &&
+        !$isSelectionInCode(selection) &&
         selection.getTextContent() !== ''
       ) {
         setIsText($isTextNode(node) || $isParagraphNode(node));
