@@ -45,3 +45,35 @@ export class ComponentPickerOption extends MenuOption {
     this.onSelect = options.onSelect.bind(this);
   }
 }
+
+export type BlockOptionId =
+  | 'paragraph'
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'bullet'
+  | 'number'
+  | 'check'
+  | 'quote'
+  | 'callout'
+  | 'toggle'
+  | 'code'
+  | 'divider'
+  | 'table'
+  | 'columns'
+  | 'message'
+  | 'issue';
+
+/** A block of the `/` menu, which other menus find by `id`, so its title can change freely. */
+export class BlockOption extends ComponentPickerOption {
+  id: BlockOptionId;
+
+  constructor(
+    id: BlockOptionId,
+    title: string,
+    options: ConstructorParameters<typeof ComponentPickerOption>[1]
+  ) {
+    super(title, options);
+    this.id = id;
+  }
+}

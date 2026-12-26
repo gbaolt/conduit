@@ -47,22 +47,25 @@ import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { $isCalloutNode } from '@/components/editor/blocks/nodes/callout-node';
-import type { ComponentPickerOption } from '@/components/editor/blocks/plugins/picker/component-picker-option';
+import type {
+  BlockOption,
+  BlockOptionId,
+} from '@/components/editor/blocks/plugins/picker/component-picker-option';
 import { useEditorModal } from '@/components/editor/core/editor-hooks/use-modal';
 
-/** The block styles the text menu offers, by the `/` option each one runs. */
+/** The block styles the text menu offers. Each `type` is also the id of the `/` option it runs. */
 const STYLES = [
-  { type: 'paragraph', option: 'Paragraph', label: 'Text' },
-  { type: 'h1', option: 'Heading 1', label: 'Heading 1' },
-  { type: 'h2', option: 'Heading 2', label: 'Heading 2' },
-  { type: 'h3', option: 'Heading 3', label: 'Heading 3' },
-  { type: 'bullet', option: 'Bulleted List', label: 'Bulleted list' },
-  { type: 'number', option: 'Numbered List', label: 'Numbered list' },
-  { type: 'check', option: 'Check List', label: 'Check list' },
-  { type: 'quote', option: 'Quote', label: 'Quote' },
-  { type: 'callout', option: 'Callout', label: 'Callout' },
-  { type: 'code', option: 'Code', label: 'Code' },
-] as const;
+  { type: 'paragraph', label: 'Text' },
+  { type: 'h1', label: 'Heading 1' },
+  { type: 'h2', label: 'Heading 2' },
+  { type: 'h3', label: 'Heading 3' },
+  { type: 'bullet', label: 'Bulleted list' },
+  { type: 'number', label: 'Numbered list' },
+  { type: 'check', label: 'Check list' },
+  { type: 'quote', label: 'Quote' },
+  { type: 'callout', label: 'Callout' },
+  { type: 'code', label: 'Code' },
+] as const satisfies readonly { type: BlockOptionId; label: string }[];
 
 type BlockType = (typeof STYLES)[number]['type'];
 
@@ -220,8 +223,8 @@ function InsertBar({
   quick,
 }: {
   editor: LexicalEditor;
-  options: readonly ComponentPickerOption[];
-  quick: readonly string[];
+  options: readonly BlockOption[];
+  quick: readonly BlockOptionId[];
 }) {
   const [modal, showModal] = useEditorModal();
   const { editorFocused, scrolledAway } = useInsertBarShown(editor);
@@ -255,16 +258,16 @@ function InsertBar({
   );
 
   // Focus first, so an option that opens a dialog leaves the dialog holding focus.
-  const run = (option: ComponentPickerOption | undefined) => {
+  const run = (option: BlockOption | undefined) => {
     if (!option) return;
     picked.current = true;
     editor.update($ensureSelection, { discrete: true });
     editor.focus();
     option.onSelect('', editor, showModal);
   };
-  const byTitle = (title: string) =>
-    options.find((option) => option.title === title);
-  const styles = STYLES.filter(({ option }) => byTitle(option));
+  const byId = (id: BlockOptionId) =>
+    options.find((option) => option.id === id);
+  const styles = STYLES.filter(({ type }) => byId(type));
   const current = STYLES.find(({ type }) => type === blockType) ?? STYLES[0];
 
   return (
@@ -323,12 +326,12 @@ function InsertBar({
           finalFocus={finalFocus}
         >
           <DropdownMenuRadioGroup value={blockType}>
-            {styles.map(({ type, option, label }) => (
+            {styles.map(({ type, label }) => (
               <DropdownMenuRadioItem
                 key={type}
                 value={type}
                 closeOnSelect
-                onClick={() => run(byTitle(option))}
+                onClick={() => run(byId(type))}
               >
                 {label}
               </DropdownMenuRadioItem>
@@ -357,13 +360,13 @@ function InsertBar({
         </InsertBarButton>
         <EmojiPickerContent side="top" finalFocus={finalFocus} />
       </EmojiPicker>
-      {quick.map((title) => {
-        const option = byTitle(title);
+      {quick.map((id) => {
+        const option = byId(id);
         return (
           option && (
             <InsertBarButton
-              key={title}
-              label={title}
+              key={id}
+              label={option.title}
               render={
                 <ToolbarButton
                   variant="ghost"
@@ -391,9 +394,9 @@ export function InsertBarPlugin({
   quick,
 }: {
   slot: HTMLElement | null;
-  options: readonly ComponentPickerOption[];
-  /** Titles of the options that get their own button. */
-  quick: readonly string[];
+  options: readonly BlockOption[];
+  /** The options that get their own button. */
+  quick: readonly BlockOptionId[];
 }) {
   const [editor] = useLexicalComposerContext();
   const editable = useLexicalEditable();

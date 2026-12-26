@@ -13,6 +13,5 @@ export {
   MentionNode,
 } from './nodes/mention-node';
 export { editorTheme } from './themes/editor-theme';
-export { HR } from './transformers/markdown-hr-transformer';
 export { createTableTransformer } from './transformers/markdown-table-transformer';
 export { $appendMarkdown } from './utils/append-markdown';
