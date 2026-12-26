@@ -62,10 +62,6 @@ export function createMoveIndex(doc: Doc) {
   /** Letters that someone erased, whatever moved them since. */
   const marked = createStretchIndex<null>(work);
   let hasMarks = false;
-  /** Standing cuts per letter, storing the cutting client id. */
-  const cuts = createStretchIndex<number>(work);
-  const uncuts = createStretchIndex<number>(work);
-  let hasCuts = false;
   const ordered = createStretchIndex<null>(work);
   const compareRows = createRowOrder(doc);
   let erased = createDeleteSet();
@@ -136,13 +132,6 @@ export function createMoveIndex(doc: Doc) {
       if (entry.kind === 'erased') {
         for (let i = 0; i < length && !isOverworked(); i++) mark(idAt(from, i));
       }
-      if (entry.kind === 'cut' && entry.by !== undefined) {
-        cuts.add(from, length, entry.by);
-        hasCuts = true;
-      }
-      if (entry.kind === 'uncut' && entry.by !== undefined) {
-        uncuts.add(from, length, entry.by);
-      }
       return;
     }
     if (entry.kind === 'returned') {
@@ -204,70 +193,6 @@ export function createMoveIndex(doc: Doc) {
 
   /** Every place a letter was at before, including through `restored` links, for crossing detection. */
   const ancestorsOf = (letter: ID) => trace(letter, [movesTo, restoredFrom]);
-
-  /** Every copy of `letter` across all moves and restores (its connected component). */
-  const familyOf = (letter: ID) => {
-    const ancestors = [letter, ...ancestorsOf(letter)];
-    const roots = ancestors.filter(
-      (id) =>
-        !movesTo.near(id).some((m) => covers(m, id)) &&
-        !restoredFrom.near(id).some((m) => covers(m, id))
-    );
-    const seen = new Map<number, Set<number>>();
-    const all: ID[] = [];
-    for (const root of roots.length > 0 ? roots : [letter]) {
-      const trail = placesOf(root)?.trail ?? [root];
-      for (const id of trail) {
-        let clocks = seen.get(id.client);
-        if (!clocks) {
-          clocks = new Set();
-          seen.set(id.client, clocks);
-        }
-        if (clocks.has(id.clock)) continue;
-        clocks.add(id.clock);
-        all.push(id);
-      }
-    }
-    return all;
-  };
-
-  /** Clients whose cut of `letter` (or any copy of it) still stands. */
-  const standingCutters = (letter: ID) => {
-    const counts = new Map<number, number>();
-    if (!hasCuts) return counts;
-    for (const id of familyOf(letter)) {
-      for (const entry of cuts.near(id)) {
-        if (covers(entry, id)) {
-          counts.set(entry.value, (counts.get(entry.value) ?? 0) + 1);
-        }
-      }
-      for (const entry of uncuts.near(id)) {
-        if (covers(entry, id)) {
-          counts.set(entry.value, (counts.get(entry.value) ?? 0) - 1);
-        }
-      }
-    }
-    for (const [client, count] of counts) {
-      if (count <= 0) counts.delete(client);
-    }
-    return counts;
-  };
-
-  const hasAnyCut = (letter: ID) => hasCuts && standingCutters(letter).size > 0;
-
-  const hasOtherCut = (letter: ID, client: number) => {
-    if (!hasCuts) return false;
-    for (const cutter of standingCutters(letter).keys()) {
-      if (cutter !== client) return true;
-    }
-    return false;
-  };
-
-  const hasCutBy = (letter: ID, client: number) =>
-    hasCuts && standingCutters(letter).has(client);
-
-  const liveCopyOf = (letter: ID) =>
-    familyOf(letter).find((id) => isLive(doc, id)) ?? null;
 
   /** How many more edits may move a copy that a crossing left behind. */
   let crossedFor = 0;
@@ -455,10 +380,6 @@ export function createMoveIndex(doc: Doc) {
     placesOf,
     compareRows,
     isErased,
-    hasOtherCut,
-    hasCutBy,
-    hasAnyCut,
-    liveCopyOf,
     wasHomeless: homeless.has,
     isRecreated: recreated.has,
 

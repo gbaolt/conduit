@@ -13,12 +13,7 @@ import {
 } from 'yjs';
 
 import { CROSSED_EDITS, type MoveIndex } from './canvas-move-index';
-import {
-  changedLog,
-  changedMoves,
-  type Move,
-  toMoves,
-} from './canvas-move-log';
+import { changedLog, type Move, toMoves } from './canvas-move-log';
 import {
   deleteSetOf,
   idAt,
@@ -412,19 +407,9 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     /** Remembers the order that a remote edit or a repair found. */
     watch(transaction: Transaction) {
       if (transaction.beforeState.size === 0) return;
-      const logChanged = changedLog(transaction);
-      const hasMoveEntries = changedMoves(transaction);
-      if (
-        logChanged &&
-        !hasMoveEntries &&
-        transaction.changed.size === 1 &&
-        transaction.deleteSet.clients.size === 0
-      ) {
-        return;
-      }
       if (doubtedFor > 0) doubtedFor--;
       else doubted = createDeleteSet();
-      if (hasMoveEntries) hasMoved = true;
+      if (changedLog(transaction)) hasMoved = true;
       if (hasMoved || transaction.deleteSet.clients.size > 0) {
         current ??= {
           order: read(transaction),
