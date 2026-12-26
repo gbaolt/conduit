@@ -60,6 +60,7 @@ import {
   LayoutContainerNode,
   LayoutItemNode,
 } from '@/components/editor/blocks/columns';
+import { HR } from '@/components/editor/blocks/dividers';
 import {
   $isIssueEmbedNode,
   $isMessageEmbedNode,
@@ -80,7 +81,6 @@ import {
   createTableTransformer,
   editorTheme,
   EmojisExtension,
-  HR,
   MarkdownShortcutsExtension,
   MentionNode,
 } from '@/components/editor/core/document';

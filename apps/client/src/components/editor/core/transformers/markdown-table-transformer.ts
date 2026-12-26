@@ -1,12 +1,7 @@
 import {
   $convertFromMarkdownString,
   $convertToMarkdownString,
-  CHECK_LIST,
-  ELEMENT_TRANSFORMERS,
   type ElementTransformer,
-  MULTILINE_ELEMENT_TRANSFORMERS,
-  TEXT_FORMAT_TRANSFORMERS,
-  TEXT_MATCH_TRANSFORMERS,
   type Transformer,
 } from '@lexical/markdown';
 import {
@@ -28,26 +23,8 @@ import {
   type LexicalNode,
 } from 'lexical';
 
-// import { EMOJI } from "@/registry/new-york-v4/editor/transformers/markdown-emoji-transformer"
-import { HR } from '@/components/editor/core/transformers/markdown-hr-transformer';
-import { IMAGE } from '@/components/editor/core/transformers/markdown-image-transformer';
-
-// import { TWEET } from "@/registry/new-york-v4/editor/transformers/markdown-tweet-transformer"
-
 const TABLE_ROW_REG_EXP = /^(?:\|)(.+)(?:\|)\s?$/;
 const TABLE_ROW_DIVIDER_REG_EXP = /^(\| ?:?-*:? ?)+\|\s?$/;
-
-const OTHER_MARKDOWN_TRANSFORMERS = [
-  HR,
-  IMAGE,
-  // EMOJI,
-  // TWEET,
-  CHECK_LIST,
-  ...ELEMENT_TRANSFORMERS,
-  ...MULTILINE_ELEMENT_TRANSFORMERS,
-  ...TEXT_FORMAT_TRANSFORMERS,
-  ...TEXT_MATCH_TRANSFORMERS,
-];
 
 /**
  * A GFM table. Each cell's Markdown is read and written with `cellTransformers`. The first row is the
@@ -180,8 +157,6 @@ function $ensureLineAfter(table: TableNode) {
   table.insertAfter(line);
   return line;
 }
-
-export const TABLE = createTableTransformer(OTHER_MARKDOWN_TRANSFORMERS);
 
 function getTableColumnsSize(table: TableNode) {
   const row = table.getFirstChild();
