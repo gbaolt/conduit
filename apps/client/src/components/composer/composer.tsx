@@ -40,10 +40,15 @@ import {
   useState,
 } from 'react';
 
-import { CodeBlockPlugin } from '@/components/editor/core/plugins/code-block-plugin';
-import { EmojiPickerPlugin } from '@/components/editor/core/plugins/emoji-picker-plugin';
-import { FloatingLinkEditorPlugin } from '@/components/editor/core/plugins/floating-link-editor-plugin';
-import { LazyCodeHighlightPlugin } from '@/components/editor/core/plugins/lazy-code-highlight-plugin';
+import {
+  CodeBlockPlugin,
+  LazyCodeHighlightPlugin,
+} from '@/components/editor/core/code-blocks';
+import { EmojiPickerPlugin } from '@/components/editor/core/emoji';
+import {
+  FloatingLinkEditorPlugin,
+  sanitizeUrl,
+} from '@/components/editor/core/links';
 import {
   Mention,
   MentionAvatar,
@@ -53,9 +58,7 @@ import {
   MentionItem,
   MentionLabel,
   MentionPortal,
-} from '@/components/editor/core/plugins/mentions-plugin';
-import { TabFocusPlugin } from '@/components/editor/core/plugins/tab-focus-plugin';
-import { sanitizeUrl } from '@/components/editor/core/utils/url';
+} from '@/components/editor/core/mentions';
 import {
   MentionNames,
   MentionSuggestions,
@@ -66,6 +69,7 @@ import {
 } from '@/features/messages/lib/composer-extension';
 
 import { ComposerFrame } from './composer-frame';
+import { ComposerTabFocus } from './composer-tab-focus';
 import { ComposerActionBar, ComposerFormattingBar } from './composer-toolbar';
 import { useFocusWithin } from './use-focus-within';
 
@@ -355,7 +359,7 @@ function ComposerBehavior({
     <ComposerFrame ref={setAnchor} label={placeholder} markdown={markdown}>
       <LazyCodeHighlightPlugin />
       <CodeBlockPlugin />
-      <TabFocusPlugin />
+      <ComposerTabFocus />
       {attachments}
       <Mention
         source={suggestions}

@@ -23,10 +23,12 @@ import {
 } from 'lexical';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { $createLayoutContainerNode } from '@/components/editor/blocks/nodes/layout-container-node';
-import { $createLayoutItemNode } from '@/components/editor/blocks/nodes/layout-item-node';
-import { LayoutPlugin } from '@/components/editor/blocks/plugins/layout-plugin';
-import { LazyCodeHighlightPlugin } from '@/components/editor/core/plugins/lazy-code-highlight-plugin';
+import {
+  $createLayoutContainerNode,
+  $createLayoutItemNode,
+  LayoutPlugin,
+} from '@/components/editor/blocks/columns';
+import { LazyCodeHighlightPlugin } from '@/components/editor/core/code-blocks';
 
 import { $seedCanvasFromMarkdown } from '../canvas-extension';
 import { createServer, openCanvas, settle } from './canvas-editors';

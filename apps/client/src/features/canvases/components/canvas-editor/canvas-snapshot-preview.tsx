@@ -7,11 +7,13 @@ import { LexicalExtensionEditorComposer } from '@lexical/react/LexicalExtensionE
 import type { LexicalEditorWithDispose } from 'lexical';
 import { Component, type ReactNode, useEffect, useMemo, useState } from 'react';
 
-import { CalloutPlugin } from '@/components/editor/blocks/plugins/callout-plugin';
-import { LayoutPlugin } from '@/components/editor/blocks/plugins/layout-plugin';
-import { TogglePlugin } from '@/components/editor/blocks/plugins/toggle-plugin';
-import { CodeBlockPlugin } from '@/components/editor/core/plugins/code-block-plugin';
-import { LazyCodeHighlightPlugin } from '@/components/editor/core/plugins/lazy-code-highlight-plugin';
+import { CalloutPlugin } from '@/components/editor/blocks/callouts';
+import { LayoutPlugin } from '@/components/editor/blocks/columns';
+import { TogglePlugin } from '@/components/editor/blocks/toggles';
+import {
+  CodeBlockPlugin,
+  LazyCodeHighlightPlugin,
+} from '@/components/editor/core/code-blocks';
 
 import { useCanvasHeadings } from '../../hooks/use-canvas-headings';
 import { tryBuildCanvasPreviewEditor } from '../../lib/canvas-snapshot-preview';

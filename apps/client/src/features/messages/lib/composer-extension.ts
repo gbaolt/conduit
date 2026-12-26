@@ -26,13 +26,15 @@ import {
   type LexicalEditor,
 } from 'lexical';
 
-import { AutoLinkExtension } from '@/components/editor/core/extensions/auto-link-extension';
-import { EmojisExtension } from '@/components/editor/core/extensions/emojis-extension';
-import { MarkdownShortcutsExtension } from '@/components/editor/core/extensions/markdown-shortcuts-extension';
-import { CodeBlockNode } from '@/components/editor/core/nodes/code-block-node';
-import { MentionNode } from '@/components/editor/core/nodes/mention-node';
-import { editorTheme } from '@/components/editor/core/themes/editor-theme';
-import { createTableTransformer } from '@/components/editor/core/transformers/markdown-table-transformer';
+import {
+  AutoLinkExtension,
+  CodeBlockNode,
+  createTableTransformer,
+  editorTheme,
+  EmojisExtension,
+  MarkdownShortcutsExtension,
+  MentionNode,
+} from '@/components/editor/core/document';
 
 import { createMentionTransformer } from './mention-transformer';
 

@@ -6,7 +6,7 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { $createParagraphNode, $getRoot } from 'lexical';
 import { type ReactNode, type Ref, use } from 'react';
 
-import { $appendMarkdown } from '@/components/editor/core/utils/append-markdown';
+import { $appendMarkdown } from '@/components/editor/core/document';
 import { MentionNames } from '@/features/messages/context/mention-names';
 import { composerTransformers } from '@/features/messages/lib/composer-extension';
 

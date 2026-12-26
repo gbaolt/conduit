@@ -53,42 +53,37 @@ import {
   type SerializedEditorState,
 } from 'lexical';
 
-import { CalloutNode } from '@/components/editor/blocks/nodes/callout-node';
-import {
-  $isIssueEmbedNode,
-  IssueEmbedNode,
-} from '@/components/editor/blocks/nodes/issue-embed-node';
+import { CALLOUT, CalloutNode } from '@/components/editor/blocks/callouts';
 import {
   $isLayoutContainerNode,
-  LayoutContainerNode,
-} from '@/components/editor/blocks/nodes/layout-container-node';
-import {
   $isLayoutItemNode,
+  LayoutContainerNode,
   LayoutItemNode,
-} from '@/components/editor/blocks/nodes/layout-item-node';
+} from '@/components/editor/blocks/columns';
 import {
+  $isIssueEmbedNode,
   $isMessageEmbedNode,
+  IssueEmbedNode,
   MessageEmbedNode,
-} from '@/components/editor/blocks/nodes/message-embed-node';
+} from '@/components/editor/blocks/embeds';
 import {
+  createToggleTransformer,
   ToggleContentNode,
   ToggleNode,
   ToggleTitleNode,
-} from '@/components/editor/blocks/nodes/toggle-node';
-import { CALLOUT } from '@/components/editor/blocks/transformers/markdown-callout-transformer';
-import { createToggleTransformer } from '@/components/editor/blocks/transformers/markdown-toggle-transformer';
-import { AutoLinkExtension } from '@/components/editor/core/extensions/auto-link-extension';
-import { EmojisExtension } from '@/components/editor/core/extensions/emojis-extension';
-import { MarkdownShortcutsExtension } from '@/components/editor/core/extensions/markdown-shortcuts-extension';
-import { CodeBlockNode } from '@/components/editor/core/nodes/code-block-node';
+} from '@/components/editor/blocks/toggles';
 import {
+  $appendMarkdown,
   $isMentionNode,
+  AutoLinkExtension,
+  CodeBlockNode,
+  createTableTransformer,
+  editorTheme,
+  EmojisExtension,
+  HR,
+  MarkdownShortcutsExtension,
   MentionNode,
-} from '@/components/editor/core/nodes/mention-node';
-import { editorTheme } from '@/components/editor/core/themes/editor-theme';
-import { HR } from '@/components/editor/core/transformers/markdown-hr-transformer';
-import { createTableTransformer } from '@/components/editor/core/transformers/markdown-table-transformer';
-import { $appendMarkdown } from '@/components/editor/core/utils/append-markdown';
+} from '@/components/editor/core/document';
 import { createMentionTransformer } from '@/features/messages/lib/mention-transformer';
 
 import {

@@ -8,31 +8,20 @@ import { $getRoot, $getSelection, type LexicalNode } from 'lexical';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
-import { $createIssueEmbedNode } from '@/components/editor/blocks/nodes/issue-embed-node';
-import { $createMessageEmbedNode } from '@/components/editor/blocks/nodes/message-embed-node';
-import { ComponentPickerMenuPlugin } from '@/components/editor/blocks/plugins/component-picker-menu-plugin';
-import { DraggableBlockPlugin } from '@/components/editor/blocks/plugins/draggable-block-plugin';
-import { FloatingTextFormatToolbarPlugin } from '@/components/editor/blocks/plugins/floating-text-format-plugin';
-import { InsertBarPlugin } from '@/components/editor/blocks/plugins/insert-bar-plugin';
-import { BulletedListPickerPlugin } from '@/components/editor/blocks/plugins/picker/bulleted-list-picker-plugin';
-import { CalloutPickerPlugin } from '@/components/editor/blocks/plugins/picker/callout-picker-plugin';
-import { CheckListPickerPlugin } from '@/components/editor/blocks/plugins/picker/check-list-picker-plugin';
-import { CodePickerPlugin } from '@/components/editor/blocks/plugins/picker/code-picker-plugin';
-import { ColumnsLayoutPickerPlugin } from '@/components/editor/blocks/plugins/picker/columns-layout-picker-plugin';
-import { DividerPickerPlugin } from '@/components/editor/blocks/plugins/picker/divider-picker-plugin';
-import { HeadingPickerPlugin } from '@/components/editor/blocks/plugins/picker/heading-picker-plugin';
-import { IssueEmbedPickerPlugin } from '@/components/editor/blocks/plugins/picker/issue-embed-picker-plugin';
-import { MessageEmbedPickerPlugin } from '@/components/editor/blocks/plugins/picker/message-embed-picker-plugin';
-import { NumberedListPickerPlugin } from '@/components/editor/blocks/plugins/picker/numbered-list-picker-plugin';
-import { ParagraphPickerPlugin } from '@/components/editor/blocks/plugins/picker/paragraph-picker-plugin';
-import { QuotePickerPlugin } from '@/components/editor/blocks/plugins/picker/quote-picker-plugin';
 import {
-  DynamicTablePickerPlugin,
-  TablePickerPlugin,
-} from '@/components/editor/blocks/plugins/picker/table-picker-plugin';
-import { TogglePickerPlugin } from '@/components/editor/blocks/plugins/picker/toggle-picker-plugin';
-import { EmojiPickerPlugin } from '@/components/editor/core/plugins/emoji-picker-plugin';
-import { FloatingLinkEditorPlugin } from '@/components/editor/core/plugins/floating-link-editor-plugin';
+  $createIssueEmbedNode,
+  $createMessageEmbedNode,
+} from '@/components/editor/blocks/embeds';
+import {
+  ComponentPickerMenuPlugin,
+  createBlockOptions,
+  createTableOptions,
+  DraggableBlockPlugin,
+  FloatingTextFormatToolbarPlugin,
+  InsertBarPlugin,
+} from '@/components/editor/blocks/menus';
+import { EmojiPickerPlugin } from '@/components/editor/core/emoji';
+import { FloatingLinkEditorPlugin } from '@/components/editor/core/links';
 import {
   Mention,
   MentionAvatar,
@@ -42,7 +31,7 @@ import {
   MentionItem,
   MentionLabel,
   MentionPortal,
-} from '@/components/editor/core/plugins/mentions-plugin';
+} from '@/components/editor/core/mentions';
 import { sessionQuery } from '@/services/auth/queries';
 import { useWorkspaceMembers } from '@/services/workspaces/hooks';
 
@@ -64,28 +53,6 @@ const CanvasIssuePickerDialog = dynamic(
     ),
   { ssr: false }
 );
-
-/** The `/` menu, in the order a document is usually built. */
-function canvasBlockOptions(pickMessage: () => void, pickIssue: () => void) {
-  return [
-    ParagraphPickerPlugin(),
-    HeadingPickerPlugin({ n: 1 }),
-    HeadingPickerPlugin({ n: 2 }),
-    HeadingPickerPlugin({ n: 3 }),
-    BulletedListPickerPlugin(),
-    NumberedListPickerPlugin(),
-    CheckListPickerPlugin(),
-    QuotePickerPlugin(),
-    CalloutPickerPlugin(),
-    TogglePickerPlugin(),
-    CodePickerPlugin(),
-    DividerPickerPlugin(),
-    TablePickerPlugin(),
-    ColumnsLayoutPickerPlugin(),
-    MessageEmbedPickerPlugin({ onSelect: pickMessage }),
-    IssueEmbedPickerPlugin({ onSelect: pickIssue }),
-  ];
-}
 
 function $insertEmbed(embed: LexicalNode) {
   // Closing a dialog leaves the editor blurred with no active selection.
@@ -115,10 +82,10 @@ export function CanvasEditorEditPlugins({
   const { data: workspaceMembers } = useWorkspaceMembers();
   const blockOptions = useMemo(
     () =>
-      canvasBlockOptions(
-        () => setPickingMessage(true),
-        () => setPickingIssue(true)
-      ),
+      createBlockOptions({
+        onPickMessage: () => setPickingMessage(true),
+        onPickIssue: () => setPickingIssue(true),
+      }),
     []
   );
   const viewerId = session?.user.id;
@@ -156,7 +123,7 @@ export function CanvasEditorEditPlugins({
       <EmojiPickerPlugin />
       <ComponentPickerMenuPlugin
         baseOptions={blockOptions}
-        dynamicOptionsFn={DynamicTablePickerPlugin}
+        dynamicOptionsFn={createTableOptions}
       />
       <FloatingTextFormatToolbarPlugin
         anchorElem={anchor}
@@ -171,7 +138,7 @@ export function CanvasEditorEditPlugins({
       <DraggableBlockPlugin
         anchorElem={anchor}
         baseOptions={blockOptions}
-        dynamicOptionsFn={DynamicTablePickerPlugin}
+        dynamicOptionsFn={createTableOptions}
       />
       <InsertBarPlugin
         slot={insertBarSlot}

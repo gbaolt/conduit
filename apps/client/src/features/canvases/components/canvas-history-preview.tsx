@@ -21,8 +21,8 @@ import { defineExtension, type LexicalEditor } from 'lexical';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { StatusButton } from '@/components/async/status-button';
-import { CalloutPlugin } from '@/components/editor/blocks/plugins/callout-plugin';
-import { TogglePlugin } from '@/components/editor/blocks/plugins/toggle-plugin';
+import { CalloutPlugin } from '@/components/editor/blocks/callouts';
+import { TogglePlugin } from '@/components/editor/blocks/toggles';
 import { useRestoreCanvasVersion } from '@/services/canvases/hooks';
 import { canvasVersionQuery } from '@/services/canvases/queries';
 

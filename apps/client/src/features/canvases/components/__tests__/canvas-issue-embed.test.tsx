@@ -11,7 +11,7 @@ import { NuqsTestingAdapter, type UrlUpdateEvent } from 'nuqs/adapters/testing';
 import { use, useEffect, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { IssueEmbedRenderer } from '@/components/editor/blocks/nodes/issue-embed-node';
+import { IssueEmbedRenderer } from '@/components/editor/blocks/embeds';
 import { canvasIssueQuery } from '@/services/canvases/queries';
 import { invalidateIssues } from '@/services/issues/queries';
 import type * as liveModule from '@/services/messages/live';
