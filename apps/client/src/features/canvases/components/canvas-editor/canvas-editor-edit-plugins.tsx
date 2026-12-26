@@ -60,7 +60,7 @@ function $insertEmbed(embed: LexicalNode) {
   $insertNodeToNearestRoot(embed);
 }
 
-const INSERT_BAR_QUICK = ['Check List', 'Table', 'Columns Layout'];
+const INSERT_BAR_QUICK = ['check', 'table', 'columns'] as const;
 
 /** The plugins only an editor uses, loaded apart so a reader never downloads the pickers and menus. */
 export function CanvasEditorEditPlugins({

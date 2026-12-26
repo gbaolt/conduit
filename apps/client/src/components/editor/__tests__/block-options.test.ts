@@ -9,7 +9,35 @@ import {
 import { $getRoot, defineExtension } from 'lexical';
 import { expect, it } from 'vitest';
 
-import { createTableOptions } from '@/components/editor/blocks/menus';
+import {
+  createBlockOptions,
+  createTableOptions,
+} from '@/components/editor/blocks/menus';
+
+it('offers the 16 blocks in the order a document is built', () => {
+  const options = createBlockOptions({
+    onPickMessage: () => {},
+    onPickIssue: () => {},
+  });
+  expect(options.map(({ id, title }) => [id, title])).toEqual([
+    ['paragraph', 'Paragraph'],
+    ['h1', 'Heading 1'],
+    ['h2', 'Heading 2'],
+    ['h3', 'Heading 3'],
+    ['bullet', 'Bulleted List'],
+    ['number', 'Numbered List'],
+    ['check', 'Check List'],
+    ['quote', 'Quote'],
+    ['callout', 'Callout'],
+    ['toggle', 'Toggle'],
+    ['code', 'Code'],
+    ['divider', 'Divider'],
+    ['table', 'Table'],
+    ['columns', 'Columns Layout'],
+    ['message', 'Message'],
+    ['issue', 'Issue'],
+  ]);
+});
 
 it('makes a table with a header row and no header column from /3x4', () => {
   using editor = buildEditorFromExtensions(
