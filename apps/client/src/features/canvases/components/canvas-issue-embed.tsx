@@ -13,7 +13,7 @@ import {
   useState,
 } from 'react';
 
-import { IssueEmbedRenderer } from '@/components/editor/blocks/nodes/issue-embed-node';
+import { IssueEmbedRenderer } from '@/components/editor/blocks/embeds';
 import { UserAvatar } from '@/components/user-avatar';
 import {
   CanvasIssueEmbedsLiveContext,

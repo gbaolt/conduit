@@ -2,9 +2,11 @@ import { buildEditorFromExtensions } from '@lexical/extension';
 import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
-import { $createLayoutContainerNode } from '@/components/editor/blocks/nodes/layout-container-node';
-import { $createLayoutItemNode } from '@/components/editor/blocks/nodes/layout-item-node';
-import { $createMessageEmbedNode } from '@/components/editor/blocks/nodes/message-embed-node';
+import {
+  $createLayoutContainerNode,
+  $createLayoutItemNode,
+} from '@/components/editor/blocks/columns';
+import { $createMessageEmbedNode } from '@/components/editor/blocks/embeds';
 
 import {
   canvasExportMarkdownOf,

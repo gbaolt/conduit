@@ -32,16 +32,16 @@ import {
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 
-import { CalloutNode } from '@/components/editor/blocks/nodes/callout-node';
+import { CalloutNode } from '@/components/editor/blocks/callouts';
+import { matchesPickerQuery } from '@/components/editor/blocks/menus';
 import {
   $createToggleNode,
   $isToggleContentNode,
   type ToggleContentNode,
   ToggleNode,
   ToggleTitleNode,
-} from '@/components/editor/blocks/nodes/toggle-node';
-import { matchesPickerQuery } from '@/components/editor/blocks/utils/picker-query';
-import { MentionNode } from '@/components/editor/core/nodes/mention-node';
+} from '@/components/editor/blocks/toggles';
+import { MentionNode } from '@/components/editor/core/document';
 
 import {
   $replaceCanvasContent,

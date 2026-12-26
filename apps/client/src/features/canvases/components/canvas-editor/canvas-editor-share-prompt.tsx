@@ -15,10 +15,7 @@ import { $getNodeByKey } from 'lexical';
 import { useEffect, useState } from 'react';
 
 import { StatusButton } from '@/components/async/status-button';
-import {
-  $isMentionNode,
-  MentionNode,
-} from '@/components/editor/core/nodes/mention-node';
+import { $isMentionNode, MentionNode } from '@/components/editor/core/document';
 import { useShareCanvas } from '@/services/canvases/hooks';
 import { canvasMembersQuery } from '@/services/canvases/queries';
 import { useWorkspaceMembers } from '@/services/workspaces/hooks';

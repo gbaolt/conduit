@@ -26,7 +26,7 @@ function registerKeyTimeStampTracker() {
   );
 }
 
-export function TabFocusPlugin(): null {
+export function ComposerTabFocus(): null {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {

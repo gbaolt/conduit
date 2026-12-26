@@ -9,6 +9,8 @@ import {
 } from 'lexical';
 import { describe, expect, it, vi } from 'vitest';
 
+// Not in an entry file, which would put Shiki in every editor's first load.
+// eslint-disable-next-line no-restricted-imports
 import { registerLocalCodeHighlighting } from '@/components/editor/core/plugins/code-highlight-plugin';
 
 import { clientIds, createServer, openCanvas, settle } from './canvas-editors';

@@ -161,6 +161,13 @@ const throwingFetch = {
     'fetchQuery throws when the API refuses (a 429, a deploy, a 5xx), and a server render that throws loses the whole page. Chain .catch() and render without the data, or load it in the browser with useQuery.',
 };
 
+// Entry files sit at `editor/core/<name>` and `editor/blocks/<name>`, and everything below them is internal.
+const editorInternals = {
+  group: ['@/components/editor/*/*/**'],
+  message:
+    'Import the editor through an entry file: editor/core/<name> or editor/blocks/<name>. Export what is missing from there.',
+};
+
 const restrict = (files, patterns) => ({
   files,
   rules: {
@@ -176,7 +183,7 @@ export default [
   ...nextJsConfig,
   restrict(
     ['src/app/**', 'src/components/**', 'src/hooks/**'],
-    [orpc, authClient]
+    [orpc, authClient, editorInternals]
   ),
   // These replace the rule above for the editor. `editorAppCode` already covers `authClient`.
   restrict(['src/components/editor/**'], [orpc, editorAppCode]),
@@ -203,7 +210,10 @@ export default [
     },
   },
   ...Object.keys(featureDeps).map((feature) =>
-    restrict([`src/features/${feature}/**`], featureRules(feature))
+    restrict(
+      [`src/features/${feature}/**`],
+      [...featureRules(feature), editorInternals]
+    )
   ),
   ...services.map((service) =>
     restrict([`src/services/${service}/**`], serviceRules(service))
