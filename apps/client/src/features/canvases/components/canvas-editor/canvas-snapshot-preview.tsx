@@ -110,7 +110,7 @@ function CanvasSnapshotPreviewEditor({
             tocSlot={tocSlot}
             compactTocSlot={compactTocSlot}
           />
-          <LazyCodeHighlightPlugin />
+          <LazyCodeHighlightPlugin localOnly />
           <CodeBlockPlugin />
           <LayoutPlugin />
           <CalloutPlugin />

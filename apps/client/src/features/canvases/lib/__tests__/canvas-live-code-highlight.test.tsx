@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-import {
-  $createCodeNode,
-  $isCodeHighlightNode,
-  $isCodeNode,
-  type CodeNode,
-} from '@lexical/code';
+import { $createCodeNode, $isCodeNode, type CodeNode } from '@lexical/code';
 import {
   createLexicalComposerContext,
   LexicalComposerContext,
@@ -17,11 +12,12 @@ import {
   $getSelection,
   $isElementNode,
   $isRangeSelection,
+  type ElementNode,
   HISTORY_MERGE_TAG,
   KEY_ARROW_UP_COMMAND,
-  PASTE_TAG,
+  KEY_TAB_COMMAND,
 } from 'lexical';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { $createLayoutContainerNode } from '@/components/editor/nodes/layout-container-node';
 import { $createLayoutItemNode } from '@/components/editor/nodes/layout-item-node';
@@ -32,264 +28,360 @@ import { $seedCanvasFromMarkdown } from '../canvas-extension';
 import { createServer, openCanvas, settle } from './canvas-editors';
 
 type Person = ReturnType<typeof openCanvas>;
-const ctx = createLexicalComposerContext(null, null);
 
-function mountPlugin(
-  person: Person,
-  {
-    localOnly = true,
-    claimUncolored = false,
-    withLayout = false,
-  }: {
-    localOnly?: boolean;
-    claimUncolored?: boolean;
-    withLayout?: boolean;
-  } = {}
-) {
-  return render(
-    <LexicalComposerContext.Provider value={[person.binding.editor, ctx]}>
-      {withLayout && <LayoutPlugin />}
-      <LazyCodeHighlightPlugin
-        localOnly={localOnly}
-        claimUncolored={claimUncolored}
-      />
+const composerCtx = createLexicalComposerContext(null, null);
+
+class FakeHighlight extends Set<Range> {}
+
+let fakeRegistry: Map<string, FakeHighlight>;
+
+beforeEach(() => {
+  fakeRegistry = new Map();
+  Object.defineProperty(globalThis, 'Highlight', {
+    value: FakeHighlight,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'CSS', {
+    value: { highlights: fakeRegistry },
+    configurable: true,
+    writable: true,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  document.getElementById('conduit-shiki-highlights')?.remove();
+});
+
+function mountPlugin(person: Person) {
+  const rootEl = document.createElement('div');
+  document.body.append(rootEl);
+  person.binding.editor.setRootElement(rootEl);
+  const rendered = render(
+    <LexicalComposerContext.Provider
+      value={[person.binding.editor, composerCtx]}
+    >
+      <LayoutPlugin />
+      <LazyCodeHighlightPlugin localOnly />
     </LexicalComposerContext.Provider>
+  );
+  return {
+    unmount() {
+      rendered.unmount();
+      person.binding.editor.setRootElement(null);
+      rootEl.remove();
+    },
+  };
+}
+
+function paintedRangesFor(person: Person): number {
+  const rootEl = person.binding.editor.getRootElement();
+  if (!rootEl) return 0;
+  let count = 0;
+  for (const hl of fakeRegistry.values()) {
+    for (const range of hl) {
+      if (rootEl.contains(range.startContainer)) count++;
+    }
+  }
+  return count;
+}
+
+async function waitForShiki(ms = 600) {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+  await settle();
+}
+
+const SRC = 'let a = 1;\nlet b = 2;';
+
+function insertInCode(person: Person, off: number, text: string) {
+  person.binding.editor.update(
+    () => {
+      const code = $getRoot().getChildren().find($isCodeNode) as CodeNode;
+      let left = off;
+      for (const n of code.getChildren()) {
+        const s = n.getTextContentSize();
+        if (
+          'select' in n &&
+          !$isElementNode(n) &&
+          n.getType() !== 'linebreak' &&
+          left <= s
+        ) {
+          (n as unknown as { select: (a: number, b: number) => void }).select(
+            left,
+            left
+          );
+          break;
+        }
+        left -= s;
+      }
+      const sel = $getSelection();
+      if ($isRangeSelection(sel)) sel.insertRawText(text);
+    },
+    { discrete: true }
   );
 }
 
-afterEach(cleanup);
-
-const coloredCount = (person: Person) =>
-  person.binding.editor.read(() => {
-    let count = 0;
-    for (const node of $getRoot().getAllTextNodes()) {
-      if ($isCodeHighlightNode(node) && node.getStyle().includes('--shiki')) {
-        count++;
-      }
-    }
-    return count;
-  });
-
-const codeNodeOf = () => $getRoot().getChildren().find($isCodeNode) as CodeNode;
-
-const insertAt = (offset: number, text: string) => {
-  let left = offset;
-  for (const child of codeNodeOf().getChildren()) {
-    const size = child.getTextContentSize();
-    if (
-      'select' in child &&
-      !$isElementNode(child) &&
-      child.getType() !== 'linebreak' &&
-      left <= size
-    ) {
-      (child as { select: (a: number, b: number) => void }).select(left, left);
-      break;
-    }
-    left -= size;
-  }
-  const selection = $getSelection();
-  if ($isRangeSelection(selection)) selection.insertRawText(text);
-};
-
-describe('LazyCodeHighlightPlugin in collaborative canvases', () => {
-  it('colors an AI-seeded Markdown draft for its maker and for a later reader', async () => {
+describe('LazyCodeHighlightPlugin local CSS highlighting', () => {
+  it('colors an AI-draft Markdown canvas for its maker and a later viewer without writing to Yjs', async () => {
     const server = createServer();
-    const an = openCanvas(server, 'an', 900_000);
+    const maker = openCanvas(server, 'maker', 100);
     await settle();
-    mountPlugin(an, { localOnly: true, claimUncolored: true });
 
-    an.binding.editor.update(
-      () =>
+    const mMaker = mountPlugin(maker);
+    maker.binding.editor.update(
+      () => {
         $seedCanvasFromMarkdown(
-          'intro\n\n```js\nconst a = 1;\nconst b = 2;\n```\n\noutro',
+          'Intro\n\n```ts\nconst x = 1;\nconst y = 2;\n```',
           new Map()
-        ),
+        );
+      },
       { discrete: true, tag: HISTORY_MERGE_TAG }
     );
-
-    await vi.waitFor(async () => {
-      await settle();
-      expect(coloredCount(an)).toBeGreaterThanOrEqual(8);
-    }, 20_000);
-
-    const binh = openCanvas(server, 'binh', 100_001);
-    await settle();
-    mountPlugin(binh, { localOnly: true, claimUncolored: false });
-    await settle();
-    expect(coloredCount(binh)).toBe(coloredCount(an));
-  }, 30_000);
-
-  it('colors an old uncolored canvas once when two writers open it together', async () => {
-    const server = createServer();
-    const seedAuthor = openCanvas(server, 'seed', 50_000);
-    await settle();
-    seedAuthor.binding.editor.update(
-      () => {
-        const block = $createCodeNode('typescript');
-        $getRoot().clear().append(block);
-        block.selectStart().insertRawText('let a = 1;\nlet b = 2;');
+    await vi.waitFor(
+      async () => {
+        await settle();
+        expect(paintedRangesFor(maker)).toBeGreaterThan(0);
       },
-      { discrete: true }
+      { timeout: 10_000 }
     );
-    await settle();
-    seedAuthor.leave();
+    expect(maker.rows()[1]).toBe('const x = 1;\nconst y = 2;');
+
+    // A later viewer opens the canvas (non-editable) and sees colors with 0 Yjs writes.
     server.sent.length = 0;
-
-    // Two writers open the uncolored canvas together; only the lowest clientId claims it.
-    const an = openCanvas(server, 'an', 100_000);
-    const binh = openCanvas(server, 'binh', 900_001);
+    const viewer = openCanvas(server, 'viewer', 200);
+    viewer.binding.editor.setEditable(false);
     await settle();
-    mountPlugin(an, { localOnly: true, claimUncolored: true });
-    mountPlugin(binh, { localOnly: true, claimUncolored: false });
+    const mViewer = mountPlugin(viewer);
+    await waitForShiki();
 
-    await vi.waitFor(async () => {
-      await settle();
-      expect(coloredCount(an)).toBeGreaterThanOrEqual(8);
-      expect(coloredCount(binh)).toBe(coloredCount(an));
-    }, 20_000);
+    expect(paintedRangesFor(viewer)).toBeGreaterThan(0);
+    expect(server.sent).toEqual([]);
+    expect(viewer.undoManager.undoStack).toHaveLength(0);
 
-    expect(server.sent.filter((who) => who === 'binh')).toEqual([]);
-    expect(an.rows()).toEqual(['let a = 1;\nlet b = 2;']);
-    expect(binh.rows()).toEqual(['let a = 1;\nlet b = 2;']);
+    // Light and dark CSS highlight rules were registered.
+    const cssText =
+      document.getElementById('conduit-shiki-highlights')?.textContent ?? '';
+    expect(cssText).toContain(':root.dark');
+    expect(cssText).toContain('::highlight(shiki-');
+
+    mViewer.unmount();
+    mMaker.unmount();
+    viewer.leave();
+    maker.leave();
   }, 30_000);
 
-  it('colors a block whose author left before colors were sent on the next opening', async () => {
-    const server = createServer();
-    const an = openCanvas(server, 'an', 900_000);
-    await settle();
-    an.binding.editor.update(
-      () => {
-        const block = $createCodeNode('python');
-        $getRoot().clear().append(block);
-        block.selectStart().insertRawText('def f():\n  return 1');
-      },
-      { discrete: true }
-    );
-    await settle();
-    an.leave();
-
-    const binh = openCanvas(server, 'binh', 100_001);
-    await settle();
-    mountPlugin(binh, { localOnly: true, claimUncolored: true });
-
-    await vi.waitFor(async () => {
+  it('colors an old uncolored canvas for two writers opening simultaneously with 0 Yjs writes and 0 line-break jumps', async () => {
+    for (let run = 0; run < 10; run++) {
+      const server = createServer();
+      const seed = openCanvas(server, 'seed', 50);
       await settle();
-      expect(coloredCount(binh)).toBeGreaterThanOrEqual(3);
-    }, 20_000);
+      seed.binding.editor.update(
+        () => {
+          const code = $createCodeNode('typescript');
+          $getRoot()
+            .clear()
+            .append(
+              $createParagraphNode().append($createTextNode('intro')),
+              code,
+              $createParagraphNode().append($createTextNode('outro'))
+            );
+          code.selectStart().insertRawText(SRC);
+        },
+        { discrete: true }
+      );
+      await settle();
+      seed.leave();
+      server.sent.length = 0;
+
+      const an = openCanvas(server, 'an', 100);
+      const binh = openCanvas(server, 'binh', 200);
+      await settle();
+      server.hold();
+
+      const mAn = mountPlugin(an);
+      const mBinh = mountPlugin(binh);
+      if (run % 2 === 1) {
+        insertInCode(binh, 10, '\nlet c = 3;');
+      }
+      await waitForShiki(150);
+      server.release();
+      await waitForShiki(150);
+
+      const want = run % 2 === 1 ? 'let a = 1;\nlet c = 3;\nlet b = 2;' : SRC;
+      expect(an.rows()[1]).toBe(want);
+      expect(binh.rows()[1]).toBe(want);
+      expect(paintedRangesFor(an)).toBeGreaterThan(0);
+      expect(paintedRangesFor(binh)).toBeGreaterThan(0);
+      if (run % 2 === 0) expect(server.sent).toEqual([]);
+
+      mAn.unmount();
+      mBinh.unmount();
+      an.leave();
+      binh.leave();
+    }
   }, 30_000);
 
-  it('keeps an idle peer silent on a new code block, and colors paste, language change, undo, and redo', async () => {
+  it('keeps the caret in a paragraph and leaves undo empty when coloring an uncolored canvas', async () => {
     const server = createServer();
-    const an = openCanvas(server, 'an', 900_000);
-    const binh = openCanvas(server, 'binh', 100_001);
+    const seed = openCanvas(server, 'seed', 50);
     await settle();
-    an.write(['intro']);
-    await settle();
-    // Binh has the lower clientId and is already open; claimUncolored must not touch An's new block.
-    mountPlugin(an, { localOnly: true, claimUncolored: false });
-    mountPlugin(binh, { localOnly: true, claimUncolored: true });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 200));
-    });
-    server.sent.length = 0;
-
-    an.binding.editor.update(
+    seed.binding.editor.update(
       () => {
-        const block = $createCodeNode('javascript');
-        $getRoot().append(block);
-        block.selectStart().insertRawText('let a = 1;\nlet b = 2;');
-      },
-      { discrete: true, tag: PASTE_TAG }
-    );
-
-    await vi.waitFor(async () => {
-      await settle();
-      expect(coloredCount(an)).toBeGreaterThanOrEqual(8);
-      expect(coloredCount(binh)).toBe(coloredCount(an));
-    }, 20_000);
-    expect(server.sent.filter((who) => who === 'binh')).toEqual([]);
-    expect(an.rows()).toEqual(['intro', 'let a = 1;\nlet b = 2;']);
-
-    // Language change by Binh highlights and syncs to An.
-    binh.binding.editor.update(() => codeNodeOf().setLanguage('typescript'), {
-      discrete: true,
-    });
-    await vi.waitFor(async () => {
-      await settle();
-      expect(coloredCount(an)).toBeGreaterThanOrEqual(8);
-      expect(coloredCount(binh)).toBe(coloredCount(an));
-    }, 20_000);
-
-    // Undo and redo preserve highlighting and keep both screens matching.
-    an.undoManager.stopCapturing();
-    const before = an.rows();
-    an.binding.editor.update(() => insertAt(10, ' // note'), {
-      discrete: true,
-    });
-    await vi.waitFor(async () => {
-      await settle();
-      expect(binh.rows()).toEqual(['intro', 'let a = 1; // note\nlet b = 2;']);
-    }, 20_000);
-    await an.undo();
-    await settle();
-    await settle();
-    expect(an.rows()).toEqual(before);
-    expect(binh.rows()).toEqual(before);
-    an.undoManager.redo();
-    await settle();
-    await settle();
-    expect(an.rows()).toEqual(['intro', 'let a = 1; // note\nlet b = 2;']);
-    expect(binh.rows()).toEqual(an.rows());
-  }, 30_000);
-
-  it('inserts a paragraph above on ArrowUp at the start of a code block in a top-level layout', async () => {
-    const server = createServer();
-    const an = openCanvas(server, 'an', 900_000);
-    await settle();
-    mountPlugin(an, {
-      localOnly: true,
-      claimUncolored: true,
-      withLayout: true,
-    });
-
-    an.binding.editor.update(
-      () => {
-        const block = $createCodeNode();
-        block.append($createTextNode('x'));
+        const code = $createCodeNode('typescript');
         $getRoot()
           .clear()
           .append(
-            $createLayoutContainerNode('1fr 1fr').append(
-              $createLayoutItemNode().append(block),
-              $createLayoutItemNode().append($createParagraphNode())
-            ),
-            $createParagraphNode()
+            $createParagraphNode().append($createTextNode('intro')),
+            code,
+            $createParagraphNode().append($createTextNode('outro'))
           );
+        code.selectStart().insertRawText(SRC);
       },
       { discrete: true }
     );
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
-    });
     await settle();
+    seed.leave();
+    server.sent.length = 0;
 
-    an.binding.editor.update(
+    const person = openCanvas(server, 'p', 1000);
+    await settle();
+    person.binding.editor.update(
       () => {
-        $getRoot().getAllTextNodes()[0]!.select(0, 0);
+        ($getRoot().getFirstChildOrThrow() as ElementNodeLike).selectEnd();
       },
       { discrete: true }
     );
-    an.binding.editor.dispatchCommand(
+
+    const mounted = mountPlugin(person);
+    await waitForShiki();
+
+    const caretBlock = person.binding.editor.getEditorState().read(() => {
+      const sel = $getSelection();
+      return $isRangeSelection(sel)
+        ? `${sel.anchor.getNode().getTopLevelElement()?.getType()}@${sel.anchor.offset}`
+        : 'none';
+    });
+    expect(caretBlock).toBe('paragraph@5');
+    expect(person.undoManager.undoStack).toHaveLength(0);
+    expect(paintedRangesFor(person)).toBeGreaterThan(0);
+    expect(server.sent).toEqual([]);
+
+    // Pressing Ctrl+Z right after opening changes nothing and keeps colors.
+    await person.undo();
+    await settle();
+    expect(person.rows()).toEqual(['intro', SRC, 'outro']);
+    expect(paintedRangesFor(person)).toBeGreaterThan(0);
+
+    mounted.unmount();
+    person.leave();
+  }, 30_000);
+
+  it('colors a block whose author left immediately and handles two concurrent editors without moving line breaks', async () => {
+    for (let run = 0; run < 10; run++) {
+      const server = createServer();
+      const author = openCanvas(server, 'author', 100);
+      const peer = openCanvas(server, 'peer', 200);
+      await settle();
+
+      const mAuthor = mountPlugin(author);
+      const mPeer = mountPlugin(peer);
+
+      author.binding.editor.update(
+        () => {
+          const code = $createCodeNode('typescript');
+          $getRoot().clear().append(code);
+          code.selectStart().insertRawText(SRC);
+        },
+        { discrete: true }
+      );
+      await settle();
+
+      // Both edit concurrently before leaving / settling.
+      server.hold();
+      insertInCode(author, 10, '\nlet c = 3;');
+      insertInCode(peer, 9, '9');
+      await settle();
+      // Author leaves immediately.
+      mAuthor.unmount();
+      author.leave();
+      server.release();
+      await waitForShiki(150);
+
+      expect(peer.rows()[0]).toBe('let a = 19;\nlet c = 3;\nlet b = 2;');
+      expect(paintedRangesFor(peer)).toBeGreaterThan(0);
+
+      mPeer.unmount();
+      peer.leave();
+    }
+  }, 30_000);
+
+  it('keeps ArrowUp in a top-level column layout and Tab inside plain code blocks working', async () => {
+    const server = createServer();
+    const person = openCanvas(server, 'an', 100);
+    await settle();
+    const mounted = mountPlugin(person);
+
+    person.binding.editor.update(
+      () => {
+        const code = $createCodeNode('typescript');
+        code.append($createTextNode('const a = 1;'));
+        const left = $createLayoutItemNode().append(code);
+        const right = $createLayoutItemNode().append(
+          $createParagraphNode().append($createTextNode('right'))
+        );
+        const layout = $createLayoutContainerNode('1fr 1fr').append(
+          left,
+          right
+        );
+        $getRoot().clear().append(layout);
+        code.selectStart();
+      },
+      { discrete: true }
+    );
+    await waitForShiki();
+
+    // Tab indents without throwing on plain TextNode children.
+    person.binding.editor.dispatchCommand(
+      KEY_TAB_COMMAND,
+      new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })
+    );
+    await settle();
+    expect(
+      person.binding.editor
+        .getEditorState()
+        .read(() => $getRoot().getTextContent())
+    ).toContain('\tconst a = 1;');
+
+    // Move caret back to start of code block and press ArrowUp -> inserts paragraph above layout.
+    person.binding.editor.update(
+      () => {
+        const layout = $getRoot().getFirstChildOrThrow<ElementNode>();
+        const firstCol = layout.getFirstChild<ElementNode>()!;
+        const code = firstCol.getFirstChild() as CodeNode;
+        code.selectStart();
+      },
+      { discrete: true }
+    );
+    person.binding.editor.dispatchCommand(
       KEY_ARROW_UP_COMMAND,
       new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true })
     );
     await settle();
 
-    const types = an.binding.editor.read(() =>
+    const topTypes = person.binding.editor.getEditorState().read(() =>
       $getRoot()
         .getChildren()
-        .map((node) => node.getType())
+        .map((n) => n.getType())
     );
-    expect(types).toEqual(['paragraph', 'layout-container', 'paragraph']);
+    expect(topTypes[0]).toBe('paragraph');
+    expect(topTypes[1]).toBe('layout-container');
+
+    mounted.unmount();
+    person.leave();
   }, 30_000);
 });
+
+type ElementNodeLike = { selectEnd: () => void };

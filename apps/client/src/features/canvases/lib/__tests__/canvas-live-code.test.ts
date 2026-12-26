@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { $createCodeNode } from '@lexical/code';
+import { registerCodeHighlighting } from '@lexical/code-shiki';
 import {
   $getRoot,
   $getSelection,
@@ -9,7 +10,7 @@ import {
 } from 'lexical';
 import { describe, expect, it, vi } from 'vitest';
 
-import { registerLocalCodeHighlighting } from '@/components/editor/plugins/code-highlight-plugin';
+import { tokenizer } from '@/components/editor/plugins/code-highlight-plugin';
 
 import { clientIds, createServer, openCanvas, settle } from './canvas-editors';
 
@@ -17,7 +18,7 @@ const CODE = 'const total = price * count;';
 const LONG_CODE = 'const total = price * count + tax("a b", 12); // note';
 
 const setUp = (editor: LexicalEditor) =>
-  void registerLocalCodeHighlighting(editor, new Set());
+  void registerCodeHighlighting(editor, tokenizer);
 
 /** Types as an edit of its own, at an offset in the code. */
 function typeAt(
