@@ -462,14 +462,14 @@ export function createUndoFollower(
     const comesBack = (id: ID) => isDeleted(step.deletions, id) && !isOwn(id);
     const found = index.placesOf(letter);
     if (!found) return null;
-    const { trail, places } = found;
+    const { trail } = found;
     const isElsewhere = trail.some(
       (id) => isLive(doc, id) && !isOwn(id) && canHold(id, step)
     );
     // Someone else deleted the copy that this step made, or a copy it was restored to.
     const wasErased = trail.some((id) => {
       if (!isOwn(id) || isDeleted(step.deletions, id)) return false;
-      if (index.isErased(id)) return true;
+      // A cut marks the old copy even after its author restores it. Only the ends still count.
       const ends = index.placesOf(id)?.places ?? [];
       return (
         ends.length > 0 &&
@@ -481,7 +481,7 @@ export function createUndoFollower(
     if (isElsewhere || wasErased) return 'gone';
     // Sibling copies that a repair deleted when this letter was erased must be marked restored too,
     // or the next repair will see them as erased leaves and delete the text undo just brought back.
-    const allPlaces = [...places];
+    const allPlaces = [...found.places];
     const allTrail = [...trail];
     if (index.isErased(letter)) {
       const root = index.originsOf(letter).at(-1);
@@ -526,7 +526,13 @@ export function createUndoFollower(
     ) {
       return 'gone';
     }
-    return { letter, place, places: allPlaces };
+    // A copy can arrive already deleted. To move live text back, use the original's neighbors then.
+    const moving = allPlaces.some((id) => isLive(doc, id));
+    return {
+      letter,
+      place: moving && !places.find(place) ? letter : place,
+      places: allPlaces,
+    };
   };
 
   /** Leaves these letters out of what a step brings back. */
