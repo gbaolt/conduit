@@ -1,37 +1,22 @@
-import {
-  $createCodeHighlightNode,
-  $isCodeHighlightNode,
-  $isCodeNode,
-  CodeHighlightNode,
-  CodeNode,
-} from '@lexical/code';
+import { $createCodeHighlightNode, $isCodeNode } from '@lexical/code';
 import {
   registerCodeHighlighting,
   ShikiTokenizer,
   type Tokenizer,
 } from '@lexical/code-shiki';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { mergeRegister } from '@lexical/utils';
 import {
   $createLineBreakNode,
   $createTabNode,
-  $createTextNode,
   $getEditor,
   $getNodeByKey,
-  $getSelection,
   $hasUpdateTag,
-  $isLineBreakNode,
-  $isRangeSelection,
-  $isTabNode,
-  $isTextNode,
-  $onUpdate,
   COLLABORATION_TAG,
   HISTORIC_TAG,
   HISTORY_MERGE_TAG,
   type LexicalEditor,
   type LexicalNode,
   type NodeKey,
-  TextNode,
   tokenizeRawText,
 } from 'lexical';
 import { useEffect } from 'react';
@@ -167,139 +152,41 @@ export const tokenizer: Tokenizer = {
   },
 };
 
-function isSameToken(a: LexicalNode, b: LexicalNode) {
-  return (
-    ($isCodeHighlightNode(a) &&
-      $isCodeHighlightNode(b) &&
-      a.getTextContent() === b.getTextContent() &&
-      a.getHighlightType() === b.getHighlightType() &&
-      a.getStyle() === b.getStyle()) ||
-    ($isTabNode(a) && $isTabNode(b)) ||
-    ($isLineBreakNode(a) && $isLineBreakNode(b))
-  );
-}
-
-function diffRange(prev: LexicalNode[], next: LexicalNode[]) {
-  let start = 0;
-  while (start < prev.length && start < next.length) {
-    if (!isSameToken(prev[start]!, next[start]!)) break;
-    start++;
-  }
-  const maxTail = Math.min(prev.length, next.length) - start;
-  let tail = 0;
-  while (tail < maxTail) {
-    if (
-      !isSameToken(prev[prev.length - 1 - tail]!, next[next.length - 1 - tail]!)
-    ) {
-      break;
-    }
-    tail++;
-  }
-  return {
-    from: start,
-    to: prev.length - tail,
-    replacement: next.slice(start, next.length - tail),
-  };
-}
-
-function $spliceRetainingSelection(node: CodeNode, updateFn: () => boolean) {
-  const selection = $getSelection();
-  if (!$isRangeSelection(selection)) {
-    updateFn();
-    return;
-  }
-  const { anchor } = selection;
-  const anchorOffset = anchor.offset;
-  const isNewLineAnchor =
-    anchor.type === 'element' &&
-    $isLineBreakNode(node.getChildAtIndex(anchorOffset - 1));
-  let textOffset = 0;
-  if (!isNewLineAnchor) {
-    const anchorNode = anchor.getNode();
-    textOffset =
-      anchorOffset +
-      anchorNode
-        .getPreviousSiblings()
-        .reduce((offset, sibling) => offset + sibling.getTextContentSize(), 0);
-  }
-  if (!updateFn()) return;
-  if (isNewLineAnchor) {
-    anchor.getNode().select(anchorOffset, anchorOffset);
-    return;
-  }
-  for (const child of node.getChildren()) {
-    const isText = $isTextNode(child);
-    if (isText || $isLineBreakNode(child)) {
-      const size = child.getTextContentSize();
-      if (isText && size >= textOffset) {
-        child.select(textOffset, textOffset);
-        return;
-      }
-      textOffset -= size;
-    }
-  }
-}
-
 /**
- * Highlights only code blocks that this browser edited locally, skipping remote collaboration
- * and history updates so an idle peer never rewrites someone else's code block into Yjs.
+ * Gates `@lexical/code-shiki`'s node transforms so an idle peer does not rewrite
+ * another user's code block when the highlighter mounts or when Shiki finishes loading.
  */
 export function registerLocalCodeHighlighting(
   editor: LexicalEditor,
   localKeys: Set<NodeKey>
 ) {
-  const highlighting = new Set<NodeKey>();
-  let scheduledClear = false;
-
-  const $highlightCodeNode = (node: CodeNode) => {
+  const $mayWrite = (node: LexicalNode) => {
     if ($hasUpdateTag(COLLABORATION_TAG) || $hasUpdateTag(HISTORIC_TAG)) {
-      return;
-    }
-    const key = node.getKey();
-    if (!$hasUpdateTag(HISTORY_MERGE_TAG)) {
-      localKeys.add(key);
-    }
-    if (!localKeys.has(key) || highlighting.has(key)) return;
-    highlighting.add(key);
-    if (!scheduledClear) {
-      scheduledClear = true;
-      $onUpdate(() => {
-        scheduledClear = false;
-        highlighting.clear();
-      });
-    }
-    $spliceRetainingSelection(node, () => {
-      const current = $getNodeByKey(key);
-      if (!$isCodeNode(current) || !current.isAttached()) return false;
-      const lang = current.getLanguage() || tokenizer.defaultLanguage;
-      const next = tokenizer.$tokenize(current, lang ?? undefined);
-      const { from, to, replacement } = diffRange(current.getChildren(), next);
-      if (from !== to || replacement.length > 0) {
-        current.splice(from, to - from, replacement);
-        return true;
-      }
       return false;
-    });
-  };
-
-  const $textTransform = (node: TextNode) => {
-    const parent = node.getParent();
-    if ($isCodeNode(parent)) {
-      $highlightCodeNode(parent);
-    } else if (
-      $isCodeHighlightNode(node) &&
-      !$hasUpdateTag(COLLABORATION_TAG) &&
-      !$hasUpdateTag(HISTORIC_TAG)
-    ) {
-      node.replace($createTextNode(node.getTextContent()));
     }
+    const block = $isCodeNode(node) ? node : node.getParent();
+    if (!$isCodeNode(block)) return true;
+    if (!$hasUpdateTag(HISTORY_MERGE_TAG)) localKeys.add(block.getKey());
+    return localKeys.has(block.getKey());
   };
 
-  return mergeRegister(
-    editor.registerNodeTransform(CodeNode, $highlightCodeNode),
-    editor.registerNodeTransform(TextNode, $textTransform),
-    editor.registerNodeTransform(CodeHighlightNode, $textTransform)
-  );
+  const gated = new Proxy(editor, {
+    get(target, key) {
+      if (key === 'registerNodeTransform') {
+        return <T extends LexicalNode>(
+          klass: Parameters<LexicalEditor['registerNodeTransform']>[0],
+          transform: (node: T) => void
+        ) =>
+          target.registerNodeTransform(klass, (node) => {
+            if ($mayWrite(node)) transform(node as T);
+          });
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
+  return registerCodeHighlighting(gated, tokenizer);
 }
 
 export function CodeHighlightPlugin({
