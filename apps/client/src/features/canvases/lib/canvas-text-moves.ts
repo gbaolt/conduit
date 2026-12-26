@@ -381,15 +381,35 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       deleted.map(index.settle),
       moved.map(index.settle),
     ]);
-    const gone = [
+    const links = new Map<string, [ID, ID]>();
+    const erasedSets = [
       ...erased,
       ...crossed.filter(({ wasErased }) => wasErased),
-    ].flatMap(({ keep, extra }) => (keep ? [keep, ...extra] : extra));
+    ];
+    for (const { extra } of erasedSets) {
+      const target = extra
+        .filter((id) => !isLive(doc, id) && index.isErased(id))
+        .reduce<ID | null>(
+          (last, id) => (!last || index.compareRows(id, last) > 0 ? id : last),
+          null
+        );
+      if (!target) continue;
+      for (const id of extra) {
+        if (compareIDs(id, target)) continue;
+        const wasLive = isLive(doc, id);
+        const isOwn = id.client === doc.clientID && !index.isErased(id);
+        if (wasLive || isOwn) {
+          links.set(`${id.client}:${id.clock}`, [id, target]);
+        }
+      }
+    }
+    const gone = erasedSets.flatMap(({ keep, extra }) =>
+      keep ? [keep, ...extra] : extra
+    );
     const erasures = toStretches(gone.sort(byAge));
     for (const letters of erasures) removeLetters(letters, transaction);
     // A copy that already went down with its row counts too. Its author may be putting it back right now.
     index.erase([deleteSetOf(erasures)]);
-    const links = new Map<string, [ID, ID]>();
     const dropped: ID[] = [];
     const extras: ID[] = [];
     const seen = new Set<string>();

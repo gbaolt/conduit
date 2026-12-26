@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { $getRoot } from 'lexical';
+import { $getRoot, $isElementNode } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
 import { clientIds, settle, twoPeople } from './canvas-editors';
@@ -647,6 +647,65 @@ describe.each(clientIds)(
           'abcdef'.slice(at),
           'X',
         ]);
+      }
+    );
+  }
+);
+
+describe.each(clientIds)(
+  'undo of cut text after a crossing split (%i, %i)',
+  (...ids) => {
+    it.each([0, 1, 3])(
+      'brings cut text back when edits arrive together, other split at %i',
+      async (col) => {
+        const { server, an, binh } = await twoPeople(
+          ['onetwo', 'end', 'tail'],
+          [0, 3],
+          ids
+        );
+        await an.enter();
+        await settle();
+        an.undoManager.stopCapturing();
+        an.binding.editor.update(
+          () => {
+            const row = $getRoot().getChildAtIndex(1);
+            if (!$isElementNode(row)) throw new Error('missing row 1');
+            const [text] = row.getAllTextNodes();
+            text?.select(0, text.getTextContentSize()).removeText();
+          },
+          { discrete: true }
+        );
+        await settle();
+        binh.caret(0, col);
+        await binh.enter();
+        await settle();
+        server.reconnect('binh');
+        server.reconnect('an');
+        await settle();
+        server.release();
+        await settle();
+        await settle();
+        expect(binh.rows()).toEqual(an.rows());
+
+        await an.undo();
+        await settle();
+        await settle();
+        expect(an.errors).toEqual([]);
+        expect(binh.errors).toEqual([]);
+        expect(binh.rows()).toEqual(an.rows());
+        expect(an.rows().join('')).toBe('onetwoendtail');
+
+        an.undoManager.redo();
+        await settle();
+        await settle();
+        expect(binh.rows()).toEqual(an.rows());
+        expect(an.rows().join('')).toBe('oneendtail');
+
+        await an.undo();
+        await settle();
+        await settle();
+        expect(binh.rows()).toEqual(an.rows());
+        expect(an.rows().join('')).toBe('onetwoendtail');
       }
     );
   }
