@@ -1,4 +1,4 @@
-import { CodeExtension, CodeNode } from '@lexical/code';
+import { CodeExtension, CodeIndentExtension, CodeNode } from '@lexical/code';
 import {
   buildEditorFromExtensions,
   HorizontalRuleExtension,
@@ -451,6 +451,7 @@ export function createCanvasExtension(
       AutoLinkExtension,
       MarkExtension,
       CodeExtension,
+      CodeIndentExtension,
       configExtension(TableExtension, {
         hasCellMerge: false,
         hasCellBackgroundColor: false,

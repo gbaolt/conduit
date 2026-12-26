@@ -1,24 +1,58 @@
 // @vitest-environment jsdom
-import { $createCodeNode } from '@lexical/code';
-import { registerCodeHighlighting } from '@lexical/code-shiki';
+import { $createCodeNode, $isCodeNode } from '@lexical/code';
 import {
+  $getNodeByKey,
   $getRoot,
   $getSelection,
   $isRangeSelection,
+  COLLABORATION_TAG,
   type ElementNode,
+  HISTORIC_TAG,
+  HISTORY_MERGE_TAG,
   type LexicalEditor,
+  type NodeKey,
 } from 'lexical';
 import { describe, expect, it, vi } from 'vitest';
 
-import { tokenizer } from '@/components/editor/plugins/code-highlight-plugin';
+import { registerLocalCodeHighlighting } from '@/components/editor/plugins/code-highlight-plugin';
 
 import { clientIds, createServer, openCanvas, settle } from './canvas-editors';
 
 const CODE = 'const total = price * count;';
 const LONG_CODE = 'const total = price * count + tax("a b", 12); // note';
 
-const setUp = (editor: LexicalEditor) =>
-  void registerCodeHighlighting(editor, tokenizer);
+const trackLocalBlocks = (editor: LexicalEditor) => {
+  const localKeys = new Set<NodeKey>();
+  editor.registerUpdateListener(
+    ({ dirtyElements, dirtyLeaves, editorState, tags }) => {
+      if (
+        tags.has(COLLABORATION_TAG) ||
+        tags.has(HISTORIC_TAG) ||
+        tags.has(HISTORY_MERGE_TAG)
+      ) {
+        return;
+      }
+      editorState.read(() => {
+        for (const key of [...dirtyElements.keys(), ...dirtyLeaves]) {
+          let node = $getNodeByKey(key);
+          while (node) {
+            if ($isCodeNode(node)) {
+              localKeys.add(node.getKey());
+              break;
+            }
+            node = node.getParent();
+          }
+        }
+      });
+    }
+  );
+  return localKeys;
+};
+
+const setUp = (editor: LexicalEditor) => {
+  const localKeys = trackLocalBlocks(editor);
+  registerLocalCodeHighlighting(editor, localKeys);
+};
 
 /** Types as an edit of its own, at an offset in the code. */
 function typeAt(
@@ -182,6 +216,62 @@ describe.each(clientIds)(
       await settle();
       expect(binh.rows()[1]).toBe(an.rows()[1]);
       expect(an.rows()[1]).toBe(merged);
+    }, 30_000);
+
+    it('does not write highlighting from an idle peer when one person types a code block', async () => {
+      const server = createServer();
+      const an = openCanvas(server, 'an', ids[0]);
+      const binh = openCanvas(server, 'binh', ids[1]);
+      const anLocalKeys = trackLocalBlocks(an.binding.editor);
+      const binhLocalKeys = trackLocalBlocks(binh.binding.editor);
+      await settle();
+      an.write(['intro']);
+      await settle();
+      server.sent.length = 0;
+
+      // Both browsers receive the unhighlighted code block before the lazy highlighter mounts.
+      an.binding.editor.update(
+        () => {
+          const block = $createCodeNode('javascript');
+          $getRoot().append(block);
+          block.selectStart().insertText('let a = 1;');
+        },
+        { discrete: true }
+      );
+      await settle();
+
+      // Now the highlighter mounts on both browsers while An continues typing line 2.
+      server.hold();
+      registerLocalCodeHighlighting(an.binding.editor, anLocalKeys);
+      registerLocalCodeHighlighting(binh.binding.editor, binhLocalKeys);
+      await vi.waitFor(() => {
+        expect(nodesOf(an).length).toBeGreaterThan(3);
+      }, 20_000);
+      an.binding.editor.update(
+        () => {
+          const selection = $getSelection();
+          if ($isRangeSelection(selection)) {
+            selection.insertLineBreak();
+            selection.insertText('let b = 2;');
+          }
+        },
+        { discrete: true }
+      );
+      await settle();
+      server.release();
+      await settle();
+      await settle();
+
+      expect(server.sent.filter((who) => who === 'binh')).toEqual([]);
+      expect(an.rows()).toEqual(['intro', 'let a = 1;\nlet b = 2;']);
+      expect(binh.rows()).toEqual(['intro', 'let a = 1;\nlet b = 2;']);
+
+      typeAt(binh, 'let a = 1;'.length, ' // ben');
+      await vi.waitFor(async () => {
+        await settle();
+        expect(an.rows()).toEqual(['intro', 'let a = 1; // ben\nlet b = 2;']);
+        expect(nodesOf(an)).toEqual(nodesOf(binh));
+      }, 20_000);
     }, 30_000);
   }
 );
