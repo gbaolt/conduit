@@ -101,7 +101,7 @@ describe('canvasYjsOpeningQuery + CanvasCollabProvider', () => {
       firstObserver,
       (r) => !r.isPending
     );
-    expect(firstResult.data).toEqual(checkpoint('1'));
+    expect(firstResult.data?.state).toEqual(checkpoint('1'));
     expect(openYjsMock).toHaveBeenCalledTimes(1);
 
     // Unmount and immediately reopen the same canvas with a new openingId before any GC timer fires.
@@ -119,7 +119,7 @@ describe('canvasYjsOpeningQuery + CanvasCollabProvider', () => {
     );
 
     expect(openYjsMock).toHaveBeenCalledTimes(2);
-    expect(secondResult.data).toEqual(checkpoint('2'));
+    expect(secondResult.data?.state).toEqual(checkpoint('2'));
 
     secondUnsub();
     secondObserver.destroy();
@@ -171,10 +171,36 @@ describe('canvasYjsOpeningQuery + CanvasCollabProvider', () => {
     );
 
     expect(openYjsMock).toHaveBeenCalledTimes(2);
-    expect(recovered.data).toEqual(checkpoint('3'));
+    expect(recovered.data?.state).toEqual(checkpoint('3'));
 
     unsubscribe();
     observer.destroy();
+    queryClient.clear();
+  });
+
+  it('renders again when the document arrives after a parent read the error and before a child reads the data', async () => {
+    const queryClient = new QueryClient();
+    openYjsMock.mockResolvedValueOnce(checkpoint('1'));
+    const observer = new QueryObserver(
+      queryClient,
+      canvasYjsOpeningQuery('c1', 'read-in-two-places')
+    );
+    const render = vi.fn();
+    const unsubscribe = observer.subscribe(render);
+
+    // What `useQuery` returns: it remembers which fields a render reads.
+    const opening = observer.trackResult(observer.getCurrentResult());
+    expect(opening.isError).toBe(false);
+    render.mockClear();
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().data?.state).toEqual(checkpoint('1'))
+    );
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(opening.data).toBeUndefined();
+    expect(render).toHaveBeenCalled();
+
+    unsubscribe();
     queryClient.clear();
   });
 
@@ -191,7 +217,7 @@ describe('canvasYjsOpeningQuery + CanvasCollabProvider', () => {
       firstObserver,
       (r) => !r.isPending
     );
-    expect(firstResult.data).toEqual(checkpoint('1'));
+    expect(firstResult.data?.state).toEqual(checkpoint('1'));
     expect(openYjsMock).toHaveBeenCalledTimes(1);
 
     // Simulate Next.js Cache Components (<Activity>) hiding the route: effect cleanup purges the query synchronously.
@@ -209,7 +235,7 @@ describe('canvasYjsOpeningQuery + CanvasCollabProvider', () => {
     );
 
     expect(openYjsMock).toHaveBeenCalledTimes(2);
-    expect(secondResult.data).toEqual(checkpoint('2'));
+    expect(secondResult.data?.state).toEqual(checkpoint('2'));
 
     secondUnsub();
     secondObserver.destroy();

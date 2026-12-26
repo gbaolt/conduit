@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "types": [],
+    "rootDirs": [".", "../../../../apps/client/src/features/canvases/lib"],
+    "paths": {
+      "yjs": ["./stand-ins/yjs.ts"],
+      "@conduit/contract": ["./bounds.ts"]
+    }
+  },
+  "files": ["outbox.tla.ts"]
+}

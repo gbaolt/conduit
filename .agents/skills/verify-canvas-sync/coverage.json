@@ -1,0 +1,20 @@
+{
+  "syncCommit": "5d9a5ce5185a9855574d8f804ff4d472d679204c",
+  "code": {
+    "append_canvas_yjs": "85c102ca91f82e2f",
+    "apps/server/src/canvases/application/append-canvas-yjs.ts appendCanvasYjs": "9f694df40635ec64",
+    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts compactCanvasYjs": "70bf681bb1d130e5",
+    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts pruneCanvasYjs": "f6b30f1764741656",
+    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts sweepYjsPrunes": "9c6d7f77a44d9155",
+    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts findYjsCheckpoint": "cad565e55c38db8a",
+    "apps/server/src/canvases/infrastructure/prisma-canvases.repository.ts YJS_RETENTION_MS": "870e1e50158cbb9a",
+    "apps/server/src/realtime/application/live-streams.ts case 'canvasYjs'": "0c6d4fe9489950db",
+    "apps/client/src/services/canvases/queries.ts canvasYjsOpeningQuery": "6dc95eebc8a19135",
+    "apps/client/src/services/messages/live.ts openSealedStream": "ca6095934fcfb0c1",
+    "apps/client/src/services/messages/live.ts openRawLiveStream": "92ffc62d0115b2ff",
+    "apps/client/src/features/canvases/lib/neon-yjs-provider.ts CHECKPOINT_STALE_MS": "b7a18a36160012ac",
+    "apps/client/src/features/canvases/lib/neon-yjs-provider.ts startSession": "6ddb90c6755de84c",
+    "apps/client/src/features/canvases/lib/canvas-remote-edits.ts apply": "aecd2d6e636c286a",
+    "apps/client/src/features/canvases/lib/yjs-outbox.ts createYjsOutbox": "4cc3edc4995fec42"
+  }
+}

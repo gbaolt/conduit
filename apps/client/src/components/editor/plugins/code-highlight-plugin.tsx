@@ -1,4 +1,4 @@
-import { $createCodeHighlightNode } from '@lexical/code';
+import { $createCodeHighlightNode, $isCodeNode } from '@lexical/code';
 import {
   registerCodeHighlighting,
   ShikiTokenizer,
@@ -10,8 +10,13 @@ import {
   $createTabNode,
   $getEditor,
   $getNodeByKey,
+  $hasUpdateTag,
+  COLLABORATION_TAG,
+  HISTORIC_TAG,
   HISTORY_MERGE_TAG,
+  type LexicalEditor,
   type LexicalNode,
+  type NodeKey,
   tokenizeRawText,
 } from 'lexical';
 import { useEffect } from 'react';
@@ -114,7 +119,7 @@ function $nodesOf(lines: Token[][]) {
   return nodes;
 }
 
-const tokenizer: Tokenizer = {
+export const tokenizer: Tokenizer = {
   ...ShikiTokenizer,
   // A fence without a language keeps none, so it sends as typed and shows no language header.
   defaultLanguage: null,
@@ -147,13 +152,56 @@ const tokenizer: Tokenizer = {
   },
 };
 
-export function CodeHighlightPlugin() {
+/**
+ * Gates `@lexical/code-shiki`'s node transforms so an idle peer does not rewrite
+ * another user's code block when the highlighter mounts or when Shiki finishes loading.
+ */
+export function registerLocalCodeHighlighting(
+  editor: LexicalEditor,
+  localKeys: Set<NodeKey>
+) {
+  const $mayWrite = (node: LexicalNode) => {
+    if ($hasUpdateTag(COLLABORATION_TAG) || $hasUpdateTag(HISTORIC_TAG)) {
+      return false;
+    }
+    const block = $isCodeNode(node) ? node : node.getParent();
+    if (!$isCodeNode(block)) return true;
+    if (!$hasUpdateTag(HISTORY_MERGE_TAG)) localKeys.add(block.getKey());
+    return localKeys.has(block.getKey());
+  };
+
+  const gated = new Proxy(editor, {
+    get(target, key) {
+      if (key === 'registerNodeTransform') {
+        return <T extends LexicalNode>(
+          klass: Parameters<LexicalEditor['registerNodeTransform']>[0],
+          transform: (node: T) => void
+        ) =>
+          target.registerNodeTransform(klass, (node) => {
+            if ($mayWrite(node)) transform(node as T);
+          });
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
+  return registerCodeHighlighting(gated, tokenizer);
+}
+
+export function CodeHighlightPlugin({
+  localKeys,
+}: {
+  localKeys?: Set<NodeKey>;
+} = {}) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
     getShiki();
-    return registerCodeHighlighting(editor, tokenizer);
-  }, [editor]);
+    return localKeys
+      ? registerLocalCodeHighlighting(editor, localKeys)
+      : registerCodeHighlighting(editor, tokenizer);
+  }, [editor, localKeys]);
 
   return null;
 }

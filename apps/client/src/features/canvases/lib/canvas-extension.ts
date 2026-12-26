@@ -34,6 +34,7 @@ import {
 import { TableExtension } from '@lexical/table';
 import {
   $createParagraphNode,
+  $getEditor,
   $getNodeByKey,
   $getRoot,
   $hasUpdateTag,
@@ -95,6 +96,7 @@ import {
   $setHeadingAnchorId,
   createHeadingAnchorId,
 } from './canvas-heading-anchor';
+import { markReplacement } from './canvas-replacement';
 
 /** The kit's theme at document scale: calmer headings and tighter paragraphs than a landing page. */
 const canvasTheme: EditorThemeClasses = {
@@ -325,6 +327,7 @@ export function $replaceCanvasContent(snapshotJson: Record<string, unknown>) {
   const next = $getRoot().clear();
   next.append(...root.children.map((child) => $parseSerializedNode(child)));
   if (next.isEmpty()) next.append($createParagraphNode());
+  markReplacement($getEditor());
 }
 
 /**

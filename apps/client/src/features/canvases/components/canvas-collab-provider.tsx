@@ -1,6 +1,5 @@
 'use client';
 
-import type { OpenCanvasYjsResult } from '@conduit/contract';
 import {
   Alert,
   AlertAction,
@@ -12,19 +11,17 @@ import { ORPCError } from '@orpc/client';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { createContext, type ReactNode, use } from 'react';
 
-import type { CanvasYjsCheckpoint } from '../lib/neon-yjs-provider';
+import type { ReadCanvasYjsCheckpoint } from '../lib/neon-yjs-provider';
 
 export type CanvasYjsOpening = {
-  data: OpenCanvasYjsResult | undefined;
-  dataUpdatedAt: number;
+  data: ReadCanvasYjsCheckpoint | undefined;
   isError: boolean;
   error: Error | null;
   refetch: () => unknown;
 };
 
 export type CanvasCollab = {
-  checkpoint: CanvasYjsCheckpoint;
-  checkpointReadAt: number;
+  checkpoint: ReadCanvasYjsCheckpoint;
 };
 
 const CanvasCollabContext = createContext<CanvasCollab | null>(null);
@@ -65,12 +62,7 @@ export function CanvasCollabProvider({
   }
   if (!opening.data) return fallback;
   return (
-    <CanvasCollabContext
-      value={{
-        checkpoint: opening.data,
-        checkpointReadAt: opening.dataUpdatedAt,
-      }}
-    >
+    <CanvasCollabContext value={{ checkpoint: opening.data }}>
       {children}
     </CanvasCollabContext>
   );

@@ -4,7 +4,7 @@ import { toast } from '@conduit/ui/components/toast';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { mergeRegister } from '@lexical/utils';
 import { COLLABORATION_TAG, HISTORY_MERGE_TAG } from 'lexical';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 
 import { useSaveCanvasSnapshot } from '@/services/canvases/hooks';
 
@@ -29,13 +29,23 @@ async function sha256(text: string) {
 
 /**
  * Copies a live canvas into Postgres 30 seconds after the viewer's own last edit, when the tab is hidden or
- * closed, and when the canvas closes. A copy that matches the last one is never sent.
+ * closed, and when the canvas closes. A copy that matches the last one is never sent. The server keeps whatever
+ * copy comes last, so an editor that may lack other people's edits sends none until it has caught up.
  */
 export function CanvasEditorSnapshot({
   canvasId,
+  following,
+  abandonedRef,
   onStatusChange,
 }: {
   canvasId: string;
+  /** Whether the editor has everyone's edits and the server takes its own. */
+  following: boolean;
+  /**
+   * True once the editor failed or its seed was rejected, so it never follows again. A ref, because a reopen
+   * unmounts the editor without rendering it again.
+   */
+  abandonedRef: RefObject<boolean>;
   onStatusChange: (status: CanvasSaveStatus) => void;
 }) {
   const [editor] = useLexicalComposerContext();
@@ -47,7 +57,7 @@ export function CanvasEditorSnapshot({
 
   const save = useEffectEvent(() => {
     clearTimeout(timer.current);
-    if (!dirty.current) return;
+    if (!dirty.current || !following || abandonedRef.current) return;
     dirty.current = false;
     const snapshotJson = editor.getEditorState().toJSON() as unknown as Record<
       string,
@@ -79,6 +89,15 @@ export function CanvasEditorSnapshot({
     });
   });
 
+  const saveLater = useEffectEvent(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => save(), SNAPSHOT_DELAY_MS);
+  });
+
+  useEffect(() => {
+    if (following && dirty.current) saveLater();
+  }, [following]);
+
   useEffect(() => {
     const flush = () => save();
     const flushWhenHidden = () => {
@@ -92,8 +111,7 @@ export function CanvasEditorSnapshot({
         if (tags.has(COLLABORATION_TAG) || tags.has(HISTORY_MERGE_TAG)) return;
         if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
         dirty.current = true;
-        clearTimeout(timer.current);
-        timer.current = setTimeout(flush, SNAPSHOT_DELAY_MS);
+        saveLater();
       }),
       () => {
         window.removeEventListener('pagehide', flush);

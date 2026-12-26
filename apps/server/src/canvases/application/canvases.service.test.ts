@@ -566,6 +566,36 @@ describe('CanvasesService', () => {
     expect(repository.appendYjs).not.toHaveBeenCalled();
   });
 
+  it('accepts a larger first seed, up to what one request holds', async () => {
+    const { service, repository } = setup();
+    const canvas = await service.create(alice, {});
+    const seedOf = (length: number) => {
+      const doc = new Doc();
+      doc.clientID = 1;
+      doc.getText('t').insert(0, 'x'.repeat(length));
+      return {
+        canvasId: canvas.id,
+        clientId: '1',
+        batchId: 'seed',
+        seed: true as const,
+        update: Buffer.from(encodeStateAsUpdate(doc)).toString('base64'),
+      };
+    };
+    const seed = seedOf(1_400_000);
+    expect(AppendCanvasYjsInputSchema.safeParse(seed).success).toBe(true);
+    await service.appendYjs(alice, seed, vi.fn());
+    expect(repository.appendYjs).toHaveBeenCalledTimes(1);
+
+    const edit = { ...seed, seed: undefined };
+    for (const refused of [edit, seedOf(1_500_000)]) {
+      expect(AppendCanvasYjsInputSchema.safeParse(refused).success).toBe(false);
+      await expect(
+        service.appendYjs(alice, refused, vi.fn())
+      ).rejects.toMatchObject({ code: 'INVALID_YJS_UPDATE' });
+    }
+    expect(repository.appendYjs).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['truncated payload', [1, 1, 1, 2, 123]],
     ['different client', [1, 2, 1, 2, 123, 125]],
@@ -1985,7 +2015,18 @@ describe.skipIf(!connectionString)('CanvasesService with Postgres', () => {
     ).toBeLessThan(4_000_000);
   });
 
-  it('keeps the watermark fixed when a higher update id commits before a lower one', async () => {
+  it('keeps the watermark fixed when a higher update id commits before a lower one', async ({
+    skip,
+  }) => {
+    const [backend] = await prisma.$queryRaw<{ type: string }[]>`
+      SELECT "backend_type" AS "type" FROM pg_stat_activity
+      WHERE "pid" = pg_backend_pid()
+    `;
+    // PGlite reports this type. It has one session, so nothing else can run while the lower append stays open.
+    skip(
+      backend?.type === 'standalone backend',
+      'needs two database sessions, and this database has only one'
+    );
     const canvas = await service.create(owner, {});
     const { clientId, updates } = textUpdates(2);
     const [fill, next] = updates;

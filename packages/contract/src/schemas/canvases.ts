@@ -138,20 +138,31 @@ export type OpenCanvasYjsResult = z.infer<typeof OpenCanvasYjsResultSchema>;
 
 export const CANVAS_YJS_UPDATE_MAX_BYTES = 256 * 1024;
 
+/**
+ * The first text of a canvas goes out whole, since a tab that closed after a part of it would leave a canvas that
+ * nobody else may fill. In base64 this fits the 2 MB that the server takes in one request.
+ */
+export const CANVAS_YJS_SEED_MAX_BYTES = 1_500_000;
+
+export const maxCanvasYjsUpdateBytes = (seed?: boolean) =>
+  seed ? CANVAS_YJS_SEED_MAX_BYTES : CANVAS_YJS_UPDATE_MAX_BYTES;
+
 export const AppendCanvasYjsInputSchema = CanvasYjsClientIdInputSchema.extend({
   batchId: z.string().min(1).max(128),
   seed: z.literal(true).optional(),
   update: z
     .base64()
     .min(1)
-    .max(4 * Math.ceil(CANVAS_YJS_UPDATE_MAX_BYTES / 3))
-    .refine((value) => {
-      const unpaddedLength = value.replace(/=+$/, '').length;
-      return (
-        Math.floor((unpaddedLength * 3) / 4) <= CANVAS_YJS_UPDATE_MAX_BYTES
-      );
-    }, 'This Yjs update is too large.'),
-});
+    .max(4 * Math.ceil(CANVAS_YJS_SEED_MAX_BYTES / 3)),
+}).refine(
+  ({ seed, update }) => {
+    const unpaddedLength = update.replace(/=+$/, '').length;
+    return (
+      Math.floor((unpaddedLength * 3) / 4) <= maxCanvasYjsUpdateBytes(seed)
+    );
+  },
+  { path: ['update'], message: 'This Yjs update is too large.' }
+);
 export type AppendCanvasYjsInput = z.infer<typeof AppendCanvasYjsInputSchema>;
 
 const CURSOR_COLORS = [
