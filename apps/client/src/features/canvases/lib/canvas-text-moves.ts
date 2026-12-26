@@ -7,6 +7,7 @@ import {
   type Doc,
   getItem,
   type ID,
+  isDeleted,
   Item,
   iterateDeletedStructs,
   type Map as YMap,
@@ -75,6 +76,8 @@ type Unsettled = {
   moved: ID[];
   /** Letters that someone deleted while someone else moved them. */
   deleted: ID[];
+  /** Cut letters held by a local undo whose last standing cut was undone remotely. */
+  unheld: ID[];
   stranded: Stranded[];
   overtaken: Overtaken[];
   overtaking: Overtaking[];
@@ -87,6 +90,7 @@ type Unsettled = {
 const nothingUnsettled = (): Unsettled => ({
   moved: [],
   deleted: [],
+  unheld: [],
   stranded: [],
   overtaken: [],
   overtaking: [],
@@ -156,27 +160,45 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
   /** What this client deleted in the edit being applied. */
   let unsent: Stretch[] = [];
 
+  /** Letters deleted on purpose (not moved, not inserted in this transaction). */
+  const findCuts = (transaction: Transaction, moves: Move[]): Mark[] => {
+    const movedFrom = deleteSetOf(moves);
+    const cut: ID[] = [];
+    iterateDeletedStructs(transaction, transaction.deleteSet, (struct) => {
+      if (!(struct instanceof Item) || textOf(struct) === null) return;
+      const before = transaction.beforeState.get(struct.id.client) ?? 0;
+      for (let i = 0; i < struct.length; i++) {
+        const id = idAt(struct.id, i);
+        if (id.clock < before && !isDeleted(movedFrom, id)) cut.push(id);
+      }
+    });
+    return toStretches(cut).map((stretch) => ({ kind: 'cut', ...stretch }));
+  };
+
   /**
-   * Returns the moves that an edit of this person made. An undo first gets its text back in place, which edits the
-   * document and needs an index that already knows this transaction.
+   * Returns the moves and cut marks that an edit of this person made. An undo first gets its text back in place,
+   * which edits the document and needs an index that already knows this transaction.
    */
-  const finishLocalEdit = (transaction: Transaction) => {
+  const finishLocalEdit = (
+    transaction: Transaction
+  ): { moves: Move[]; marks: Mark[] } => {
     if (transaction.origin instanceof UndoManager) {
       return undo.finishUndo(transaction);
     }
     // The binding is the origin of every edit made in the editor.
     const { editor } = (transaction.origin ?? {}) as Partial<Binding>;
     // A restored version is new text. Linked to the old text, it would take in the edits that crossed it.
-    if (editor && takeReplacement(editor)) return [];
-    return findMoves(transaction);
+    if (editor && takeReplacement(editor)) return { moves: [], marks: [] };
+    const moves = findMoves(transaction);
+    return { moves, marks: findCuts(transaction, moves) };
   };
 
   const onLocalEdit = (transaction: Transaction) => {
     const { moved } = index.learn(transaction);
     unsettled.moved = unsettled.moved.concat(moved);
     index.erase([transaction.deleteSet]);
-    const moves = finishLocalEdit(transaction);
-    unrecorded = unrecorded.concat(moves);
+    const { moves, marks } = finishLocalEdit(transaction);
+    unrecorded = unrecorded.concat(moves, marks);
     if (moves.length > 0)
       reordering = { before: order.read(transaction), moves };
   };
@@ -216,6 +238,10 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     // Not `push(...)`, which fails on the letters of a long text.
     unsettled.moved = unsettled.moved.concat(moved);
     unsettled.deleted = unsettled.deleted.concat(deleted);
+    if (changedLog(transaction)) {
+      const unheld = undo.takeUnheld();
+      if (unheld.length > 0) unsettled.unheld = unsettled.unheld.concat(unheld);
+    }
     // Nobody else can tell it from a move that crossed another one.
     for (const letters of toStretches(erased)) {
       unrecorded.push({ kind: 'erased', ...letters });
@@ -486,10 +512,16 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       let marks: Mark[] = [];
       if (current.moved.length + current.deleted.length > 0) {
         // Stranded text waits for the repair after this one, when the extra copies are gone.
+        unsettled.unheld = current.unheld;
         unsettled.stranded = current.stranded;
         unsettled.overtaken = current.overtaken;
         unsettled.overtaking = current.overtaking;
         moves = settleCopies(current, transaction);
+      } else if (current.unheld.length > 0) {
+        unsettled.stranded = current.stranded;
+        unsettled.overtaken = current.overtaken;
+        unsettled.overtaking = current.overtaking;
+        moves = undo.restoreHeld(current.unheld, transaction);
       } else if (current.misplaced) {
         moves = order.putBack(current.misplaced, transaction);
         marks = markAs('ordered', moves);
@@ -522,9 +554,16 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
      * repair before the next one. Asking also closes the order this client was watching.
      */
     nextRepair() {
-      const { moved, deleted, stranded, overtaken, overtaking, caretMoved } =
-        unsettled;
-      if (moved.length + deleted.length > 0) return repair;
+      const {
+        moved,
+        deleted,
+        unheld,
+        stranded,
+        overtaken,
+        overtaking,
+        caretMoved,
+      } = unsettled;
+      if (moved.length + deleted.length + unheld.length > 0) return repair;
       if (stranded.length + overtaken.length + overtaking.length > 0) {
         return repair;
       }

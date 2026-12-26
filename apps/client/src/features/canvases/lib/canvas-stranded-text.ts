@@ -18,7 +18,7 @@ import {
 
 import type { MoveIndex } from './canvas-move-index';
 import {
-  changedLog,
+  changedMoves,
   type Move,
   REPAIR,
   toMoves,
@@ -113,7 +113,7 @@ function findMovedLetter(row: XmlText, index: MoveIndex) {
 
 /** Rows where text moved away or a text node went. */
 export function changedRows(transaction: Transaction) {
-  const hasMoves = changedLog(transaction);
+  const hasMoves = changedMoves(transaction);
   const rows = new Set<XmlText>();
   iterateDeletedStructs(transaction, transaction.deleteSet, (struct) => {
     if (!(struct instanceof Item) || !(struct.parent instanceof XmlText)) {

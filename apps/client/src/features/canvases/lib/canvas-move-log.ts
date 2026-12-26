@@ -24,7 +24,14 @@ export type Move = Stretch & {
   to: ID;
 };
 
-const MARKS = ['homeless', 'erased', 'placed', 'ordered'] as const;
+const MARKS = [
+  'homeless',
+  'erased',
+  'placed',
+  'ordered',
+  'cut',
+  'uncut',
+] as const;
 
 export type Mark = Stretch & {
   /**
@@ -32,8 +39,12 @@ export type Mark = Stretch & {
    * `erased` for letters someone did erase, while someone else moved them or took them out.
    * `placed` for letters that someone put in another order than before on purpose, so nobody puts them back.
    * `ordered` for letters that a repair put back in order, so the letters around them stay where they are.
+   * `cut` for letters a client deleted on purpose (not moved), so another client's undo keeps them gone.
+   * `uncut` when that client undoes its cut, so the last standing cutter can bring the letters back once.
    */
   kind: (typeof MARKS)[number];
+  /** The client that wrote this entry in the log, populated when reading new entries. */
+  by?: number;
 };
 
 /**
@@ -63,6 +74,13 @@ export const logOf = (doc: Doc) => doc.getArray<StoredEntry>('moves');
 /** Whether this transaction added to the log. */
 export const changedLog = ({ changed, doc }: Transaction) =>
   changed.has(logOf(doc) as never);
+
+/** Whether this transaction added entries other than standing-cut marks. */
+export const changedMoves = (transaction: Transaction) =>
+  changedLog(transaction) &&
+  readNewEntries(transaction).some(
+    ({ kind }) => kind !== 'cut' && kind !== 'uncut'
+  );
 
 export function encodeEntry(entry: Move | Mark): StoredEntry {
   const { from, length } = entry;
@@ -176,12 +194,15 @@ export function readNewEntries(transaction: Transaction) {
   const areLetters = createLetterCheck(doc);
   for (const [client, clock] of afterState) {
     if (clock === (beforeState.get(client) ?? 0)) continue;
-    for (const { parent, content } of insertedBy(client, transaction)) {
+    for (const { id, parent, content } of insertedBy(client, transaction)) {
       if (parent !== log) continue;
-      for (const value of content.getContent()) {
+      const before = beforeState.get(client) ?? 0;
+      const skip = Math.max(0, before - id.clock);
+      for (const value of content.getContent().slice(skip)) {
         const entry = decodeEntry(value);
         if (!entry || !areLetters(entry.from, entry.length)) continue;
         if ('to' in entry && !areLetters(entry.to, entry.length)) continue;
+        if (!('to' in entry)) entry.by = client;
         entries.push(entry);
       }
     }

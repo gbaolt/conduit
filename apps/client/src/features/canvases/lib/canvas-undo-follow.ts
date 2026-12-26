@@ -18,7 +18,7 @@ import {
 } from 'yjs';
 
 import type { MoveIndex } from './canvas-move-index';
-import { type Move, toMoves, toStretches } from './canvas-move-log';
+import { type Mark, type Move, toMoves, toStretches } from './canvas-move-log';
 import {
   attributesOf,
   copyItems,
@@ -64,6 +64,11 @@ type Spared = Stretch & {
 
 const idsOf = (letters: ID[]) => deleteSetOf(toStretches(letters));
 
+/** StackItem meta key holding cut letters that another client's standing cut kept away. */
+const HELD_CUTS = Symbol('canvas-held-cuts');
+/** StackItem meta key on a redo step holding the cut letters that its undo took back. */
+const CUT_LETTERS = Symbol('canvas-cut-letters');
+
 /** The text that is there in a row, also in a list or a link inside it. */
 const liveTextIn = (row: Item) =>
   [...textItems(rowIn(row)!)].filter(({ deleted }) => !deleted);
@@ -106,6 +111,11 @@ export function createUndoFollower(
   let restoring: { letter: ID; places: { id: ID; wasLive: boolean }[] }[] = [];
   /** Text in rows that the current undo removes and that its step did not make, with the letters beside it. */
   let spared: Spared[] = [];
+  /** Letters whose standing cut this undo or redo is taking back or re-applying. */
+  let pendingUncuts: ID[] = [];
+  let pendingRecuts: ID[] = [];
+  /** Cut letters held by a local undo while another client's cut still stood. */
+  const heldByUndo = new Map<string, ID>();
   const putBack = createPutBack(doc, index, places);
 
   const lettersIn = (ids: Ids, transaction: Transaction) => {
@@ -455,7 +465,8 @@ export function createUndoFollower(
 
   /**
    * Where a letter goes that this step brings back, and every place it was at. `'gone'` when it stays away, because
-   * it is still somewhere, comes back as another letter, or someone else deleted it. Null when nothing can tell.
+   * it is still somewhere, comes back as another letter, or someone else deleted it. `'held'` when another client's
+   * standing cut keeps it away for now. Null when nothing can tell.
    */
   const findReturn = (letter: ID, step: Step) => {
     const isOwn = (id: ID) => isDeleted(step.insertions, id);
@@ -463,14 +474,14 @@ export function createUndoFollower(
     const found = index.placesOf(letter);
     if (!found) return null;
     const { trail, places } = found;
+    if (index.hasOtherCut(letter, doc.clientID)) return 'held' as const;
     const isElsewhere = trail.some(
       (id) => isLive(doc, id) && !isOwn(id) && canHold(id, step)
     );
     // Someone else deleted the copy that this step made, or a copy it was restored to.
     const wasErased = trail.some((id) => {
       if (!isOwn(id) || isDeleted(step.deletions, id)) return false;
-      if (index.isErased(id)) return true;
-      const ends = index.placesOf(id)?.places ?? [];
+      const ends = index.placesOf(id)?.places ?? [id];
       return (
         ends.length > 0 &&
         ends.every(
@@ -665,7 +676,24 @@ export function createUndoFollower(
 
   /** Makes a step fit where its letters are now, and types those that Yjs would put in the wrong place. */
   const follow = (step: Step, isRedo: boolean, transaction: Transaction) => {
+    const held: ID[] = [];
+    const savedHeld = (step.meta.get(HELD_CUTS) as ID[] | undefined) ?? [];
+    const savedCuts = (step.meta.get(CUT_LETTERS) as ID[] | undefined) ?? [];
+    if (!isRedo && savedHeld.length > 0) {
+      step.deletions = mergeDeleteSets([step.deletions, idsOf(savedHeld)]);
+    }
     const isBack = includeMoved(step, transaction);
+    if (isRedo && savedCuts.length > 0) {
+      const liveCuts: ID[] = [];
+      for (const id of savedCuts) {
+        const live = index.liveCopyOf(id);
+        if (live) liveCuts.push(live);
+        else held.push(id);
+      }
+      if (liveCuts.length > 0) {
+        step.insertions = mergeDeleteSets([step.insertions, idsOf(liveCuts)]);
+      }
+    }
     const gone: ID[] = [];
     const coming: { letter: ID; place: ID; places: ID[] }[] = [];
     for (const letter of lettersIn(step.deletions, transaction)) {
@@ -673,7 +701,8 @@ export function createUndoFollower(
         continue;
       }
       const found = findReturn(letter, step);
-      if (found === 'gone') gone.push(letter);
+      if (found === 'held') held.push(letter);
+      else if (found === 'gone') gone.push(letter);
       else if (found) coming.push(found);
     }
     const moves: { letter: ID; place: ID }[] = [];
@@ -690,7 +719,9 @@ export function createUndoFollower(
         places: places.map((id) => ({ id, wasLive: isLive(doc, id) })),
       });
     }
-    if (gone.length > 0) leaveOut(gone, step);
+    if (gone.length > 0 || held.length > 0) {
+      leaveOut([...gone, ...held], step);
+    }
     if (isRedo) redoRows(step, transaction);
     const isStuck = putBack(step, moves, transaction);
     const stuck = restoring.filter(({ letter }) => isStuck.has(keyOf(letter)));
@@ -702,6 +733,7 @@ export function createUndoFollower(
       );
     }
     spareRest(step, stuck, transaction);
+    return held;
   };
 
   /**
@@ -811,17 +843,102 @@ export function createUndoFollower(
 
     /** Call it at the start of a transaction of an undo manager, before that changes anything. */
     prepare(undoManager: UndoManager, transaction: Transaction) {
+      pendingUncuts = [];
+      pendingRecuts = [];
       const steps = undoManager.undoing
         ? undoManager.undoStack
         : undoManager.redoStack;
+      const opposite = undoManager.undoing
+        ? undoManager.redoStack
+        : undoManager.undoStack;
       for (const step of [...steps].reverse()) {
-        follow(step, undoManager.redoing, transaction);
-        if (doesSomething(step, transaction)) return;
+        const savedHeld = (step.meta.get(HELD_CUTS) as ID[] | undefined) ?? [];
+        const savedCuts =
+          (step.meta.get(CUT_LETTERS) as ID[] | undefined) ?? [];
+        if (undoManager.redoing && savedCuts.length > 0) {
+          const recutLive: ID[] = [];
+          for (const id of savedCuts) {
+            const live = index.liveCopyOf(id);
+            if (live && !isDeleted(step.insertions, live)) {
+              recutLive.push(live);
+            }
+          }
+          if (recutLive.length > 0) {
+            step.insertions = mergeDeleteSets([
+              step.insertions,
+              idsOf(recutLive),
+            ]);
+          }
+        }
+        const uncut = undoManager.undoing
+          ? [
+              ...savedHeld,
+              ...lettersIn(step.deletions, transaction).filter(
+                (id) =>
+                  !isDeleted(step.insertions, id) &&
+                  index.hasCutBy(id, doc.clientID)
+              ),
+            ]
+          : [];
+        const held = follow(step, undoManager.redoing, transaction);
+        const does = doesSomething(step, transaction);
+        const recordHeld = () => {
+          if (undoManager.undoing) {
+            for (const id of held) heldByUndo.set(keyOf(id), id);
+          } else {
+            for (const id of savedCuts) heldByUndo.delete(keyOf(id));
+          }
+        };
+        if (does) {
+          recordHeld();
+          pendingUncuts = uncut;
+          if (undoManager.redoing && savedCuts.length > 0) {
+            pendingRecuts = savedCuts;
+          }
+          if (
+            (undoManager.undoing && uncut.length > 0) ||
+            (undoManager.redoing && held.length > 0)
+          ) {
+            undoManager.once(
+              'stack-item-added',
+              ({ stackItem }: { stackItem: Step }) => {
+                if (undoManager.undoing && uncut.length > 0) {
+                  stackItem.meta.set(CUT_LETTERS, uncut);
+                }
+                if (undoManager.redoing && held.length > 0) {
+                  stackItem.meta.set(HELD_CUTS, held);
+                }
+              }
+            );
+          }
+          return;
+        }
+        if (held.length > 0) {
+          // Another client's standing cut kept every letter of this step away (or already deleted them on redo).
+          // Pop just this step and record the cut letters on the opposite stack without touching `root`.
+          recordHeld();
+          pendingUncuts = uncut;
+          if (undoManager.redoing) pendingRecuts = savedCuts;
+          const popped = steps.pop();
+          if (popped) {
+            const Ctor = popped.constructor as new (d: Ids, i: Ids) => Step;
+            const next = new Ctor(createDeleteSet(), createDeleteSet());
+            if (undoManager.undoing && uncut.length > 0) {
+              next.meta.set(CUT_LETTERS, uncut);
+            }
+            if (undoManager.redoing) next.meta.set(HELD_CUTS, held);
+            opposite.push(next);
+            (
+              undoManager as unknown as { currStackItem: Step | null }
+            ).currStackItem = popped;
+          }
+          return;
+        }
       }
     },
 
     /** Call it when that transaction is done. Returns where the letters went that came back. */
-    finishUndo(transaction: Transaction): Move[] {
+    finishUndo(transaction: Transaction): { moves: Move[]; marks: Mark[] } {
       const own = transaction.beforeState.get(doc.clientID) ?? 0;
       const moved: [ID, ID][] = [];
       const restored: [ID, ID][] = [];
@@ -851,11 +968,78 @@ export function createUndoFollower(
       for (const stretches of transaction.deleteSet.clients.values()) {
         stretches.sort((a, b) => a.clock - b.clock);
       }
-      return [
+      const moves: Move[] = [
         ...toMoves(moved),
         ...toMoves(restored, 'restored'),
         ...toMoves(returned, 'returned'),
       ];
+      const marks: Mark[] = [];
+      if (pendingUncuts.length > 0) {
+        for (const stretch of toStretches(pendingUncuts)) {
+          marks.push({ kind: 'uncut', ...stretch });
+        }
+        pendingUncuts = [];
+      }
+      if (pendingRecuts.length > 0) {
+        for (const stretch of toStretches(pendingRecuts)) {
+          marks.push({ kind: 'cut', ...stretch });
+        }
+        pendingRecuts = [];
+      }
+      return { moves, marks };
+    },
+
+    /** Letters this client's undo held whose last standing cut has now been undone elsewhere. */
+    takeUnheld() {
+      const ready: ID[] = [];
+      for (const [key, id] of heldByUndo) {
+        if (index.liveCopyOf(id)) {
+          heldByUndo.delete(key);
+        } else if (!index.hasAnyCut(id)) {
+          heldByUndo.delete(key);
+          ready.push(id);
+        }
+      }
+      return ready;
+    },
+
+    /** Restores cut letters that both clients held during concurrent undos once no cut stands. */
+    restoreHeld(letters: ID[], transaction: Transaction): Move[] {
+      const restored: [ID, ID][] = [];
+      const toRestore = letters.filter(
+        (id) => !index.hasAnyCut(id) && !index.liveCopyOf(id)
+      );
+      if (toRestore.length === 0) return [];
+      for (const { from, length } of toStretches(toRestore)) {
+        const oldRow = rowOf(doc, from);
+        if (!oldRow) continue;
+        const row = bringRow(oldRow);
+        if (row !== oldRow && oldRow._item) {
+          for (const [key, value] of attributesOf(oldRow._item)) {
+            row.setAttribute(key, value);
+          }
+        }
+        const item = getItem(doc.store, from) as Item;
+        const text = itemsIn(doc, from, length, transaction)
+          .map(textOf)
+          .join('');
+        if (!text) continue;
+        const attributes = nodeAttributesOf(item);
+        const at = oldRow === row ? offsetOf(doc, from) : row.length;
+        const back = insertText(row, at, text, attributes);
+        for (let i = 0; i < length; i++) {
+          const letter = idAt(from, i);
+          const to = idAt(back, i);
+          restored.push([letter, to]);
+          const root = index.originsOf(letter).at(-1);
+          for (const sib of (root && index.placesOf(root)?.places) || []) {
+            if (!compareIDs(sib, letter) && !isLive(doc, sib)) {
+              restored.push([sib, to]);
+            }
+          }
+        }
+      }
+      return toMoves(restored, 'restored');
     },
   };
 }
