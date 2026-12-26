@@ -636,6 +636,17 @@ export function createUndoFollower(
       }
     }
     if (staying.length > 0) {
+      // Yjs also deletes a replacement row through the original row's redone link.
+      const kept = deleteSetOf(staying);
+      iterateDeletedStructs(transaction, step.insertions, (item) => {
+        if (!(item instanceof Item) || !item.redone || !rowIn(item)) return;
+        let next = getItem(doc.store, item.redone);
+        while (next instanceof Item && next.redone) {
+          next = getItem(doc.store, next.redone);
+        }
+        if (isDeleted(kept, next.id))
+          staying.push({ from: item.id, length: 1 });
+      });
       step.insertions = mergeDeleteSets([
         without(step.insertions, deleteSetOf(staying)),
         idsOf(leaving),
