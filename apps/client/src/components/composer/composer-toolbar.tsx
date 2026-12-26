@@ -49,10 +49,10 @@ import {
 } from 'lexical';
 import { type ReactNode, useEffect, useState } from 'react';
 
-import { useEditorModal } from '@/components/editor/editor-hooks/use-modal';
-import { InsertTableDialog } from '@/components/editor/plugins/table-plugin';
-import { getSelectedNode } from '@/components/editor/utils/get-selected-node';
-import { sanitizeUrl } from '@/components/editor/utils/url';
+import { useEditorModal } from '@/components/editor/core/editor-hooks/use-modal';
+import { InsertTableDialog } from '@/components/editor/core/plugins/table-plugin';
+import { getSelectedNode } from '@/components/editor/core/utils/get-selected-node';
+import { sanitizeUrl } from '@/components/editor/core/utils/url';
 import { EmojiPickerButton } from '@/features/messages/components/emoji-picker';
 
 type Block = 'paragraph' | 'code' | ListType;

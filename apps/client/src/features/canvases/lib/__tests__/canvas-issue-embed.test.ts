@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   $createIssueEmbedNode,
   IssueEmbedNode,
-} from '@/components/editor/nodes/issue-embed-node';
+} from '@/components/editor/blocks/nodes/issue-embed-node';
 
 import {
   canvasExportMarkdownOf,

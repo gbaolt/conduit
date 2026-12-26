@@ -26,8 +26,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { $isToggleNode } from '@/components/editor/nodes/toggle-node';
-import { OPEN_TOGGLE_ANCESTORS_COMMAND } from '@/components/editor/plugins/toggle-plugin';
+import { $isToggleNode } from '@/components/editor/blocks/nodes/toggle-node';
+import { OPEN_TOGGLE_ANCESTORS_COMMAND } from '@/components/editor/blocks/plugins/toggle-plugin';
 import { useCopy } from '@/hooks/use-copy';
 
 import { useActiveHeadings } from '../hooks/use-active-headings';

@@ -9,7 +9,7 @@ import {
 } from 'lexical';
 import { describe, expect, it, vi } from 'vitest';
 
-import { registerLocalCodeHighlighting } from '@/components/editor/plugins/code-highlight-plugin';
+import { registerLocalCodeHighlighting } from '@/components/editor/core/plugins/code-highlight-plugin';
 
 import { clientIds, createServer, openCanvas, settle } from './canvas-editors';
 
