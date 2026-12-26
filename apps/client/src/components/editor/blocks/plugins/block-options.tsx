@@ -7,7 +7,6 @@ import {
 } from '@lexical/list';
 import { $createHeadingNode, $createQuoteNode } from '@lexical/rich-text';
 import { $setBlocksType } from '@lexical/selection';
-import { INSERT_TABLE_COMMAND } from '@lexical/table';
 import { $findMatchingParent, $insertNodeToNearestRoot } from '@lexical/utils';
 import {
   IconChevronRight,
@@ -44,7 +43,10 @@ import {
 } from '@/components/editor/blocks/nodes/toggle-node';
 import { InsertLayoutDialog } from '@/components/editor/blocks/plugins/layout-plugin';
 import { ComponentPickerOption } from '@/components/editor/blocks/plugins/picker/component-picker-option';
-import { InsertTableDialog } from '@/components/editor/core/plugins/table-plugin';
+import {
+  insertTable,
+  InsertTableDialog,
+} from '@/components/editor/core/plugins/table-plugin';
 
 const turnInto =
   ($createBlock: () => ElementNode) => (_: string, editor: LexicalEditor) =>
@@ -204,8 +206,7 @@ export function createTableOptions({ queryString }: { queryString: string }) {
       new ComponentPickerOption(`${rows}x${columns} Table`, {
         icon: <IconTable className="size-4" />,
         keywords: ['table'],
-        onSelect: (_, editor) =>
-          editor.dispatchCommand(INSERT_TABLE_COMMAND, { columns, rows }),
+        onSelect: (_, editor) => insertTable(editor, { columns, rows }),
       })
   );
 }

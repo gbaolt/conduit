@@ -10,6 +10,17 @@ import type { LexicalEditor } from 'lexical';
 import type { JSX } from 'react';
 import { useState } from 'react';
 
+/** Every table starts with a header row and no header column, which is what Markdown can hold. */
+export function insertTable(
+  editor: LexicalEditor,
+  size: { columns: string; rows: string }
+) {
+  editor.dispatchCommand(INSERT_TABLE_COMMAND, {
+    ...size,
+    includeHeaders: { rows: true, columns: false },
+  });
+}
+
 export function InsertTableDialog({
   activeEditor,
   onClose,
@@ -24,12 +35,7 @@ export function InsertTableDialog({
   const isDisabled = !(row > 0 && row <= 500 && column > 0 && column <= 50);
 
   const onClick = () => {
-    activeEditor.dispatchCommand(INSERT_TABLE_COMMAND, {
-      columns,
-      rows,
-      // Markdown has a header row and no header column.
-      includeHeaders: { rows: true, columns: false },
-    });
+    insertTable(activeEditor, { columns, rows });
     onClose();
     activeEditor.focus();
   };
