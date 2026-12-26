@@ -8,14 +8,31 @@ import { $getRoot, $getSelection, type LexicalNode } from 'lexical';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
-import { $createIssueEmbedNode } from '@/components/editor/nodes/issue-embed-node';
-import { $createMessageEmbedNode } from '@/components/editor/nodes/message-embed-node';
-import { ComponentPickerMenuPlugin } from '@/components/editor/plugins/component-picker-menu-plugin';
-import { DraggableBlockPlugin } from '@/components/editor/plugins/draggable-block-plugin';
-import { EmojiPickerPlugin } from '@/components/editor/plugins/emoji-picker-plugin';
-import { FloatingLinkEditorPlugin } from '@/components/editor/plugins/floating-link-editor-plugin';
-import { FloatingTextFormatToolbarPlugin } from '@/components/editor/plugins/floating-text-format-plugin';
-import { InsertBarPlugin } from '@/components/editor/plugins/insert-bar-plugin';
+import { $createIssueEmbedNode } from '@/components/editor/blocks/nodes/issue-embed-node';
+import { $createMessageEmbedNode } from '@/components/editor/blocks/nodes/message-embed-node';
+import { ComponentPickerMenuPlugin } from '@/components/editor/blocks/plugins/component-picker-menu-plugin';
+import { DraggableBlockPlugin } from '@/components/editor/blocks/plugins/draggable-block-plugin';
+import { FloatingTextFormatToolbarPlugin } from '@/components/editor/blocks/plugins/floating-text-format-plugin';
+import { InsertBarPlugin } from '@/components/editor/blocks/plugins/insert-bar-plugin';
+import { BulletedListPickerPlugin } from '@/components/editor/blocks/plugins/picker/bulleted-list-picker-plugin';
+import { CalloutPickerPlugin } from '@/components/editor/blocks/plugins/picker/callout-picker-plugin';
+import { CheckListPickerPlugin } from '@/components/editor/blocks/plugins/picker/check-list-picker-plugin';
+import { CodePickerPlugin } from '@/components/editor/blocks/plugins/picker/code-picker-plugin';
+import { ColumnsLayoutPickerPlugin } from '@/components/editor/blocks/plugins/picker/columns-layout-picker-plugin';
+import { DividerPickerPlugin } from '@/components/editor/blocks/plugins/picker/divider-picker-plugin';
+import { HeadingPickerPlugin } from '@/components/editor/blocks/plugins/picker/heading-picker-plugin';
+import { IssueEmbedPickerPlugin } from '@/components/editor/blocks/plugins/picker/issue-embed-picker-plugin';
+import { MessageEmbedPickerPlugin } from '@/components/editor/blocks/plugins/picker/message-embed-picker-plugin';
+import { NumberedListPickerPlugin } from '@/components/editor/blocks/plugins/picker/numbered-list-picker-plugin';
+import { ParagraphPickerPlugin } from '@/components/editor/blocks/plugins/picker/paragraph-picker-plugin';
+import { QuotePickerPlugin } from '@/components/editor/blocks/plugins/picker/quote-picker-plugin';
+import {
+  DynamicTablePickerPlugin,
+  TablePickerPlugin,
+} from '@/components/editor/blocks/plugins/picker/table-picker-plugin';
+import { TogglePickerPlugin } from '@/components/editor/blocks/plugins/picker/toggle-picker-plugin';
+import { EmojiPickerPlugin } from '@/components/editor/core/plugins/emoji-picker-plugin';
+import { FloatingLinkEditorPlugin } from '@/components/editor/core/plugins/floating-link-editor-plugin';
 import {
   Mention,
   MentionAvatar,
@@ -25,24 +42,7 @@ import {
   MentionItem,
   MentionLabel,
   MentionPortal,
-} from '@/components/editor/plugins/mentions-plugin';
-import { BulletedListPickerPlugin } from '@/components/editor/plugins/picker/bulleted-list-picker-plugin';
-import { CalloutPickerPlugin } from '@/components/editor/plugins/picker/callout-picker-plugin';
-import { CheckListPickerPlugin } from '@/components/editor/plugins/picker/check-list-picker-plugin';
-import { CodePickerPlugin } from '@/components/editor/plugins/picker/code-picker-plugin';
-import { ColumnsLayoutPickerPlugin } from '@/components/editor/plugins/picker/columns-layout-picker-plugin';
-import { DividerPickerPlugin } from '@/components/editor/plugins/picker/divider-picker-plugin';
-import { HeadingPickerPlugin } from '@/components/editor/plugins/picker/heading-picker-plugin';
-import { IssueEmbedPickerPlugin } from '@/components/editor/plugins/picker/issue-embed-picker-plugin';
-import { MessageEmbedPickerPlugin } from '@/components/editor/plugins/picker/message-embed-picker-plugin';
-import { NumberedListPickerPlugin } from '@/components/editor/plugins/picker/numbered-list-picker-plugin';
-import { ParagraphPickerPlugin } from '@/components/editor/plugins/picker/paragraph-picker-plugin';
-import { QuotePickerPlugin } from '@/components/editor/plugins/picker/quote-picker-plugin';
-import {
-  DynamicTablePickerPlugin,
-  TablePickerPlugin,
-} from '@/components/editor/plugins/picker/table-picker-plugin';
-import { TogglePickerPlugin } from '@/components/editor/plugins/picker/toggle-picker-plugin';
+} from '@/components/editor/core/plugins/mentions-plugin';
 import { sessionQuery } from '@/services/auth/queries';
 import { useWorkspaceMembers } from '@/services/workspaces/hooks';
 

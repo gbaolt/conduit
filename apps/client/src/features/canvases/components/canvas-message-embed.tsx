@@ -14,7 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { type ReactNode, useCallback } from 'react';
 
-import { MessageEmbedRenderer } from '@/components/editor/nodes/message-embed-node';
+import { MessageEmbedRenderer } from '@/components/editor/blocks/nodes/message-embed-node';
 import { MessageExcerpt } from '@/features/messages/components/message/message-excerpt';
 import { MentionNames } from '@/features/messages/context/mention-names';
 import { useAuthors } from '@/features/messages/hooks/use-authors';

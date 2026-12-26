@@ -92,6 +92,23 @@ const authClient = {
   message: 'Call auth through a hook in services/auth/hooks.ts.',
 };
 
+// The editor never reaches app data, so it can move to a package once a second app needs it.
+const editorAppCode = {
+  group: [...scope('@/features'), ...scope('@/services')],
+  message:
+    'components/editor/ sits below features/ and services/. Pass the data or the component in from the caller.',
+};
+
+const editorBlocks = {
+  group: [
+    ...scope('@/components/editor/blocks'),
+    '../blocks/**',
+    '../../blocks/**',
+  ],
+  message:
+    'editor/core is what the composer and canvases share, and editor/blocks is canvas only. Move what both need into editor/core.',
+};
+
 function featureRules(feature) {
   const allowed = new Set([feature, ...featureDeps[feature]]);
   const blocked = Object.keys(featureDeps).filter((f) => !allowed.has(f));
@@ -160,6 +177,12 @@ export default [
   restrict(
     ['src/app/**', 'src/components/**', 'src/hooks/**'],
     [orpc, authClient]
+  ),
+  // These replace the rule above for the editor. `editorAppCode` already covers `authClient`.
+  restrict(['src/components/editor/**'], [orpc, editorAppCode]),
+  restrict(
+    ['src/components/editor/core/**'],
+    [orpc, editorAppCode, editorBlocks]
   ),
   {
     files: ['src/**/*.ts'],

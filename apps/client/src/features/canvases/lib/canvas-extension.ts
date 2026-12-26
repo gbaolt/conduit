@@ -53,42 +53,42 @@ import {
   type SerializedEditorState,
 } from 'lexical';
 
-import { AutoLinkExtension } from '@/components/editor/extensions/auto-link-extension';
-import { EmojisExtension } from '@/components/editor/extensions/emojis-extension';
-import { MarkdownShortcutsExtension } from '@/components/editor/extensions/markdown-shortcuts-extension';
-import { CalloutNode } from '@/components/editor/nodes/callout-node';
-import { CodeBlockNode } from '@/components/editor/nodes/code-block-node';
+import { CalloutNode } from '@/components/editor/blocks/nodes/callout-node';
 import {
   $isIssueEmbedNode,
   IssueEmbedNode,
-} from '@/components/editor/nodes/issue-embed-node';
+} from '@/components/editor/blocks/nodes/issue-embed-node';
 import {
   $isLayoutContainerNode,
   LayoutContainerNode,
-} from '@/components/editor/nodes/layout-container-node';
+} from '@/components/editor/blocks/nodes/layout-container-node';
 import {
   $isLayoutItemNode,
   LayoutItemNode,
-} from '@/components/editor/nodes/layout-item-node';
-import {
-  $isMentionNode,
-  MentionNode,
-} from '@/components/editor/nodes/mention-node';
+} from '@/components/editor/blocks/nodes/layout-item-node';
 import {
   $isMessageEmbedNode,
   MessageEmbedNode,
-} from '@/components/editor/nodes/message-embed-node';
+} from '@/components/editor/blocks/nodes/message-embed-node';
 import {
   ToggleContentNode,
   ToggleNode,
   ToggleTitleNode,
-} from '@/components/editor/nodes/toggle-node';
-import { editorTheme } from '@/components/editor/themes/editor-theme';
-import { CALLOUT } from '@/components/editor/transformers/markdown-callout-transformer';
-import { HR } from '@/components/editor/transformers/markdown-hr-transformer';
-import { createTableTransformer } from '@/components/editor/transformers/markdown-table-transformer';
-import { createToggleTransformer } from '@/components/editor/transformers/markdown-toggle-transformer';
-import { $appendMarkdown } from '@/components/editor/utils/append-markdown';
+} from '@/components/editor/blocks/nodes/toggle-node';
+import { CALLOUT } from '@/components/editor/blocks/transformers/markdown-callout-transformer';
+import { createToggleTransformer } from '@/components/editor/blocks/transformers/markdown-toggle-transformer';
+import { AutoLinkExtension } from '@/components/editor/core/extensions/auto-link-extension';
+import { EmojisExtension } from '@/components/editor/core/extensions/emojis-extension';
+import { MarkdownShortcutsExtension } from '@/components/editor/core/extensions/markdown-shortcuts-extension';
+import { CodeBlockNode } from '@/components/editor/core/nodes/code-block-node';
+import {
+  $isMentionNode,
+  MentionNode,
+} from '@/components/editor/core/nodes/mention-node';
+import { editorTheme } from '@/components/editor/core/themes/editor-theme';
+import { HR } from '@/components/editor/core/transformers/markdown-hr-transformer';
+import { createTableTransformer } from '@/components/editor/core/transformers/markdown-table-transformer';
+import { $appendMarkdown } from '@/components/editor/core/utils/append-markdown';
 import { createMentionTransformer } from '@/features/messages/lib/mention-transformer';
 
 import {

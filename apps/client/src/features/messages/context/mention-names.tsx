@@ -2,7 +2,7 @@
 
 import { createContext, use } from 'react';
 
-import type { MentionSuggestion } from '@/components/editor/plugins/mentions-plugin';
+import type { MentionSuggestion } from '@/components/editor/core/plugins/mentions-plugin';
 
 const EMPTY: ReadonlyMap<string, string> = new Map();
 

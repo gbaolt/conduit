@@ -40,10 +40,10 @@ import {
   useState,
 } from 'react';
 
-import { CodeBlockPlugin } from '@/components/editor/plugins/code-block-plugin';
-import { EmojiPickerPlugin } from '@/components/editor/plugins/emoji-picker-plugin';
-import { FloatingLinkEditorPlugin } from '@/components/editor/plugins/floating-link-editor-plugin';
-import { LazyCodeHighlightPlugin } from '@/components/editor/plugins/lazy-code-highlight-plugin';
+import { CodeBlockPlugin } from '@/components/editor/core/plugins/code-block-plugin';
+import { EmojiPickerPlugin } from '@/components/editor/core/plugins/emoji-picker-plugin';
+import { FloatingLinkEditorPlugin } from '@/components/editor/core/plugins/floating-link-editor-plugin';
+import { LazyCodeHighlightPlugin } from '@/components/editor/core/plugins/lazy-code-highlight-plugin';
 import {
   Mention,
   MentionAvatar,
@@ -53,9 +53,9 @@ import {
   MentionItem,
   MentionLabel,
   MentionPortal,
-} from '@/components/editor/plugins/mentions-plugin';
-import { TabFocusPlugin } from '@/components/editor/plugins/tab-focus-plugin';
-import { sanitizeUrl } from '@/components/editor/utils/url';
+} from '@/components/editor/core/plugins/mentions-plugin';
+import { TabFocusPlugin } from '@/components/editor/core/plugins/tab-focus-plugin';
+import { sanitizeUrl } from '@/components/editor/core/utils/url';
 import {
   MentionNames,
   MentionSuggestions,

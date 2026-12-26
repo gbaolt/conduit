@@ -4,7 +4,7 @@ import {
   $createMentionNode,
   $isMentionNode,
   MentionNode,
-} from '@/components/editor/nodes/mention-node';
+} from '@/components/editor/core/nodes/mention-node';
 
 /** `<@userId>`, `<@channel>`, and `<@here>`: the form the server stores and `parseMentions` reads. */
 export function createMentionTransformer(

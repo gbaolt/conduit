@@ -18,7 +18,7 @@ import { StatusButton } from '@/components/async/status-button';
 import {
   $isMentionNode,
   MentionNode,
-} from '@/components/editor/nodes/mention-node';
+} from '@/components/editor/core/nodes/mention-node';
 import { useShareCanvas } from '@/services/canvases/hooks';
 import { canvasMembersQuery } from '@/services/canvases/queries';
 import { useWorkspaceMembers } from '@/services/workspaces/hooks';
