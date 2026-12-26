@@ -141,19 +141,10 @@ importers:
       '@lexical/code':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/code-prism':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/code-shiki':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/extension':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/file':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/hashtag':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/history':
@@ -171,9 +162,6 @@ importers:
       '@lexical/markdown':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/overflow':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/react':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(yjs@13.6.33)
@@ -184,9 +172,6 @@ importers:
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/table':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/text':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/utils':
@@ -234,9 +219,6 @@ importers:
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
       date-fns:
         specifier: 'catalog:'
         version: 4.4.0
@@ -246,12 +228,6 @@ importers:
       lexical:
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
-      lodash:
-        specifier: ^4.18.1
-        version: 4.18.1
-      lucide-react:
-        specifier: ^1.34.0
-        version: 1.34.0(react@19.3.1)
       motion:
         specifier: 'catalog:'
         version: 13.1.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -294,9 +270,6 @@ importers:
       shiki:
         specifier: ^4.6.0
         version: 4.6.0
-      tailwind-merge:
-        specifier: ^3.6.0
-        version: 3.6.0
       unist-util-visit:
         specifier: ^5.2.0
         version: 5.2.0
@@ -322,9 +295,6 @@ importers:
       '@types/hast':
         specifier: ^3.0.5
         version: 3.0.5
-      '@types/lodash':
-        specifier: ^4.17.25
-        version: 4.17.25
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -2264,14 +2234,6 @@ packages:
 
   '@lexical/extension@0.49.0':
     resolution: {integrity: sha512-Wv0VsuqxorbxHCK4ms1PwAu6cXIGNLtflq66auF+zwxOtBprkSFV8VzzzdKLOYD2admP0VK6EqVCeGXFK1GggA==}
-    peerDependencies:
-      typescript: '>=5.2'
-    peerDependenciesMeta:
-      typescript:
-        optional: true
-
-  '@lexical/file@0.49.0':
-    resolution: {integrity: sha512-Y2bofFlbNFbSmORdFC1MHMQM/gq6T+D3fJh7oIDdt/U5wAQaIZdIesPGmcd8rKUKkEVZD0P2HaisWiGdOIN6Vg==}
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
@@ -6296,11 +6258,6 @@ packages:
     resolution: {integrity: sha512-DqC6n3QQ77zdFpCMASA1a3Jlb64Hv2N2DciFGkO/4L9+q/IpIAuRlKOvCXabtRW6cQf8usbmM6BE/TOPysCdIA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
-  lucide-react@1.34.0:
-    resolution: {integrity: sha512-vnjGJNI7Htk5+oWW8gXGuaLgwgAb0T6/iZbBrp9JCfRFwdNWZ0YTm3eyxjOLgwN6r8iyAf3UA70zNmBRBNv7yg==}
-    peerDependencies:
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
-
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -9858,12 +9815,6 @@ snapshots:
       '@lexical/internal': 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/utils': 0.49.0(@typescript/typescript6@6.0.2)
       '@preact/signals-core': 1.14.4
-      lexical: 0.49.0(@typescript/typescript6@6.0.2)
-    optionalDependencies:
-      typescript: '@typescript/typescript6@6.0.2'
-
-  '@lexical/file@0.49.0(@typescript/typescript6@6.0.2)':
-    dependencies:
       lexical: 0.49.0(@typescript/typescript6@6.0.2)
     optionalDependencies:
       typescript: '@typescript/typescript6@6.0.2'
@@ -13962,10 +13913,6 @@ snapshots:
       yallist: 3.1.1
 
   lru.min@1.1.4: {}
-
-  lucide-react@1.34.0(react@19.3.1):
-    dependencies:
-      react: 19.3.1
 
   lz-string@1.5.0: {}
 
