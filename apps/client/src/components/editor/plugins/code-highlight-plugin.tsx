@@ -1,4 +1,9 @@
-import { $createCodeHighlightNode, CodeNode } from '@lexical/code';
+import {
+  $createCodeHighlightNode,
+  $isCodeHighlightNode,
+  $isCodeNode,
+  CodeNode,
+} from '@lexical/code';
 import {
   registerCodeHighlighting,
   ShikiTokenizer,
@@ -11,12 +16,23 @@ import {
   $createTabNode,
   $getEditor,
   $getNodeByKey,
+  $getSelection,
   $isLineBreakNode,
+  $isRangeSelection,
+  $isTabNode,
+  $isTextNode,
   $nodesOfType,
+  COMMAND_PRIORITY_LOW,
   HISTORY_MERGE_TAG,
+  INDENT_CONTENT_COMMAND,
+  KEY_ARROW_DOWN_COMMAND,
+  KEY_ARROW_UP_COMMAND,
+  KEY_TAB_COMMAND,
   type LexicalEditor,
   type LexicalNode,
-  type NodeKey,
+  MOVE_TO_END,
+  MOVE_TO_START,
+  OUTDENT_CONTENT_COMMAND,
   tokenizeRawText,
 } from 'lexical';
 import { useEffect } from 'react';
@@ -25,7 +41,6 @@ import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import { bundledLanguagesInfo } from 'shiki/langs';
 
 import { CodeBlockNode } from '@/components/editor/nodes/code-block-node';
-import { registerLocalCodeIndentation } from '@/components/editor/plugins/code-indentation';
 
 // The themes `CodeBlockContent` uses, so a block reads the same in the composer and in the log.
 const THEMES = { light: 'github-light', dark: 'github-dark' } as const;
@@ -196,175 +211,83 @@ function getCssHighlights(): HighlightRegistry | null {
   return CSS.highlights;
 }
 
-type Segment = { node: Text; start: number; end: number };
+/** Upgrades plain TextNodes in the selected code block so `@lexical/code-core` indent/move commands never throw. */
+function $ensureCodeHighlightChildren() {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return false;
+  const anchorNode = selection.anchor.getNode();
+  const focusNode = selection.focus.getNode();
+  const block = $isCodeNode(anchorNode) ? anchorNode : anchorNode.getParent();
+  const focusBlock = $isCodeNode(focusNode) ? focusNode : focusNode.getParent();
+  if (!$isCodeNode(block) || !block.is(focusBlock)) return false;
 
-type BlockCacheEntry = {
-  code: string;
-  language: string;
-  tokens: Token[][];
-  segments: Segment[];
-  ranges: { name: string; range: Range }[];
-};
+  const anchorKey = selection.anchor.key;
+  const anchorOffset = selection.anchor.offset;
+  const focusKey = selection.focus.key;
+  const focusOffset = selection.focus.offset;
+  let newAnchorKey = anchorKey;
+  let newFocusKey = focusKey;
 
-function sameSegments(a: Segment[], b: Segment[]) {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
+  for (const child of block.getChildren()) {
     if (
-      a[i]!.node !== b[i]!.node ||
-      a[i]!.start !== b[i]!.start ||
-      a[i]!.end !== b[i]!.end
+      $isTextNode(child) &&
+      !$isCodeHighlightNode(child) &&
+      !$isTabNode(child)
     ) {
-      return false;
+      const replacement = $createCodeHighlightNode(child.getTextContent());
+      const oldKey = child.getKey();
+      child.replace(replacement);
+      if (oldKey === anchorKey) newAnchorKey = replacement.getKey();
+      if (oldKey === focusKey) newFocusKey = replacement.getKey();
     }
   }
-  return true;
-}
-
-function $collectSegments(
-  editor: LexicalEditor,
-  codeNode: CodeNode
-): Segment[] {
-  const segments: Segment[] = [];
-  let pos = 0;
-  for (const child of codeNode.getChildren()) {
-    if ($isLineBreakNode(child)) {
-      pos += 1;
-      continue;
-    }
-    const len = child.getTextContentSize();
-    if (len > 0) {
-      const dom = editor.getElementByKey(child.getKey());
-      let textNode: Text | null = null;
-      if (dom?.nodeType === 3) {
-        textNode = dom as unknown as Text;
-      } else if (dom?.firstChild?.nodeType === 3) {
-        textNode = dom.firstChild as Text;
-      }
-      if (textNode && textNode.data.length >= len) {
-        segments.push({ node: textNode, start: pos, end: pos + len });
-      }
-    }
-    pos += len;
+  if (newAnchorKey !== anchorKey || newFocusKey !== focusKey) {
+    selection.anchor.set(newAnchorKey, anchorOffset, selection.anchor.type);
+    selection.focus.set(newFocusKey, focusOffset, selection.focus.type);
   }
-  return segments;
-}
-
-function addBlockRanges(
-  registry: HighlightRegistry,
-  tokens: Token[][],
-  segments: Segment[]
-): { name: string; range: Range }[] {
-  const ranges: { name: string; range: Range }[] = [];
-  let tokPos = 0;
-  let segIdx = 0;
-  for (let lineIdx = 0; lineIdx < tokens.length; lineIdx++) {
-    if (lineIdx > 0) tokPos += 1;
-    for (const token of tokens[lineIdx]!) {
-      const tokLen = token.content.length;
-      const tokStart = tokPos;
-      const tokEnd = tokStart + tokLen;
-      tokPos = tokEnd;
-
-      const light = token.htmlStyle?.['--shiki-light'];
-      const dark = token.htmlStyle?.['--shiki-dark'];
-      if ((!light && !dark) || tokLen === 0) continue;
-
-      while (segIdx < segments.length && segments[segIdx]!.end <= tokStart) {
-        segIdx++;
-      }
-
-      const name = ensureHighlightRule(light ?? dark!, dark ?? light!);
-      let hl = registry.get(name);
-      if (!hl) {
-        hl = new Highlight();
-        registry.set(name, hl);
-      }
-
-      for (let s = segIdx; s < segments.length; s++) {
-        const seg = segments[s]!;
-        if (seg.start >= tokEnd) break;
-        const start = Math.max(tokStart, seg.start) - seg.start;
-        const end = Math.min(tokEnd, seg.end) - seg.start;
-        if (end <= start) continue;
-        const range = document.createRange();
-        range.setStart(seg.node, start);
-        range.setEnd(seg.node, end);
-        hl.add(range);
-        ranges.push({ name, range });
-      }
-    }
-  }
-  return ranges;
+  return false;
 }
 
 /**
- * Registers local code-block keyboard/indent commands and paints Shiki colors
- * purely locally via the CSS Custom Highlight API so colors never enter Yjs.
+ * Registers `@lexical/code-shiki`'s keyboard/indent commands without any node transforms,
+ * and paints Shiki colors purely locally via the CSS Custom Highlight API so colors never enter Yjs.
  */
 export function registerLocalCssCodeHighlighting(editor: LexicalEditor) {
-  const cache = new Map<NodeKey, BlockCacheEntry>();
+  const ownRanges = new Map<string, Range[]>();
   let disposed = false;
 
-  const removeBlock = (key: NodeKey, registry: HighlightRegistry) => {
-    const entry = cache.get(key);
-    if (!entry) return;
-    for (const { name, range } of entry.ranges) {
+  const clearOwnRanges = () => {
+    const registry = getCssHighlights();
+    if (!registry) return;
+    for (const [name, ranges] of ownRanges) {
       const hl = registry.get(name);
       if (!hl) continue;
-      hl.delete(range);
+      for (const range of ranges) hl.delete(range);
       if (hl.size === 0) registry.delete(name);
     }
-    cache.delete(key);
+    ownRanges.clear();
   };
 
-  const clearAll = () => {
-    const registry = getCssHighlights();
-    if (!registry) {
-      cache.clear();
-      return;
-    }
-    for (const key of [...cache.keys()]) {
-      removeBlock(key, registry);
-    }
-  };
-
-  const paint = (
-    dirtyElements: Map<NodeKey, boolean> | null,
-    loadedLang?: string
-  ) => {
+  const paint = () => {
     if (disposed) return;
     const registry = getCssHighlights();
     if (!registry) return;
+    clearOwnRanges();
 
     editor.getEditorState().read(() => {
       const blocks = editor.hasNodes([CodeBlockNode])
         ? $nodesOfType(CodeBlockNode)
         : $nodesOfType(CodeNode);
 
-      const seen = new Set<NodeKey>();
       for (const codeNode of blocks) {
-        const key = codeNode.getKey();
-        seen.add(key);
-        const existing = cache.get(key);
-
-        if (dirtyElements !== null && existing && !dirtyElements.has(key)) {
-          continue;
-        }
-
         const language = codeNode.getLanguage();
         const info = language ? languageInfo(language) : undefined;
-        if (!language || !info) {
-          if (existing) removeBlock(key, registry);
-          continue;
-        }
-        if (loadedLang && info.id !== loadedLang) {
-          continue;
-        }
+        if (!language || !info) continue;
+
         if (!isReady(info.id)) {
-          if (existing) removeBlock(key, registry);
           load(info.id, info).then(
             () => {
-              if (!disposed) paint(null, info.id);
+              if (!disposed) paint();
             },
             () => undefined
           );
@@ -372,57 +295,148 @@ export function registerLocalCssCodeHighlighting(editor: LexicalEditor) {
         }
 
         const code = codeNode.getTextContent();
-        if (!code) {
-          if (existing) removeBlock(key, registry);
-          continue;
+        if (!code) continue;
+
+        const segments: { node: Text; start: number; end: number }[] = [];
+        let pos = 0;
+        for (const child of codeNode.getChildren()) {
+          if ($isLineBreakNode(child)) {
+            pos += 1;
+            continue;
+          }
+          const len = child.getTextContentSize();
+          if (len > 0) {
+            const dom = editor.getElementByKey(child.getKey());
+            let textNode: Text | null = null;
+            if (dom?.nodeType === 3) {
+              textNode = dom as unknown as Text;
+            } else if (dom?.firstChild?.nodeType === 3) {
+              textNode = dom.firstChild as Text;
+            }
+            if (textNode && textNode.data.length >= len) {
+              segments.push({ node: textNode, start: pos, end: pos + len });
+            }
+          }
+          pos += len;
         }
+        if (segments.length === 0) continue;
 
-        const segments = $collectSegments(editor, codeNode);
-        if (segments.length === 0) {
-          if (existing) removeBlock(key, registry);
-          continue;
+        const { tokens } = getShiki().highlighter.codeToTokens(code, {
+          lang: info.id,
+          themes: THEMES,
+          defaultColor: false,
+        });
+
+        let tokPos = 0;
+        let segIdx = 0;
+        for (let lineIdx = 0; lineIdx < tokens.length; lineIdx++) {
+          if (lineIdx > 0) tokPos += 1;
+          for (const token of tokens[lineIdx]!) {
+            const tokLen = token.content.length;
+            const tokStart = tokPos;
+            const tokEnd = tokStart + tokLen;
+            tokPos = tokEnd;
+
+            const light = token.htmlStyle?.['--shiki-light'];
+            const dark = token.htmlStyle?.['--shiki-dark'];
+            if ((!light && !dark) || tokLen === 0) continue;
+
+            while (
+              segIdx < segments.length &&
+              segments[segIdx]!.end <= tokStart
+            ) {
+              segIdx++;
+            }
+
+            const name = ensureHighlightRule(light ?? dark!, dark ?? light!);
+            let hl = registry.get(name);
+            if (!hl) {
+              hl = new Highlight();
+              registry.set(name, hl);
+            }
+            let list = ownRanges.get(name);
+            if (!list) {
+              list = [];
+              ownRanges.set(name, list);
+            }
+
+            for (let s = segIdx; s < segments.length; s++) {
+              const seg = segments[s]!;
+              if (seg.start >= tokEnd) break;
+              const start = Math.max(tokStart, seg.start) - seg.start;
+              const end = Math.min(tokEnd, seg.end) - seg.start;
+              if (end <= start) continue;
+              const range = document.createRange();
+              range.setStart(seg.node, start);
+              range.setEnd(seg.node, end);
+              hl.add(range);
+              list.push(range);
+            }
+          }
         }
-
-        const textMatches =
-          existing !== undefined &&
-          existing.language === info.id &&
-          existing.code === code;
-        if (textMatches && sameSegments(existing.segments, segments)) {
-          continue;
-        }
-
-        const tokens = textMatches
-          ? existing.tokens
-          : getShiki().highlighter.codeToTokens(code, {
-              lang: info.id,
-              themes: THEMES,
-              defaultColor: false,
-            }).tokens;
-
-        if (existing) removeBlock(key, registry);
-        const ranges = addBlockRanges(registry, tokens, segments);
-        cache.set(key, { code, language: info.id, tokens, segments, ranges });
-      }
-
-      for (const key of [...cache.keys()]) {
-        if (!seen.has(key)) removeBlock(key, registry);
       }
     });
   };
 
+  // Register only keyboard/indent handlers from `@lexical/code-shiki` without any node transforms.
+  const noTransformEditor = new Proxy(editor, {
+    get(target, key) {
+      if (
+        key === 'registerNodeTransform' ||
+        key === 'registerMutationListener'
+      ) {
+        return () => () => undefined;
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
   const cleanups = [
-    registerLocalCodeIndentation(editor),
-    editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
-      if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-      paint(dirtyElements);
-    }),
+    editor.registerCommand(
+      KEY_TAB_COMMAND,
+      $ensureCodeHighlightChildren,
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      INDENT_CONTENT_COMMAND,
+      $ensureCodeHighlightChildren,
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      OUTDENT_CONTENT_COMMAND,
+      $ensureCodeHighlightChildren,
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      MOVE_TO_START,
+      $ensureCodeHighlightChildren,
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      MOVE_TO_END,
+      $ensureCodeHighlightChildren,
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      KEY_ARROW_UP_COMMAND,
+      (event) => (event.altKey ? $ensureCodeHighlightChildren() : false),
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      KEY_ARROW_DOWN_COMMAND,
+      (event) => (event.altKey ? $ensureCodeHighlightChildren() : false),
+      COMMAND_PRIORITY_LOW
+    ),
+    registerCodeHighlighting(noTransformEditor, tokenizer),
+    editor.registerUpdateListener(() => paint()),
     () => {
       disposed = true;
-      clearAll();
+      clearOwnRanges();
     },
   ];
 
-  paint(null);
+  paint();
   return mergeRegister(...cleanups);
 }
 

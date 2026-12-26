@@ -21,7 +21,6 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { excludeCodeTrigger } from '@/components/editor/nodes/code-block-node';
 import { $createMentionNode } from '@/components/editor/nodes/mention-node';
 import { UserAvatar } from '@/components/user-avatar';
 
@@ -61,9 +60,7 @@ export function matchSuggestions(
   return [...starts, ...contains].slice(0, SUGGESTION_LIST_LENGTH_LIMIT);
 }
 
-const triggerMatch = excludeCodeTrigger(function triggerMatch(
-  text: string
-): MenuTextMatch | null {
+function triggerMatch(text: string): MenuTextMatch | null {
   const match = TRIGGER.exec(text);
   if (!match) return null;
 
@@ -72,7 +69,7 @@ const triggerMatch = excludeCodeTrigger(function triggerMatch(
     matchingString: match[3] ?? '',
     replaceableString: match[2] ?? '',
   };
-});
+}
 
 class MentionOption extends MenuOption {
   constructor(readonly suggestion: MentionSuggestion) {

@@ -12,16 +12,13 @@ import {
   $getSelection,
   $isElementNode,
   $isRangeSelection,
-  $isTextNode,
   type ElementNode,
-  FORMAT_TEXT_COMMAND,
   HISTORY_MERGE_TAG,
   KEY_ARROW_UP_COMMAND,
   KEY_TAB_COMMAND,
 } from 'lexical';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { excludeCodeTrigger } from '@/components/editor/nodes/code-block-node';
 import { $createLayoutContainerNode } from '@/components/editor/nodes/layout-container-node';
 import { $createLayoutItemNode } from '@/components/editor/nodes/layout-item-node';
 import { LayoutPlugin } from '@/components/editor/plugins/layout-plugin';
@@ -384,182 +381,6 @@ describe('LazyCodeHighlightPlugin local CSS highlighting', () => {
 
     mounted.unmount();
     person.leave();
-  }, 30_000);
-
-  it('preserves space and tab indentation on Enter and blocks text features inside code', async () => {
-    const server = createServer();
-    const person = openCanvas(server, 'an', 100);
-    await settle();
-    const mounted = mountPlugin(person);
-
-    person.binding.editor.update(
-      () => {
-        const code = $createCodeNode('typescript');
-        $getRoot().clear().append(code);
-        code.selectStart().insertRawText('  one();');
-      },
-      { discrete: true }
-    );
-    await waitForShiki(150);
-
-    // Enter after space-indented line preserves leading spaces.
-    person.binding.editor.update(
-      () => {
-        const sel = $getSelection();
-        if ($isRangeSelection(sel)) {
-          sel.insertParagraph();
-          sel.insertText('two();');
-        }
-      },
-      { discrete: true }
-    );
-    await settle();
-    expect(person.rows()[0]).toBe('  one();\n  two();');
-
-    // Ctrl+B inside code does not store bold format, and typeahead triggers are suppressed.
-    let triggerCalled = false;
-    const guarded = excludeCodeTrigger(() => {
-      triggerCalled = true;
-      return { leadOffset: 0, matchingString: 'a', replaceableString: '@a' };
-    });
-    person.binding.editor.update(
-      () => {
-        const code = $getRoot().getFirstChild() as CodeNode;
-        const first = code.getFirstChild();
-        if ($isTextNode(first)) first.select(2, 5);
-      },
-      { discrete: true }
-    );
-    person.binding.editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'bold');
-    await settle();
-    const formats = person.binding.editor.getEditorState().read(() => {
-      expect(guarded('@a', person.binding.editor)).toBeNull();
-      const code = $getRoot().getFirstChild() as CodeNode;
-      return code
-        .getChildren()
-        .map((n) => ($isTextNode(n) ? n.getFormat() : 0));
-    });
-    expect(triggerCalled).toBe(false);
-    expect(formats.every((f) => f === 0)).toBe(true);
-
-    // Typed emoji stays plain text (no EmojiNode) inside a code block.
-    person.binding.editor.update(
-      () => {
-        const code = $getRoot().getFirstChild() as CodeNode;
-        code.selectEnd().insertText(' 🎉');
-      },
-      { discrete: true }
-    );
-    await settle();
-    const childTypes = person.binding.editor
-      .getEditorState()
-      .read(() =>
-        ($getRoot().getFirstChild() as CodeNode)
-          .getChildren()
-          .map((n) => n.getType())
-      );
-    expect(childTypes).not.toContain('emoji');
-
-    mounted.unmount();
-    person.leave();
-  }, 30_000);
-
-  it('keeps concurrent Tab and Enter in order, adds no undo step on no-op Shift+Tab, and keeps plain text after leaving code', async () => {
-    const server = createServer();
-    const an = openCanvas(server, 'an', 100_001);
-    const binh = openCanvas(server, 'binh', 900_000);
-    await settle();
-    const mAn = mountPlugin(an);
-    const mBinh = mountPlugin(binh);
-
-    an.binding.editor.update(
-      () => {
-        const code = $createCodeNode('typescript');
-        $getRoot().clear().append(code);
-        code.selectStart().insertRawText('let a = 1;\nlet b = 2;');
-      },
-      { discrete: true }
-    );
-    await waitForShiki(150);
-
-    // Shift+Tab with nothing to outdent adds 0 undo steps.
-    an.undoManager.stopCapturing();
-    const beforeShiftTab = an.undoManager.undoStack.length;
-    an.binding.editor.update(
-      () => {
-        const first = ($getRoot().getFirstChild() as CodeNode).getFirstChild();
-        if ($isTextNode(first)) first.select(4, 4);
-      },
-      { discrete: true }
-    );
-    an.binding.editor.dispatchCommand(
-      KEY_TAB_COMMAND,
-      new KeyboardEvent('keydown', {
-        key: 'Tab',
-        shiftKey: true,
-        cancelable: true,
-      })
-    );
-    await settle();
-    expect(an.undoManager.undoStack.length).toBe(beforeShiftTab);
-
-    // Concurrent Tab mid-line and Enter at end of line keep the line break after "a = 1;".
-    server.hold();
-    an.binding.editor.dispatchCommand(
-      KEY_TAB_COMMAND,
-      new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })
-    );
-    binh.binding.editor.update(
-      () => {
-        const first = ($getRoot().getFirstChild() as CodeNode).getFirstChild();
-        if ($isTextNode(first)) {
-          first.select(10, 10);
-          const sel = $getSelection();
-          if ($isRangeSelection(sel)) {
-            sel.insertParagraph();
-            sel.insertText('NEW');
-          }
-        }
-      },
-      { discrete: true }
-    );
-    await settle();
-    server.release();
-    await waitForShiki(150);
-
-    expect(an.rows()[0]).toBe('let \ta = 1;\nNEW\nlet b = 2;');
-    expect(binh.rows()[0]).toBe('let \ta = 1;\nNEW\nlet b = 2;');
-
-    // Turning the code block into a paragraph leaves plain TextNodes where bold works.
-    an.binding.editor.update(
-      () => {
-        const code = $getRoot().getFirstChild() as CodeNode;
-        code.collapseAtStart();
-      },
-      { discrete: true }
-    );
-    await settle();
-    an.binding.editor.update(
-      () => {
-        const p = $getRoot().getFirstChild() as ElementNode;
-        const first = p.getFirstChild();
-        if ($isTextNode(first)) first.select(0, 3);
-      },
-      { discrete: true }
-    );
-    an.binding.editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'bold');
-    await settle();
-    const firstFormat = an.binding.editor.getEditorState().read(() => {
-      const p = $getRoot().getFirstChild() as ElementNode;
-      const first = p.getFirstChild();
-      return $isTextNode(first) ? first.getFormat() : 0;
-    });
-    expect(firstFormat).toBe(1);
-
-    mAn.unmount();
-    mBinh.unmount();
-    an.leave();
-    binh.leave();
   }, 30_000);
 });
 

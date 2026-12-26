@@ -22,8 +22,6 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { excludeCodeTrigger } from '@/components/editor/nodes/code-block-node';
-
 class EmojiOption extends MenuOption {
   constructor(
     readonly title: string,
@@ -89,13 +87,9 @@ export function EmojiPickerPlugin({
   );
 
   // Two letters, so a bare `:` or a `:)` never takes Enter away from sending.
-  const baseTriggerMatch = useBasicTypeaheadTriggerMatch(':', {
+  const checkForTriggerMatch = useBasicTypeaheadTriggerMatch(':', {
     minLength: 2,
   });
-  const checkForTriggerMatch = useMemo(
-    () => excludeCodeTrigger(baseTriggerMatch),
-    [baseTriggerMatch]
-  );
 
   const options = useMemo(
     () =>
