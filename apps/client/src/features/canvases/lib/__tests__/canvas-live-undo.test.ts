@@ -708,5 +708,125 @@ describe.each(clientIds)(
         expect(an.rows().join('')).toBe('onetwoendtail');
       }
     );
+
+    it('does not let the other person undo bring back cut text', async () => {
+      const { server, an, binh } = await twoPeople(
+        ['onetwo', 'end'],
+        [0, 3],
+        ids
+      );
+      await an.enter();
+      await settle();
+      an.undoManager.stopCapturing();
+      an.binding.editor.update(
+        () => {
+          $getRoot().getAllTextNodes()[1]!.remove();
+        },
+        { discrete: true }
+      );
+      await settle();
+      binh.caret(0, 1);
+      await binh.enter();
+      await settle();
+      server.reconnect('binh');
+      server.reconnect('an');
+      await settle();
+      server.release();
+      await settle();
+      await settle();
+
+      await binh.undo();
+      await settle();
+      await settle();
+      expect(an.errors).toEqual([]);
+      expect(binh.errors).toEqual([]);
+      expect(binh.rows()).toEqual(an.rows());
+      expect(an.rows()).toEqual(['one', '', 'end']);
+    });
+
+    it('keeps screens in sync when cut is undone, redone, other undoes, and cut is undone again', async () => {
+      const { server, an, binh } = await twoPeople(
+        ['abcdef', 'gh'],
+        [0, 3],
+        ids
+      );
+      await an.enter();
+      await settle();
+      an.undoManager.stopCapturing();
+      an.binding.editor.update(
+        () => {
+          $getRoot().getAllTextNodes()[1]!.remove();
+        },
+        { discrete: true }
+      );
+      await settle();
+      binh.caret(0, 1);
+      await binh.enter();
+      await settle();
+      server.reconnect('binh');
+      server.reconnect('an');
+      await settle();
+      server.release();
+      await settle();
+      await settle();
+
+      await an.undo();
+      await settle();
+      await settle();
+      expect(binh.rows()).toEqual(an.rows());
+      expect(an.rows().join('')).toBe('abcdefgh');
+
+      an.undoManager.redo();
+      await settle();
+      await settle();
+      expect(binh.rows()).toEqual(an.rows());
+      expect(an.rows().join('')).toBe('abcgh');
+
+      await binh.undo();
+      await settle();
+      await settle();
+      expect(binh.rows()).toEqual(an.rows());
+      expect(an.rows().join('')).toBe('abcgh');
+
+      await an.undo();
+      await settle();
+      await settle();
+      expect(binh.rows()).toEqual(an.rows());
+      expect(an.rows().join('')).toBe('abcdefgh');
+    });
+
+    it('restores cut tail letter live without undoing the split', async () => {
+      const { server, an, binh } = await twoPeople(
+        ['abcdef', 'gh'],
+        [0, 1],
+        ids
+      );
+      await an.enter();
+      await settle();
+      an.undoManager.stopCapturing();
+      an.binding.editor.update(
+        () => {
+          const text = $getRoot().getAllTextNodes()[1]!;
+          text.select(4, 5).removeText();
+        },
+        { discrete: true }
+      );
+      await settle();
+      binh.caret(0, 0);
+      await binh.enter();
+      await settle();
+      server.release();
+      await settle();
+      await settle();
+
+      await an.undo();
+      await settle();
+      await settle();
+      expect(an.errors).toEqual([]);
+      expect(binh.errors).toEqual([]);
+      expect(binh.rows()).toEqual(an.rows());
+      expect(an.rows().join('')).toBe('abcdefgh');
+      expect(an.rows()).toContain('a');
+    });
   }
 );

@@ -466,11 +466,31 @@ export function createUndoFollower(
     const isElsewhere = trail.some(
       (id) => isLive(doc, id) && !isOwn(id) && canHold(id, step)
     );
-    // Someone else deleted the copy that this step made.
-    const wasErased = trail.some(
-      (id) => isOwn(id) && index.isErased(id) && !isDeleted(step.deletions, id)
-    );
+    // Someone else deleted the copy that this step made, or a copy it was restored to.
+    const wasErased = trail.some((id) => {
+      if (!isOwn(id) || isDeleted(step.deletions, id)) return false;
+      if (index.isErased(id)) return true;
+      const ends = index.placesOf(id)?.places ?? [];
+      return (
+        ends.length > 0 &&
+        ends.every(
+          (end) => index.isErased(end) && !isDeleted(step.deletions, end)
+        )
+      );
+    });
     if (isElsewhere || wasErased) return 'gone';
+    // Sibling copies that a repair deleted when this letter was erased must be marked restored too,
+    // or the next repair will see them as erased leaves and delete the text undo just brought back.
+    const allPlaces = [...places];
+    const allTrail = [...trail];
+    if (index.isErased(letter)) {
+      const root = index.originsOf(letter).at(-1);
+      for (const id of (root && index.placesOf(root)?.places) || []) {
+        if (isLive(doc, id)) continue;
+        if (!allPlaces.some((one) => compareIDs(one, id))) allPlaces.push(id);
+        if (!allTrail.some((one) => compareIDs(one, id))) allTrail.push(id);
+      }
+    }
     // This client moved the text on from here itself, to the place that this step takes back. Someone else's copy
     // that a repair replaced still counts, since their row break has to stay.
     const hasLeft = (id: ID) => {
@@ -485,7 +505,7 @@ export function createUndoFollower(
       index
         .linksFrom(id)
         .some((to) => isOwn(to) && rowOf(doc, id) === rowOf(doc, to));
-    const others = trail.filter(
+    const others = allTrail.filter(
       (id) => !isOwn(id) && canHold(id, step) && !hasLeft(id) && !movedInRow(id)
     );
     const place = others
@@ -506,7 +526,7 @@ export function createUndoFollower(
     ) {
       return 'gone';
     }
-    return { letter, place, places };
+    return { letter, place, places: allPlaces };
   };
 
   /** Leaves these letters out of what a step brings back. */
