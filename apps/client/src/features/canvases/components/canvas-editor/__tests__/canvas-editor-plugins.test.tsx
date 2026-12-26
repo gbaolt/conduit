@@ -5,9 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/editor/plugins/lazy-code-highlight-plugin', () => ({
-  LazyCodeHighlightPlugin: ({ localOnly }: { localOnly?: boolean }) => (
-    <p>{localOnly ? 'local-highlighter' : 'highlighter'}</p>
-  ),
+  LazyCodeHighlightPlugin: () => <p>highlighter</p>,
 }));
 vi.mock('@/components/editor/plugins/code-block-plugin', () => ({
   CodeBlockPlugin: () => <p>code blocks</p>,
@@ -22,7 +20,7 @@ vi.mock('@/components/editor/plugins/toggle-plugin', () => ({
   TogglePlugin: () => null,
 }));
 vi.mock('../canvas-editor-edit-plugins', () => ({
-  CanvasEditorEditPlugins: () => <p>edit-plugins</p>,
+  CanvasEditorEditPlugins: () => null,
 }));
 
 import { CanvasEditorPlugins } from '../canvas-editor-plugins';
@@ -47,15 +45,13 @@ const open = (edit: boolean) =>
     </LexicalComposer>
   );
 
-it('highlights code locally and mounts edit plugins for someone who can edit', async () => {
+it('highlights code for someone who can edit', () => {
   open(true);
-  expect(screen.queryByText('local-highlighter')).not.toBeNull();
-  expect(await screen.findByText('edit-plugins')).not.toBeNull();
+  expect(screen.queryByText('highlighter')).not.toBeNull();
 });
 
-it('highlights code locally for a viewer without mounting edit plugins', () => {
+it('leaves the document of a viewer as the writers stored it', () => {
   open(false);
   expect(screen.queryByText('code blocks')).not.toBeNull();
-  expect(screen.queryByText('local-highlighter')).not.toBeNull();
-  expect(screen.queryByText('edit-plugins')).toBeNull();
+  expect(screen.queryByText('highlighter')).toBeNull();
 });

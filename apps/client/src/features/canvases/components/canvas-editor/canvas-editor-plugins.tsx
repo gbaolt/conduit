@@ -63,10 +63,12 @@ export function CanvasEditorPlugins({
   canvas,
   anchor,
   insertBarSlot,
+  claimUncolored = false,
 }: {
   canvas: CanvasDocument;
   anchor: HTMLDivElement | null;
   insertBarSlot: HTMLElement | null;
+  claimUncolored?: boolean;
 }) {
   return (
     <>
@@ -74,10 +76,10 @@ export function CanvasEditorPlugins({
       <LayoutPlugin />
       <CalloutPlugin />
       <TogglePlugin />
-      {/* Paints colors locally via CSS Custom Highlight API so viewers see colors and nobody writes them to Yjs. */}
-      <LazyCodeHighlightPlugin localOnly />
       {canvas.access.edit && (
         <>
+          {/* It writes the colors into the document. A viewer reads the ones writers stored, and cannot send its own. */}
+          <LazyCodeHighlightPlugin localOnly claimUncolored={claimUncolored} />
           <CanvasEditorMessagePaste />
           <CanvasEditorEditPlugins
             canvas={canvas}
