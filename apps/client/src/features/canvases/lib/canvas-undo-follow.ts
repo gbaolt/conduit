@@ -496,6 +496,34 @@ export function createUndoFollower(
   };
 
   /**
+   * The latest row among `ids` and `letter`. Starts from `letter`, so it can return `letter` even when `ids` is not
+   * empty.
+   */
+  const lastOf = (ids: ID[], letter: ID) =>
+    ids.reduce<ID>(
+      (last, id) => (index.compareRows(id, last) > 0 ? id : last),
+      letter
+    );
+
+  const wasSeen = (id: ID) => places.find(id)?.cameDeleted === false;
+
+  const isEmptyRow = (id: ID) => rowOf(doc, id)?.length === 0;
+
+  /** Which of these ends tells where the letter goes. */
+  const choosePlace = (letter: ID, ends: ID[], isMoving: boolean) => {
+    const last = lastOf(ends, letter);
+    if (wasSeen(last)) return last;
+    // To move live text back, use the original's neighbors.
+    if (isMoving) return letter;
+    // Two people who split at the same letter each made a row for it. The blank one of someone else can be behind
+    // text that followed the letter.
+    const beside = ends.filter((id) => wasSeen(id) && !isEmptyRow(id));
+    return isEmptyRow(last) && beside.length > 0
+      ? lastOf(beside, letter)
+      : last;
+  };
+
+  /**
    * Where a letter goes that this step brings back, and every place it was at. `'gone'` when it stays away, because
    * it is still somewhere, comes back as another letter, or someone else deleted it. Null when nothing can tell.
    */
@@ -560,25 +588,11 @@ export function createUndoFollower(
         ?.trail.slice(1)
         .some((to) => others.some((one) => compareIDs(one, to)));
     const ends = others.filter((id) => !hasMovedOn(id));
-    const lastOf = (ids: ID[]) =>
-      ids.reduce<ID>(
-        (last, id) => (index.compareRows(id, last) > 0 ? id : last),
-        letter
-      );
-    const wasSeen = (id: ID) => places.find(id)?.cameDeleted === false;
-    const isBlank = (id: ID) => rowOf(doc, id)?.length === 0;
-    let place = lastOf(ends);
-    if (!wasSeen(place)) {
-      const beside = ends.filter((id) => wasSeen(id) && !isBlank(id));
-      if (allPlaces.some((id) => isLive(doc, id))) {
-        // To move live text back, use the original's neighbors.
-        place = letter;
-      } else if (beside.length > 0 && isBlank(place)) {
-        // Two people who split at the same letter each made a row for it. The blank one of someone else can be behind
-        // text that followed the letter.
-        place = lastOf(beside);
-      }
-    }
+    const place = choosePlace(
+      letter,
+      ends,
+      allPlaces.some((id) => isLive(doc, id))
+    );
     if (
       !compareIDs(place, letter) &&
       comesBack(place) &&
