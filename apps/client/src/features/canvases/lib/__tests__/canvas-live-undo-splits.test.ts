@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { $getRoot } from 'lexical';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createServer, openCanvas, settle } from './canvas-editors';
 
+type Server = ReturnType<typeof createServer>;
 type Person = ReturnType<typeof openCanvas>;
 
 async function start(first: number, second: number, third?: number) {
@@ -157,4 +158,161 @@ it('keeps text typed into a row that a repair moved', async () => {
   await check('', 'CD', '', 'gh', 'AB');
   await an.undo();
   await check('', 'CD', '', 'gh', 'AB');
+});
+
+/** Someone who opens the canvas now sees these rows too. */
+async function checkNewTab(server: Server, ...rows: string[]) {
+  const late = openCanvas(server, 'dung', 777_777);
+  await settle();
+  expect(late.errors).toEqual([]);
+  expect(late.rows()).toEqual(rows);
+  late.leave();
+}
+
+describe.each([
+  [500_000, 100_001, 900_002],
+  [100_000, 900_001, 500_002],
+])('text whose copy arrives deleted (%i, %i, %i)', (...ids) => {
+  it.each([
+    { at: 0, from: 3, rows: ['', 'abcdef', 'gh'] },
+    { at: 2, from: 3, rows: ['ab', 'cdef', 'gh'] },
+    { at: 3, from: 3, rows: ['abc', 'def', 'gh'] },
+    { at: 2, from: 0, rows: ['ab', 'cdef', 'gh'] },
+  ])(
+    'comes back in the row that the split at $at put it in when cut from $from',
+    async ({ at, from, rows }) => {
+      const { server, an, binh, check } = await start(...ids);
+      await cut(an, 0, from, 6);
+      server.deliver('chi');
+      await settle();
+      await split(binh, 0, at);
+      server.deliver('chi');
+      await settle();
+      server.release();
+      await settle();
+      const cutRows = an.rows();
+      for (const round of [1, 2]) {
+        await an.undo();
+        await check(...rows);
+        await checkNewTab(server, ...rows);
+        if (round === 2) break;
+        an.undoManager.redo();
+        await check(...cutRows);
+      }
+    }
+  );
+
+  it('comes back with its format', async () => {
+    const { server, an, binh, check } = await start(...ids);
+    server.release();
+    await settle();
+    await an.boldStart();
+    server.hold();
+    await cut(an, 0, 0, 2);
+    server.deliver('chi');
+    await settle();
+    await split(binh, 0, 0);
+    server.deliver('chi');
+    await settle();
+    server.release();
+    await settle();
+    await an.undo();
+    await check('', 'abcdef', 'gh');
+    const isBold = binh.binding.editor.read(() =>
+      $getRoot()
+        .getAllTextNodes()
+        .map((node) => [node.getTextContent(), node.hasFormat('bold')])
+    );
+    expect(isBold).toEqual([
+      ['ab', true],
+      ['cdef', false],
+      ['gh', false],
+    ]);
+  });
+});
+
+it.each([
+  { from: 0, to: 1, left: 'bcdef' },
+  { from: 5, to: 6, left: 'abcde' },
+  { from: 1, to: 6, left: 'a' },
+])(
+  'brings text back beside $left when both split there and only the other row kept it',
+  async ({ from, to, left }) => {
+    const { server, an, binh, check } = await start(100_000, 900_001);
+    await split(an, 0, 0);
+    await cut(an, 0, from, to);
+    await split(binh, 0, 0);
+    server.reconnect('binh');
+    await settle();
+    server.release();
+    await check('', '', left, 'gh');
+    await an.undo();
+    await check('', '', 'abcdef', 'gh');
+  }
+);
+
+it('brings a letter back in front of the text typed behind it', async () => {
+  const { server, an, binh, chi, check } = await start(
+    500_000,
+    100_001,
+    900_002
+  );
+  await split(an, 0, 5);
+  await split(binh, 1, 1);
+  await split(chi!, 0, 5);
+  binh.undoManager.stopCapturing();
+  binh.caret(0, 6);
+  await binh.type('AB');
+  await split(binh, 2, 0);
+  await cut(an, 1, 0, 1);
+  server.reconnect('chi');
+  await settle();
+  server.release();
+  await check('abcde', 'AB', '', 'g', '', 'h');
+  await an.undo();
+  await check('abcde', 'fAB', '', 'g', '', 'h');
+});
+
+it('brings text back in the last row when someone split, joined and split again unseen', async () => {
+  const { server, an, binh, check } = await start(500_000, 900_001, 100_002);
+  await cut(an, 0, 4, 6);
+  server.deliver('chi');
+  await settle();
+  for (const isAgain of [false, true]) {
+    if (isAgain) {
+      binh.undoManager.stopCapturing();
+      binh.caret(1, 0);
+      await binh.backspace();
+      await settle();
+    }
+    await split(binh, 0, 4);
+  }
+  server.deliver('chi');
+  await settle();
+  server.release();
+  await check('abcd', '', 'gh');
+  await an.undo();
+  await check('abcd', 'ef', 'gh');
+});
+
+it('keeps text in order when it moves back from a split that crossed two others', async () => {
+  const { server, an, binh, chi, check } = await start(
+    900_000,
+    100_001,
+    500_002
+  );
+  await split(an, 0, 2);
+  await split(binh, 0, 1);
+  await split(chi!, 0, 1);
+  await cut(binh, 1, 0, 5);
+  server.deliver('chi');
+  await settle();
+  for (const name of ['an', 'binh', 'chi']) server.reconnect(name);
+  await settle();
+  server.release();
+  await check('a', '', '', '', 'gh');
+  await binh.undo();
+  await check('a', 'b', 'cdef', '', 'gh');
+  await binh.undo();
+  await check('a', 'b', 'cdef', 'gh');
 });

@@ -7,6 +7,7 @@ import {
   XmlText,
 } from 'yjs';
 
+import type { MoveIndex } from './canvas-move-index';
 import { covers, createStretchIndex } from './canvas-stretch-index';
 import {
   attributesOf,
@@ -37,6 +38,8 @@ export type Place = {
   leftEnd: RowMark | null;
   /** The same for the first letter of `right`. */
   rightStart: RowMark | null;
+  /** Whether it arrived already deleted, so this client never showed it here. */
+  cameDeleted: boolean;
   /** Counts the edits, so a later one has a higher number. */
   time: number;
 };
@@ -62,7 +65,7 @@ function markRow(
  * Remembers what was beside each item when it was deleted, so undo can put it back there. The deleted items around it
  * do not tell. They include letters that had left the row before the item came, and letters that went elsewhere since.
  */
-export function createPlaceLog() {
+export function createPlaceLog(index: MoveIndex) {
   const places = createStretchIndex<Place>({ steps: 0 });
   let time = 0;
 
@@ -70,17 +73,26 @@ export function createPlaceLog() {
     places.near(id).find((stretch) => covers(stretch, id));
 
   return {
-    /** Call it before Yjs discards what the transaction deleted. */
+    /** Call it before Yjs discards what the transaction deleted, when the index knows the moves of someone else's. */
     record(transaction: Transaction) {
       const { beforeState, deleteSet } = transaction;
       time++;
-      const wasThere = ({ id, deleted }: Item) =>
-        id.clock < (beforeState.get(id.client) ?? 0) &&
-        (!deleted || isDeleted(deleteSet, id));
+      // What a document held when it was opened did not arrive.
+      const canArrive = !transaction.local && beforeState.size > 0;
+      const isNew = ({ id }: Item) =>
+        id.clock >= (beforeState.get(id.client) ?? 0);
       iterateDeletedStructs(transaction, deleteSet, (item) => {
         if (!(item instanceof Item) || item.parentSub !== null) return;
-        if (!(item.parent instanceof XmlText) || !wasThere(item)) return;
-        if (stretchOf(item.id)) return;
+        if (!(item.parent instanceof XmlText) || stretchOf(item.id)) return;
+        // Someone else's copy can arrive already deleted. What arrived together with it was beside it, but not the
+        // letters that moved on from there, which can be the ones that it is a copy of.
+        const cameDeleted = isNew(item);
+        if (cameDeleted && !canArrive) return;
+        const wasThere = (one: Item) =>
+          cameDeleted
+            ? !one.deleted ||
+              (isNew(one) && index.linksFrom(one.id).length === 0)
+            : !isNew(one) && (!one.deleted || isDeleted(deleteSet, one.id));
         let { left, right } = item;
         while (left && !wasThere(left)) left = left.left;
         let before = left;
@@ -118,6 +130,7 @@ export function createPlaceLog() {
             textOf(next) !== null,
           leftEnd: markRow(left, 'last', wasThere),
           rightStart: markRow(right, 'first', wasThere),
+          cameDeleted,
           time,
         });
       });

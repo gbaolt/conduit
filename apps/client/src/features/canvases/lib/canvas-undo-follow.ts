@@ -508,17 +508,31 @@ export function createUndoFollower(
     const others = allTrail.filter(
       (id) => !isOwn(id) && canHold(id, step) && !hasLeft(id) && !movedInRow(id)
     );
-    const place = others
-      .filter(
-        (id) =>
-          !index
-            .linksFrom(id)
-            .some((to) => others.some((one) => compareIDs(one, to)))
-      )
-      .reduce<ID>(
+    // The way there can lead through a row that is gone by now.
+    const hasMovedOn = (id: ID) =>
+      index
+        .placesOf(id)
+        ?.trail.slice(1)
+        .some((to) => others.some((one) => compareIDs(one, to)));
+    const ends = others.filter((id) => !hasMovedOn(id));
+    const lastOf = (ids: ID[]) =>
+      ids.reduce<ID>(
         (last, id) => (index.compareRows(id, last) > 0 ? id : last),
         letter
       );
+    const wasSeen = (id: ID) => places.find(id)?.cameDeleted === false;
+    let place = lastOf(ends);
+    if (!wasSeen(place)) {
+      const seen = ends.filter(wasSeen);
+      if (allPlaces.some((id) => isLive(doc, id))) {
+        // To move live text back, use the original's neighbors.
+        place = letter;
+      } else if (seen.length > 0 && rowOf(doc, place)?.length === 0) {
+        // Two people who split at the same letter each made a row for it. The blank one of someone else can be behind
+        // text that followed the letter.
+        place = lastOf(seen);
+      }
+    }
     if (
       !compareIDs(place, letter) &&
       comesBack(place) &&
@@ -526,13 +540,7 @@ export function createUndoFollower(
     ) {
       return 'gone';
     }
-    // A copy can arrive already deleted. To move live text back, use the original's neighbors then.
-    const moving = allPlaces.some((id) => isLive(doc, id));
-    return {
-      letter,
-      place: moving && !places.find(place) ? letter : place,
-      places: allPlaces,
-    };
+    return { letter, place, places: allPlaces };
   };
 
   /** Leaves these letters out of what a step brings back. */

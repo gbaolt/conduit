@@ -140,7 +140,7 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
   const index = createMoveIndex(doc);
   placeTypedText(doc);
   const followCaret = createCaretFollower(awareness, index);
-  const places = createPlaceLog();
+  const places = createPlaceLog(index);
   const undo = createUndoFollower(doc, index, places);
   const order = createOrderKeeper(doc, index);
   let unsettled = nothingUnsettled();
@@ -267,15 +267,15 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
 
   // Runs before the binding applies the edit and before Yjs discards the text of deleted rows.
   doc.on('beforeObserverCalls', (transaction: Transaction) => {
-    places.record(transaction);
     // A repair strands text and moves the caret as someone else's edit does.
     if (transaction.local && transaction.origin !== REPAIR) {
+      places.record(transaction);
       onLocalEdit(transaction);
     } else {
       onRemoteEdit(transaction);
     }
     // An undo also tidies up what it brought back.
-    if (transaction.local) places.record(transaction);
+    places.record(transaction);
   });
 
   // A peer that saw only the deletion would drop its own copy, so the record has to travel with the move. The
