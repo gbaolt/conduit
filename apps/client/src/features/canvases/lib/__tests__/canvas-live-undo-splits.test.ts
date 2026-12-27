@@ -532,3 +532,211 @@ describe.each([
     await check('', 'a', 'c', 'def', 'gh');
   });
 });
+
+describe('redoing a cut keeps text that someone else typed beside it', () => {
+  describe.each([
+    {
+      ids: [100_000, 900_001] as const,
+      withB: ['abcdef', '', 'B', ''],
+      withGhB: ['abcdef', '', 'ghB', ''],
+    },
+    {
+      ids: [900_001, 100_000] as const,
+      withB: ['abcdef', 'B', '', ''],
+      withGhB: ['abcdef', 'B', 'gh', ''],
+    },
+  ])('after crossing splits and cuts ($ids)', ({ ids, withB, withGhB }) => {
+    it('keeps the letter for both tabs, a late tab, and another undo/redo', async () => {
+      const { server, an, binh, check } = await start(ids[0], ids[1]);
+      await split(an, 1, 0);
+      await split(binh, 1, 2);
+      binh.undoManager.stopCapturing();
+      binh.caret(1, 0);
+      await binh.type('AB');
+      await settle();
+      server.deliver('an');
+      await settle();
+      await cut(binh, 1, 0, 1);
+      await cutRow(an, 2);
+      server.deliver('an');
+      await settle();
+      server.release();
+      await check(...withB);
+      await binh.undo();
+      await an.undo();
+      await an.undo();
+      binh.undoManager.redo();
+      await settle();
+      an.undoManager.redo();
+      await check(...withGhB);
+      an.undoManager.redo();
+      await check(...withB);
+      await checkNewTab(server, ...withB);
+      await an.undo();
+      await check(...withGhB);
+      an.undoManager.redo();
+      await check(...withB);
+    });
+
+    it('keeps bold text typed beside the cut with its format', async () => {
+      const { server, an, binh, check } = await start(ids[0], ids[1]);
+      server.release();
+      await settle();
+      an.binding.editor.update(
+        () => {
+          $getRoot().getAllTextNodes()[1]!.toggleFormat('bold');
+        },
+        { discrete: true }
+      );
+      await settle();
+      an.undoManager.clear();
+      binh.undoManager.clear();
+      server.hold();
+      await split(an, 1, 0);
+      await split(binh, 1, 2);
+      binh.undoManager.stopCapturing();
+      binh.binding.editor.update(
+        () => {
+          const selection = $getRoot().getAllTextNodes()[1]!.select(0, 0);
+          selection.setFormat(1);
+          selection.insertText('AB');
+        },
+        { discrete: true }
+      );
+      await settle();
+      server.deliver('an');
+      await settle();
+      await cut(binh, 1, 0, 1);
+      await cutRow(an, 2);
+      server.deliver('an');
+      await settle();
+      server.release();
+      await check(...withB);
+      await binh.undo();
+      await an.undo();
+      await an.undo();
+      binh.undoManager.redo();
+      await settle();
+      an.undoManager.redo();
+      await check(...withGhB);
+      an.undoManager.redo();
+      await check(...withB);
+      await checkNewTab(server, ...withB);
+      expect(formatsOf(an)).toEqual([
+        ['abcdef', false],
+        ['B', true],
+      ]);
+      expect(formatsOf(binh)).toEqual([
+        ['abcdef', false],
+        ['B', true],
+      ]);
+    });
+  });
+
+  it('keeps the letter when a third person is in the canvas', async () => {
+    const { server, an, binh, check } = await start(100_000, 900_001, 500_002);
+    await split(an, 1, 0);
+    await split(binh, 1, 2);
+    binh.undoManager.stopCapturing();
+    binh.caret(1, 0);
+    await binh.type('AB');
+    await settle();
+    server.deliver('an');
+    await settle();
+    await cut(binh, 1, 0, 1);
+    await cutRow(an, 2);
+    server.deliver('an');
+    await settle();
+    server.release();
+    await check('abcdef', '', 'B', '');
+    await binh.undo();
+    await an.undo();
+    await an.undo();
+    binh.undoManager.redo();
+    await settle();
+    an.undoManager.redo();
+    await check('abcdef', '', 'ghB', '');
+    an.undoManager.redo();
+    await check('abcdef', '', 'B', '');
+    await checkNewTab(server, 'abcdef', '', 'B', '');
+    await an.undo();
+    await check('abcdef', '', 'ghB', '');
+    an.undoManager.redo();
+    await check('abcdef', '', 'B', '');
+  });
+
+  it('keeps text someone else typed online after undo, undo, redo, redo', async () => {
+    const { server, an, binh, check } = await start(100_000, 900_001);
+    server.release();
+    await settle();
+    await split(an, 1, 0);
+    await cutRow(an, 2);
+    await check('abcdef', '', '');
+    await an.undo();
+    await check('abcdef', '', 'gh');
+    binh.undoManager.stopCapturing();
+    binh.caret(1, 2);
+    await binh.type('B');
+    await check('abcdef', '', 'ghB');
+    await an.undo();
+    await check('abcdef', 'ghB');
+    an.undoManager.redo();
+    await check('abcdef', '', 'ghB');
+    an.undoManager.redo();
+    await check('abcdef', '', 'B');
+    await checkNewTab(server, 'abcdef', '', 'B');
+    await an.undo();
+    await check('abcdef', '', 'ghB');
+    an.undoManager.redo();
+    await check('abcdef', '', 'B');
+  });
+
+  it('keeps bold text someone else typed online after undo, undo, redo, redo', async () => {
+    const { server, an, binh, check } = await start(100_000, 900_001);
+    server.release();
+    await settle();
+    an.binding.editor.update(
+      () => {
+        $getRoot().getAllTextNodes()[1]!.toggleFormat('bold');
+      },
+      { discrete: true }
+    );
+    await settle();
+    an.undoManager.clear();
+    binh.undoManager.clear();
+    await split(an, 1, 0);
+    await cutRow(an, 2);
+    await check('abcdef', '', '');
+    await an.undo();
+    await check('abcdef', '', 'gh');
+    binh.undoManager.stopCapturing();
+    binh.binding.editor.update(
+      () => {
+        const selection = $getRoot().getAllTextNodes()[1]!.select(2, 2);
+        selection.setFormat(1);
+        selection.insertText('B');
+      },
+      { discrete: true }
+    );
+    await check('abcdef', '', 'ghB');
+    expect(formatsOf(an)).toEqual([
+      ['abcdef', false],
+      ['ghB', true],
+    ]);
+    await an.undo();
+    await check('abcdef', 'ghB');
+    an.undoManager.redo();
+    await check('abcdef', '', 'ghB');
+    an.undoManager.redo();
+    await check('abcdef', '', 'B');
+    await checkNewTab(server, 'abcdef', '', 'B');
+    expect(formatsOf(an)).toEqual([
+      ['abcdef', false],
+      ['B', true],
+    ]);
+    expect(formatsOf(binh)).toEqual([
+      ['abcdef', false],
+      ['B', true],
+    ]);
+  });
+});
