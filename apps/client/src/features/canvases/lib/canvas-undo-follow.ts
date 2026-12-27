@@ -414,6 +414,31 @@ export function createUndoFollower(
     return false;
   };
 
+  /** The row of a letter, or the one that undo made for it since. */
+  const rowNow = (id: ID) => {
+    let item = rowOf(doc, id)?._item;
+    while (item?.redone) item = getItem(doc.store, item.redone) as Item;
+    return item;
+  };
+
+  /**
+   * Whether undo brought a letter that this person moved back in the row that someone else moved it to. The row that
+   * this person took it from does not count.
+   */
+  const isBackInTheirs = (letter: ID, back: ID) => {
+    const row = rowNow(back);
+    if (!index.isRestored(back) || row === rowNow(letter)) return false;
+    const before = index.ancestorsOf(letter);
+    return index
+      .ancestorsOf(back)
+      .some(
+        (id) =>
+          id.client !== doc.clientID &&
+          rowNow(id) === row &&
+          !before.some((one) => compareIDs(one, id))
+      );
+  };
+
   /**
    * Adds to a step where the letters that it takes back are now, and makes the row breaks again that it brings back.
    * Returns the letters that came back with those breaks.
@@ -428,22 +453,39 @@ export function createUndoFollower(
     restoring = [];
     spared = [];
     const typed: ID[] = [];
+    const staying: ID[] = [];
+    const redone = redoneIn(step.insertions, transaction);
+    const taken = {
+      ...step,
+      insertions: mergeDeleteSets([step.insertions, redone]),
+    };
     for (const letter of movedIn(step.insertions)) {
+      const isMoved = index.isCopy(letter);
       // Text that this step only moved stays with someone else who moved it on.
-      const trail = index.isCopy(letter)
+      const trail = isMoved
         ? sameAs(letter)
         : (index.placesOf(letter)?.trail ?? []);
-      for (const id of trail) if (isLive(doc, id)) typed.push(id);
+      for (const id of trail) {
+        if (!isLive(doc, id)) continue;
+        const isTheirs =
+          isMoved && isBackInTheirs(letter, id) && canHold(id, taken);
+        // Yjs would go from the letter to where it is back.
+        if (isTheirs) staying.push(letter, id);
+        else typed.push(id);
+      }
     }
     for (const row of rowsIn(step, transaction)) {
       for (const id of breakAgain(row, step, transaction)) typed.push(id);
     }
     // Without these, text that this step moves back would count as text that someone else moved. The breaks above go by
     // where the text is now, so they come first.
-    step.insertions = mergeDeleteSets([
-      step.insertions,
-      redoneIn(step.insertions, transaction),
-    ]);
+    step.insertions = without(
+      mergeDeleteSets([
+        step.insertions,
+        redoneIn(step.insertions, transaction),
+      ]),
+      idsOf(staying)
+    );
     // The rest of a row goes to the last one that took letters out of it.
     restoring.reverse();
     const isBack = new Set(restoring.map(({ letter }) => keyOf(letter)));
@@ -521,16 +563,17 @@ export function createUndoFollower(
         letter
       );
     const wasSeen = (id: ID) => places.find(id)?.cameDeleted === false;
+    const isBlank = (id: ID) => rowOf(doc, id)?.length === 0;
     let place = lastOf(ends);
     if (!wasSeen(place)) {
-      const seen = ends.filter(wasSeen);
+      const beside = ends.filter((id) => wasSeen(id) && !isBlank(id));
       if (allPlaces.some((id) => isLive(doc, id))) {
         // To move live text back, use the original's neighbors.
         place = letter;
-      } else if (seen.length > 0 && rowOf(doc, place)?.length === 0) {
+      } else if (beside.length > 0 && isBlank(place)) {
         // Two people who split at the same letter each made a row for it. The blank one of someone else can be behind
         // text that followed the letter.
-        place = lastOf(seen);
+        place = lastOf(beside);
       }
     }
     if (

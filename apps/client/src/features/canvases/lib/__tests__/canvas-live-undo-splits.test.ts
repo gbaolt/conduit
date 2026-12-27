@@ -327,9 +327,31 @@ it('keeps text in order when it moves back from a split that crossed two others'
   server.release();
   await check('a', '', '', '', 'gh');
   await binh.undo();
-  await check('a', 'b', 'cdef', '', 'gh');
+  await check('a', '', 'b', 'cdef', 'gh');
   await binh.undo();
   await check('a', 'b', 'cdef', 'gh');
+});
+
+it('moves text back in order when a split goes away after its row did', async () => {
+  const { server, an, binh, check } = await start(100_000, 900_001);
+  await split(an, 0, 1);
+  await split(binh, 0, 3);
+  server.deliver('an');
+  await settle();
+  await split(an, 0, 1);
+  await cutRow(an, 2);
+  for (const name of ['an', 'binh']) server.reconnect(name);
+  await settle();
+  server.release();
+  await check('a', 'def', '', '', 'gh');
+  await binh.undo();
+  await check('a', 'def', '', 'gh');
+  await an.undo();
+  await check('abc', 'def', '', 'gh');
+  await an.undo();
+  await check('abc', 'def', 'gh');
+  await an.undo();
+  await check('abcdef', 'gh');
 });
 
 describe.each([
