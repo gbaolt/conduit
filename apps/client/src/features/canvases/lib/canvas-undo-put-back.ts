@@ -221,6 +221,8 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
       const right = where.right && findNow(where.right, where.rightStart);
       const isNextHere = right !== null && rowOf(doc, right) === row;
       const next = right && getItem(doc.store, right);
+      // What was behind a copy that arrived deleted can have moved on before.
+      const wasLast = !where.right && !where.cameDeleted;
       // Someone else can still bring this one back, and it goes in between.
       const near = where.left && getItem(doc.store, lastCopy(where.left));
       let behindNear = left;
@@ -234,7 +236,7 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
           continue;
         }
         const isOthers = item.id.client !== doc.clientID;
-        const canSkip = isOthers && (isNextHere || !where.right);
+        const canSkip = isOthers && (isNextHere || wasLast);
         if (item === next || (!isOwn(item.id) && !canSkip)) break;
         // A text node goes with the letters behind it.
         isInNode = isTextNode(item);

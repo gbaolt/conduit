@@ -316,3 +316,23 @@ it('keeps text in order when it moves back from a split that crossed two others'
   await binh.undo();
   await check('a', 'b', 'cdef', 'gh');
 });
+
+it('brings text back in front of what someone else moved up beside its copy', async () => {
+  const { server, an, binh, chi, check } = await start(
+    100_000,
+    900_001,
+    500_002
+  );
+  await split(an, 0, 5);
+  await split(binh, 0, 1);
+  await split(chi!, 0, 1);
+  await cut(an, 0, 0, 2);
+  server.deliver('binh');
+  await settle();
+  server.release();
+  await check('', '', 'cde', 'f', 'gh');
+  await binh.undo();
+  await check('', 'cde', 'f', 'gh');
+  await an.undo();
+  await check('a', 'bcde', 'f', 'gh');
+});
