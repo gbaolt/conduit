@@ -458,3 +458,57 @@ it('brings text back in front of what someone else moved up beside its copy', as
   await an.undo();
   await check('a', 'bcde', 'f', 'gh');
 });
+
+describe.each([
+  [500_000, 100_001, 900_002],
+  [900_000, 100_001, 500_002],
+])('text cut from a row that three people split (%i, %i, %i)', (...ids) => {
+  it.each([
+    { at: [1, 0, 4], cutRows: ['', 'a', '', ''], rows: ['', 'a', 'bcd', 'ef'] },
+    {
+      at: [3, 0, 1],
+      cutRows: ['', 'a', 'bc', ''],
+      rows: ['', 'a', 'bc', 'def'],
+    },
+    {
+      at: [2, 1, 3],
+      cutRows: ['a', 'b', '', ''],
+      rows: ['a', 'b', 'c', 'def'],
+    },
+  ])('all comes back after splits at $at', async ({ at, cutRows, rows }) => {
+    const { server, an, binh, chi, check } = await start(...ids);
+    await split(an, 0, at[0]!);
+    await split(binh, 0, at[1]!);
+    await split(chi!, 0, at[2]!);
+    await cutRow(an, 1);
+    server.reconnect('chi');
+    await settle();
+    server.release();
+    await check(...cutRows, 'gh');
+    for (const isLast of [false, true]) {
+      await an.undo();
+      await check(...rows, 'gh');
+      await checkNewTab(server, ...rows, 'gh');
+      if (isLast) break;
+      an.undoManager.redo();
+      await check(...cutRows, 'gh');
+    }
+    for (const person of [an, binh, chi!]) await person.undo();
+    await check('abcdef', 'gh');
+  });
+
+  it('comes back without what someone else erased from it', async () => {
+    const { server, an, binh, chi, check } = await start(...ids);
+    await split(an, 0, 3);
+    await split(binh, 0, 0);
+    await split(chi!, 0, 1);
+    await cut(chi!, 1, 0, 1);
+    await cut(an, 1, 1, 3);
+    server.reconnect('chi');
+    await settle();
+    server.release();
+    await check('', 'a', 'c', 'd', 'gh');
+    await an.undo();
+    await check('', 'a', 'c', 'def', 'gh');
+  });
+});

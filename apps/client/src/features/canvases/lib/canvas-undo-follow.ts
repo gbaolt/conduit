@@ -523,11 +523,14 @@ export function createUndoFollower(
     if (isElsewhere || wasErased) return 'gone';
     // Sibling copies that a repair deleted when this letter was erased must be marked restored too,
     // or the next repair will see them as erased leaves and delete the text undo just brought back.
+    // Several paths can lead here when more than two people split the row, and each one has its own copies.
     const allPlaces = [...found.places];
     const allTrail = [...trail];
     if (index.isErased(letter)) {
-      const root = index.originsOf(letter).at(-1);
-      for (const id of (root && index.placesOf(root)?.places) || []) {
+      const siblings = index
+        .originsOf(letter)
+        .flatMap((origin) => index.placesOf(origin)?.places ?? []);
+      for (const id of siblings) {
         if (isLive(doc, id)) continue;
         if (!allPlaces.some((one) => compareIDs(one, id))) allPlaces.push(id);
         if (!allTrail.some((one) => compareIDs(one, id))) allTrail.push(id);
