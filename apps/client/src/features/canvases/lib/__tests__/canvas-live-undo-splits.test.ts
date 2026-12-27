@@ -172,7 +172,6 @@ it('keeps text typed into a row that a repair moved', async () => {
   await check('', 'CD', '', 'gh', 'AB');
 });
 
-/** Someone who opens the canvas now sees these rows too. */
 function formatsOf(person: Person) {
   return person.binding.editor.read(() =>
     $getRoot()
@@ -181,6 +180,7 @@ function formatsOf(person: Person) {
   );
 }
 
+/** Someone who opens the canvas now sees these rows too. */
 async function checkNewTab(server: Server, ...rows: string[]) {
   const late = openCanvas(server, 'dung', 777_777);
   await settle();
@@ -310,7 +310,27 @@ it('brings text back in the last row when someone split, joined and split again 
   await check('abcd', 'ef', 'gh');
 });
 
-it('keeps text in order when it moves back from a split that crossed two others', async () => {
+it('keeps an empty row instead of giving way to another empty row', async () => {
+  const { server, an, binh, chi, check } = await start(
+    900_000,
+    100_001,
+    500_002
+  );
+  await split(an, 0, 2);
+  await split(binh, 0, 1);
+  await split(chi!, 0, 1);
+  await cut(binh, 1, 0, 5);
+  server.deliver('chi');
+  await settle();
+  for (const name of ['an', 'binh', 'chi']) server.reconnect(name);
+  await settle();
+  server.release();
+  await check('a', '', '', '', 'gh');
+  await binh.undo();
+  await check('a', '', 'b', 'cdef', 'gh');
+});
+
+it("leaves text that undo restored in someone else's row there when undoing an own split", async () => {
   const { server, an, binh, chi, check } = await start(
     900_000,
     100_001,

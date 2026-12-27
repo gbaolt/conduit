@@ -97,7 +97,7 @@ export function createPlaceLog(index: MoveIndex) {
     places.near(id).find((stretch) => covers(stretch, id));
 
   return {
-    /** Call it before Yjs discards what the transaction deleted, when the index knows the moves of someone else's. */
+    /** Call before Yjs discards what the transaction deleted, and after the index has learned any remote moves in it. */
     record(transaction: Transaction) {
       const { beforeState, deleteSet } = transaction;
       time++;
@@ -114,6 +114,10 @@ export function createPlaceLog(index: MoveIndex) {
         }
         return stayed;
       };
+      const wasThereOnArrival = (one: Item) =>
+        !one.deleted || (isNew(one) && didStayOnArrival(one));
+      const wasHere = (one: Item) =>
+        !isNew(one) && (!one.deleted || isDeleted(deleteSet, one.id));
       const arrivedLeft = new Map<Item, Item | null>();
       const arrivedRight = new Map<Item, Item | null>();
       iterateDeletedStructs(transaction, deleteSet, (item) => {
@@ -123,10 +127,7 @@ export function createPlaceLog(index: MoveIndex) {
         // letters that moved on from there, which can be the ones that it is a copy of.
         const cameDeleted = isNew(item);
         if (cameDeleted && !canArrive) return;
-        const wasThere = (one: Item) =>
-          cameDeleted
-            ? !one.deleted || (isNew(one) && didStayOnArrival(one))
-            : !isNew(one) && (!one.deleted || isDeleted(deleteSet, one.id));
+        const wasThere = cameDeleted ? wasThereOnArrival : wasHere;
         const left = walkTo(
           item.left,
           'left',

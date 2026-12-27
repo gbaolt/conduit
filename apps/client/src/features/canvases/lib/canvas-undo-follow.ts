@@ -422,8 +422,8 @@ export function createUndoFollower(
   };
 
   /**
-   * Whether undo brought a letter that this person moved back in the row that someone else moved it to. The row that
-   * this person took it from does not count.
+   * Whether `back` is where undo put this person's copy `letter` in a row that someone else had moved it to. The row
+   * that this person took `letter` from does not count.
    */
   const isBackInTheirs = (letter: ID, back: ID) => {
     const row = rowNow(back);
@@ -454,8 +454,9 @@ export function createUndoFollower(
     spared = [];
     const typed: ID[] = [];
     const staying: ID[] = [];
+    // `canHold` must see rows that this step also removes through a `redone` link.
     const redone = redoneIn(step.insertions, transaction);
-    const taken = {
+    const stepWithRedone = {
       ...step,
       insertions: mergeDeleteSets([step.insertions, redone]),
     };
@@ -468,7 +469,7 @@ export function createUndoFollower(
       for (const id of trail) {
         if (!isLive(doc, id)) continue;
         const isTheirs =
-          isMoved && isBackInTheirs(letter, id) && canHold(id, taken);
+          isMoved && isBackInTheirs(letter, id) && canHold(id, stepWithRedone);
         // Yjs would go from the letter to where it is back.
         if (isTheirs) staying.push(letter, id);
         else typed.push(id);
@@ -478,7 +479,7 @@ export function createUndoFollower(
       for (const id of breakAgain(row, step, transaction)) typed.push(id);
     }
     // Without these, text that this step moves back would count as text that someone else moved. The breaks above go by
-    // where the text is now, so they come first.
+    // where the text is now, so they come first. `breakAgain` can make new `redone` links, so collect them again here.
     step.insertions = without(
       mergeDeleteSets([
         step.insertions,

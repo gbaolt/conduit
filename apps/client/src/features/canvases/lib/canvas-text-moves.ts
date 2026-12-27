@@ -274,7 +274,8 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     } else {
       onRemoteEdit(transaction);
     }
-    // An undo also tidies up what it brought back.
+    // Someone else's edit is recorded here because `record` asks the index which letters moved on, and `onRemoteEdit`
+    // is where the index learns that. For a local edit, this second call records what undo tidied up.
     places.record(transaction);
   });
 
