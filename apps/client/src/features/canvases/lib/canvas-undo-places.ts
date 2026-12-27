@@ -7,6 +7,7 @@ import {
   XmlText,
 } from 'yjs';
 
+import type { MoveIndex } from './canvas-move-index';
 import { covers, createStretchIndex } from './canvas-stretch-index';
 import {
   attributesOf,
@@ -37,6 +38,8 @@ export type Place = {
   leftEnd: RowMark | null;
   /** The same for the first letter of `right`. */
   rightStart: RowMark | null;
+  /** Whether it arrived already deleted, so this client never showed it here. */
+  cameDeleted: boolean;
   /** Counts the edits, so a later one has a higher number. */
   time: number;
 };
@@ -58,11 +61,35 @@ function markRow(
   return { letter: end === 'first' ? item.id : item.lastId, up };
 }
 
+function walkTo(
+  start: Item | null,
+  step: 'left' | 'right',
+  keep: (one: Item) => boolean,
+  memo?: Map<Item, Item | null>
+) {
+  const skipped: Item[] = [];
+  let at = start;
+  while (at) {
+    const cached = memo?.get(at);
+    if (cached !== undefined) {
+      at = cached;
+      break;
+    }
+    if (keep(at)) break;
+    skipped.push(at);
+    at = at[step];
+  }
+  if (memo) {
+    for (const one of skipped) memo.set(one, at);
+  }
+  return at;
+}
+
 /**
  * Remembers what was beside each item when it was deleted, so undo can put it back there. The deleted items around it
  * do not tell. They include letters that had left the row before the item came, and letters that went elsewhere since.
  */
-export function createPlaceLog() {
+export function createPlaceLog(index: MoveIndex) {
   const places = createStretchIndex<Place>({ steps: 0 });
   let time = 0;
 
@@ -70,19 +97,43 @@ export function createPlaceLog() {
     places.near(id).find((stretch) => covers(stretch, id));
 
   return {
-    /** Call it before Yjs discards what the transaction deleted. */
+    /** Call before Yjs discards what the transaction deleted, and after the index has learned any remote moves in it. */
     record(transaction: Transaction) {
       const { beforeState, deleteSet } = transaction;
       time++;
-      const wasThere = ({ id, deleted }: Item) =>
-        id.clock < (beforeState.get(id.client) ?? 0) &&
-        (!deleted || isDeleted(deleteSet, id));
+      // What a document held when it was opened did not arrive.
+      const canArrive = !transaction.local && beforeState.size > 0;
+      const isNew = ({ id }: Item) =>
+        id.clock >= (beforeState.get(id.client) ?? 0);
+      const stayedOnArrival = new Map<Item, boolean>();
+      const didStayOnArrival = (one: Item) => {
+        let stayed = stayedOnArrival.get(one);
+        if (stayed === undefined) {
+          stayed = index.linksFrom(one.id).length === 0;
+          stayedOnArrival.set(one, stayed);
+        }
+        return stayed;
+      };
+      const wasThereOnArrival = (one: Item) =>
+        !one.deleted || (isNew(one) && didStayOnArrival(one));
+      const wasHere = (one: Item) =>
+        !isNew(one) && (!one.deleted || isDeleted(deleteSet, one.id));
+      const arrivedLeft = new Map<Item, Item | null>();
+      const arrivedRight = new Map<Item, Item | null>();
       iterateDeletedStructs(transaction, deleteSet, (item) => {
         if (!(item instanceof Item) || item.parentSub !== null) return;
-        if (!(item.parent instanceof XmlText) || !wasThere(item)) return;
-        if (stretchOf(item.id)) return;
-        let { left, right } = item;
-        while (left && !wasThere(left)) left = left.left;
+        if (!(item.parent instanceof XmlText) || stretchOf(item.id)) return;
+        // Someone else's copy can arrive already deleted. What arrived together with it was beside it, but not the
+        // letters that moved on from there, which can be the ones that it is a copy of.
+        const cameDeleted = isNew(item);
+        if (cameDeleted && !canArrive) return;
+        const wasThere = cameDeleted ? wasThereOnArrival : wasHere;
+        const left = walkTo(
+          item.left,
+          'left',
+          wasThere,
+          cameDeleted ? arrivedLeft : undefined
+        );
         let before = left;
         while (
           before &&
@@ -91,8 +142,13 @@ export function createPlaceLog() {
           before = before.left;
         }
         const isLetter = textOf(item) !== null;
-        let next = right;
-        while (next && !wasThere(next)) next = next.right;
+        const next = walkTo(
+          item.right,
+          'right',
+          wasThere,
+          cameDeleted ? arrivedRight : undefined
+        );
+        let right = next;
         while (
           right &&
           (!wasThere(right) || (isLetter && textOf(right) === null))
@@ -118,6 +174,7 @@ export function createPlaceLog() {
             textOf(next) !== null,
           leftEnd: markRow(left, 'last', wasThere),
           rightStart: markRow(right, 'first', wasThere),
+          cameDeleted,
           time,
         });
       });

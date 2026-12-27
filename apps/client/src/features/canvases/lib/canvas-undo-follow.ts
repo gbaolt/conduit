@@ -414,6 +414,31 @@ export function createUndoFollower(
     return false;
   };
 
+  /** The row of a letter, or the one that undo made for it since. */
+  const rowNow = (id: ID) => {
+    let item = rowOf(doc, id)?._item;
+    while (item?.redone) item = getItem(doc.store, item.redone) as Item;
+    return item;
+  };
+
+  /**
+   * Whether `back` is where undo put this person's copy `letter` in a row that someone else had moved it to. The row
+   * that this person took `letter` from does not count.
+   */
+  const isBackInTheirs = (letter: ID, back: ID) => {
+    const row = rowNow(back);
+    if (!index.isRestored(back) || row === rowNow(letter)) return false;
+    const before = index.ancestorsOf(letter);
+    return index
+      .ancestorsOf(back)
+      .some(
+        (id) =>
+          id.client !== doc.clientID &&
+          rowNow(id) === row &&
+          !before.some((one) => compareIDs(one, id))
+      );
+  };
+
   /**
    * Adds to a step where the letters that it takes back are now, and makes the row breaks again that it brings back.
    * Returns the letters that came back with those breaks.
@@ -428,22 +453,40 @@ export function createUndoFollower(
     restoring = [];
     spared = [];
     const typed: ID[] = [];
+    const staying: ID[] = [];
+    // `canHold` must see rows that this step also removes through a `redone` link.
+    const redone = redoneIn(step.insertions, transaction);
+    const stepWithRedone = {
+      ...step,
+      insertions: mergeDeleteSets([step.insertions, redone]),
+    };
     for (const letter of movedIn(step.insertions)) {
+      const isMoved = index.isCopy(letter);
       // Text that this step only moved stays with someone else who moved it on.
-      const trail = index.isCopy(letter)
+      const trail = isMoved
         ? sameAs(letter)
         : (index.placesOf(letter)?.trail ?? []);
-      for (const id of trail) if (isLive(doc, id)) typed.push(id);
+      for (const id of trail) {
+        if (!isLive(doc, id)) continue;
+        const isTheirs =
+          isMoved && isBackInTheirs(letter, id) && canHold(id, stepWithRedone);
+        // Yjs would go from the letter to where it is back.
+        if (isTheirs) staying.push(letter, id);
+        else typed.push(id);
+      }
     }
     for (const row of rowsIn(step, transaction)) {
       for (const id of breakAgain(row, step, transaction)) typed.push(id);
     }
     // Without these, text that this step moves back would count as text that someone else moved. The breaks above go by
-    // where the text is now, so they come first.
-    step.insertions = mergeDeleteSets([
-      step.insertions,
-      redoneIn(step.insertions, transaction),
-    ]);
+    // where the text is now, so they come first. `breakAgain` can make new `redone` links, so collect them again here.
+    step.insertions = without(
+      mergeDeleteSets([
+        step.insertions,
+        redoneIn(step.insertions, transaction),
+      ]),
+      idsOf(staying)
+    );
     // The rest of a row goes to the last one that took letters out of it.
     restoring.reverse();
     const isBack = new Set(restoring.map(({ letter }) => keyOf(letter)));
@@ -451,6 +494,34 @@ export function createUndoFollower(
       step.insertions = mergeDeleteSets([step.insertions, idsOf(typed)]);
     }
     return isBack;
+  };
+
+  /**
+   * The latest row among `ids` and `letter`. Starts from `letter`, so it can return `letter` even when `ids` is not
+   * empty.
+   */
+  const lastOf = (ids: ID[], letter: ID) =>
+    ids.reduce<ID>(
+      (last, id) => (index.compareRows(id, last) > 0 ? id : last),
+      letter
+    );
+
+  const wasSeen = (id: ID) => places.find(id)?.cameDeleted === false;
+
+  const isEmptyRow = (id: ID) => rowOf(doc, id)?.length === 0;
+
+  /** Which of these ends tells where the letter goes. */
+  const choosePlace = (letter: ID, ends: ID[], isMoving: boolean) => {
+    const last = lastOf(ends, letter);
+    if (wasSeen(last)) return last;
+    // To move live text back, use the original's neighbors.
+    if (isMoving) return letter;
+    // Two people who split at the same letter each made a row for it. The blank one of someone else can be behind
+    // text that followed the letter.
+    const beside = ends.filter((id) => wasSeen(id) && !isEmptyRow(id));
+    return isEmptyRow(last) && beside.length > 0
+      ? lastOf(beside, letter)
+      : last;
   };
 
   /**
@@ -481,11 +552,14 @@ export function createUndoFollower(
     if (isElsewhere || wasErased) return 'gone';
     // Sibling copies that a repair deleted when this letter was erased must be marked restored too,
     // or the next repair will see them as erased leaves and delete the text undo just brought back.
+    // Several paths can lead here when more than two people split the row, and each one has its own copies.
     const allPlaces = [...found.places];
     const allTrail = [...trail];
     if (index.isErased(letter)) {
-      const root = index.originsOf(letter).at(-1);
-      for (const id of (root && index.placesOf(root)?.places) || []) {
+      const siblings = index
+        .originsOf(letter)
+        .flatMap((origin) => index.placesOf(origin)?.places ?? []);
+      for (const id of siblings) {
         if (isLive(doc, id)) continue;
         if (!allPlaces.some((one) => compareIDs(one, id))) allPlaces.push(id);
         if (!allTrail.some((one) => compareIDs(one, id))) allTrail.push(id);
@@ -508,17 +582,18 @@ export function createUndoFollower(
     const others = allTrail.filter(
       (id) => !isOwn(id) && canHold(id, step) && !hasLeft(id) && !movedInRow(id)
     );
-    const place = others
-      .filter(
-        (id) =>
-          !index
-            .linksFrom(id)
-            .some((to) => others.some((one) => compareIDs(one, to)))
-      )
-      .reduce<ID>(
-        (last, id) => (index.compareRows(id, last) > 0 ? id : last),
-        letter
-      );
+    // The way there can lead through a row that is gone by now.
+    const hasMovedOn = (id: ID) =>
+      index
+        .placesOf(id)
+        ?.trail.slice(1)
+        .some((to) => others.some((one) => compareIDs(one, to)));
+    const ends = others.filter((id) => !hasMovedOn(id));
+    const place = choosePlace(
+      letter,
+      ends,
+      allPlaces.some((id) => isLive(doc, id))
+    );
     if (
       !compareIDs(place, letter) &&
       comesBack(place) &&
@@ -526,13 +601,7 @@ export function createUndoFollower(
     ) {
       return 'gone';
     }
-    // A copy can arrive already deleted. To move live text back, use the original's neighbors then.
-    const moving = allPlaces.some((id) => isLive(doc, id));
-    return {
-      letter,
-      place: moving && !places.find(place) ? letter : place,
-      places: allPlaces,
-    };
+    return { letter, place, places: allPlaces };
   };
 
   /** Leaves these letters out of what a step brings back. */
