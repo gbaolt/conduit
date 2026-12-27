@@ -191,7 +191,7 @@ export function createMoveIndex(doc: Doc) {
   /** Every place a letter was at before, the last one first. */
   const originsOf = (letter: ID) => trace(letter, [movesTo]);
 
-  /** Every place a letter was at before, including through `restored` links, for crossing detection. */
+  /** Every place a letter was at before, also those that undo brought it back from. */
   const ancestorsOf = (letter: ID) => trace(letter, [movesTo, restoredFrom]);
 
   /** How many more edits may move a copy that a crossing left behind. */
@@ -377,6 +377,7 @@ export function createMoveIndex(doc: Doc) {
     linksFrom,
     returnsOf,
     originsOf,
+    ancestorsOf,
     placesOf,
     compareRows,
     isErased,

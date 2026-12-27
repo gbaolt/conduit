@@ -24,6 +24,7 @@ import {
   attributesOf,
   hasSameAttributes,
   idAt,
+  isLive,
   isTextNode,
   keyOf,
   PLAIN_TEXT,
@@ -245,38 +246,51 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
       return behindNear;
     };
 
+    const isStillThere = ({ letter, length }: Piece) =>
+      Array.from({ length }, (_, i) => index.placesOf(idAt(letter, i))).some(
+        (found) => found?.places.some((id) => isLive(doc, id))
+      );
+
     const findSpot = (piece: Piece) => {
       const { item, place, letter, where } = piece;
-      const isLetter = textOf(item) !== null;
-      const spots = isLetter
-        ? [place, ...index.originsOf(place), letter]
-        : [place];
       const at = (left: Item | null, row: XmlText) => ({
         left: findPlace(left, row, piece),
         row,
       });
-      for (const spot of spots) {
-        for (const { id, end } of leftOf(spot)) {
-          const now = findNow(id, end);
-          if (!now) continue;
-          const left = getItemCleanEnd(transaction, doc.store, now) as Item;
-          return at(left, left.parent as XmlText);
+      /** Behind what was in front of the first of these places that still has something there, or in its row. */
+      const findBehind = (spots: ID[]) => {
+        for (const spot of spots) {
+          for (const { id, end } of leftOf(spot)) {
+            const now = findNow(id, end);
+            if (!now) continue;
+            const left = getItemCleanEnd(transaction, doc.store, now) as Item;
+            return at(left, left.parent as XmlText);
+          }
+          const row = rowOf(doc, spot);
+          if (!row) continue;
+          if (!row._item) return at(null, row);
+          const now = getItem(doc.store, lastCopy(row._item.id));
+          if (now instanceof Item && isThere(now) && isInRow(now)) {
+            return at(null, rowIn(now)!);
+          }
         }
-        const row = rowOf(doc, spot);
-        if (!row) continue;
-        if (!row._item) return at(null, row);
-        const now = getItem(doc.store, lastCopy(row._item.id));
-        if (now instanceof Item && isThere(now) && isInRow(now)) {
-          return at(null, rowIn(now)!);
-        }
-      }
-      if (!isLetter) return null;
+        return null;
+      };
+      if (textOf(item) === null) return findBehind([place]);
+      const spot = findBehind([place, ...index.originsOf(place), letter]);
+      if (spot) return spot;
       let right: ID | null = null;
       for (let id = where.right; id && !right; ) {
         right = findNow(id, null);
         id = places.find(id)?.right ?? null;
       }
-      if (!right) return null;
+      if (!right) {
+        // An earlier undo can have brought the text to a row that is gone by now. Where it was before that comes last,
+        // since what is beside those places can have moved on. Text that is still there stays where it is.
+        return isStillThere(piece)
+          ? null
+          : findBehind(index.ancestorsOf(place));
+      }
       const { left, parent } = getItemCleanStart(transaction, right);
       return { left, row: parent as XmlText };
     };

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { $getRoot } from 'lexical';
+import { $getRoot, $isElementNode } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
 import { createServer, openCanvas, settle } from './canvas-editors';
@@ -36,6 +36,18 @@ async function split(person: Person, row: number, at: number) {
   if (at === 0) await person.selectRow(row);
   else person.caret(row, at);
   await person.enter();
+  await settle();
+}
+
+async function cutRow(person: Person, row: number) {
+  person.undoManager.stopCapturing();
+  person.binding.editor.update(
+    () => {
+      const node = $getRoot().getChildAtIndex(row);
+      if ($isElementNode(node)) node.clear();
+    },
+    { discrete: true }
+  );
   await settle();
 }
 
@@ -161,6 +173,14 @@ it('keeps text typed into a row that a repair moved', async () => {
 });
 
 /** Someone who opens the canvas now sees these rows too. */
+function formatsOf(person: Person) {
+  return person.binding.editor.read(() =>
+    $getRoot()
+      .getAllTextNodes()
+      .map((node) => [node.getTextContent(), node.hasFormat('bold')])
+  );
+}
+
 async function checkNewTab(server: Server, ...rows: string[]) {
   const late = openCanvas(server, 'dung', 777_777);
   await settle();
@@ -218,12 +238,7 @@ describe.each([
     await settle();
     await an.undo();
     await check('', 'abcdef', 'gh');
-    const isBold = binh.binding.editor.read(() =>
-      $getRoot()
-        .getAllTextNodes()
-        .map((node) => [node.getTextContent(), node.hasFormat('bold')])
-    );
-    expect(isBold).toEqual([
+    expect(formatsOf(binh)).toEqual([
       ['ab', true],
       ['cdef', false],
       ['gh', false],
@@ -315,6 +330,91 @@ it('keeps text in order when it moves back from a split that crossed two others'
   await check('a', 'b', 'cdef', '', 'gh');
   await binh.undo();
   await check('a', 'b', 'cdef', 'gh');
+});
+
+describe.each([
+  [100_000, 900_001],
+  [900_000, 100_001],
+])('text that undo brought to a row that is gone (%i, %i)', (...ids) => {
+  it('comes back when the split goes away', async () => {
+    const { server, an, binh, check } = await start(...ids);
+    await split(an, 0, 3);
+    await cut(binh, 0, 0, 6);
+    server.release();
+    await check('', '', 'gh');
+    await binh.undo();
+    await check('abc', 'def', 'gh');
+    binh.undoManager.redo();
+    await check('', '', 'gh');
+    await an.undo();
+    await check('', 'gh');
+    await binh.undo();
+    await check('abcdef', 'gh');
+    binh.undoManager.redo();
+    await check('', 'gh');
+    await binh.undo();
+    await check('abcdef', 'gh');
+    await checkNewTab(server, 'abcdef', 'gh');
+  });
+
+  it('comes back with its format', async () => {
+    const { server, an, binh, check } = await start(...ids);
+    server.release();
+    await settle();
+    await an.boldStart();
+    server.hold();
+    await split(an, 0, 1);
+    await cutRow(binh, 0);
+    server.release();
+    await check('', '', 'gh');
+    await binh.undo();
+    await check('a', 'bcdef', 'gh');
+    binh.undoManager.redo();
+    await check('', '', 'gh');
+    await an.undo();
+    await check('', 'gh');
+    await binh.undo();
+    await check('abcdef', 'gh');
+    expect(formatsOf(an)).toEqual([
+      ['ab', true],
+      ['cdef', false],
+      ['gh', false],
+    ]);
+  });
+
+  it('comes back without what someone else erased from it', async () => {
+    const { server, an, binh, chi, check } = await start(...ids, 500_002);
+    await split(an, 0, 3);
+    await cut(binh, 0, 0, 6);
+    server.release();
+    await settle();
+    await binh.undo();
+    await cut(chi!, 1, 1, 2);
+    await check('abc', 'df', 'gh');
+    binh.undoManager.redo();
+    await settle();
+    await an.undo();
+    await check('', 'gh');
+    await binh.undo();
+    await check('abcdf', 'gh');
+  });
+});
+
+it('leaves live text in its row when undo finds only an older place for it', async () => {
+  const { server, an, binh, check } = await start(900_000, 100_001);
+  await split(an, 1, 0);
+  await split(binh, 1, 0);
+  await cut(an, 1, 0, 2);
+  server.release();
+  await check('abcdef', '', '', '');
+  await an.undo();
+  await check('abcdef', '', '', 'gh');
+  await split(binh, 3, 0);
+  await check('abcdef', '', '', '', 'gh');
+  await an.undo();
+  await check('abcdef', '', '', 'gh');
+  await binh.undo();
+  await check('abcdef', '', 'gh');
 });
 
 it('brings text back in front of what someone else moved up beside its copy', async () => {
