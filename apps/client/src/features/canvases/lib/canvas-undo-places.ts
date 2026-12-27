@@ -61,6 +61,30 @@ function markRow(
   return { letter: end === 'first' ? item.id : item.lastId, up };
 }
 
+function walkTo(
+  start: Item | null,
+  step: 'left' | 'right',
+  keep: (one: Item) => boolean,
+  memo?: Map<Item, Item | null>
+) {
+  const skipped: Item[] = [];
+  let at = start;
+  while (at) {
+    const cached = memo?.get(at);
+    if (cached !== undefined) {
+      at = cached;
+      break;
+    }
+    if (keep(at)) break;
+    skipped.push(at);
+    at = at[step];
+  }
+  if (memo) {
+    for (const one of skipped) memo.set(one, at);
+  }
+  return at;
+}
+
 /**
  * Remembers what was beside each item when it was deleted, so undo can put it back there. The deleted items around it
  * do not tell. They include letters that had left the row before the item came, and letters that went elsewhere since.
@@ -81,6 +105,17 @@ export function createPlaceLog(index: MoveIndex) {
       const canArrive = !transaction.local && beforeState.size > 0;
       const isNew = ({ id }: Item) =>
         id.clock >= (beforeState.get(id.client) ?? 0);
+      const stayedOnArrival = new Map<Item, boolean>();
+      const didStayOnArrival = (one: Item) => {
+        let stayed = stayedOnArrival.get(one);
+        if (stayed === undefined) {
+          stayed = index.linksFrom(one.id).length === 0;
+          stayedOnArrival.set(one, stayed);
+        }
+        return stayed;
+      };
+      const arrivedLeft = new Map<Item, Item | null>();
+      const arrivedRight = new Map<Item, Item | null>();
       iterateDeletedStructs(transaction, deleteSet, (item) => {
         if (!(item instanceof Item) || item.parentSub !== null) return;
         if (!(item.parent instanceof XmlText) || stretchOf(item.id)) return;
@@ -90,11 +125,14 @@ export function createPlaceLog(index: MoveIndex) {
         if (cameDeleted && !canArrive) return;
         const wasThere = (one: Item) =>
           cameDeleted
-            ? !one.deleted ||
-              (isNew(one) && index.linksFrom(one.id).length === 0)
+            ? !one.deleted || (isNew(one) && didStayOnArrival(one))
             : !isNew(one) && (!one.deleted || isDeleted(deleteSet, one.id));
-        let { left, right } = item;
-        while (left && !wasThere(left)) left = left.left;
+        const left = walkTo(
+          item.left,
+          'left',
+          wasThere,
+          cameDeleted ? arrivedLeft : undefined
+        );
         let before = left;
         while (
           before &&
@@ -103,8 +141,13 @@ export function createPlaceLog(index: MoveIndex) {
           before = before.left;
         }
         const isLetter = textOf(item) !== null;
-        let next = right;
-        while (next && !wasThere(next)) next = next.right;
+        const next = walkTo(
+          item.right,
+          'right',
+          wasThere,
+          cameDeleted ? arrivedRight : undefined
+        );
+        let right = next;
         while (
           right &&
           (!wasThere(right) || (isLetter && textOf(right) === null))
