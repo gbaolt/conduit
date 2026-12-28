@@ -82,14 +82,31 @@ const roomMessage = (layer) =>
 
 const scope = (path) => [path, `${path}/**`];
 
+// Matches these paths and what is below them, by `@/` alias or by a relative path of any depth.
+const reaching = (...paths) =>
+  `^(?:@|\\.{1,2})/(?:.*/)?(?:${paths.join('|')})(?:/|$)`;
+
 const orpc = {
-  group: ['@/lib/orpc'],
+  regex: reaching('lib/orpc'),
   message: 'Reach the API through a query or hook in services/<domain>/.',
 };
 
 const authClient = {
-  group: ['@/services/auth/client'],
+  regex: reaching('services/auth/client'),
   message: 'Call auth through a hook in services/auth/hooks.ts.',
+};
+
+// The editor never reaches app data, so it can move to a package once a second app needs it.
+const editorAppCode = {
+  regex: reaching('features', 'services'),
+  message:
+    'components/editor/ sits below features/ and services/. Pass the data or the component in from the caller.',
+};
+
+const editorBlocks = {
+  regex: reaching('blocks'),
+  message:
+    'editor/core is what the composer and canvases share, and editor/blocks is canvas only. Move what both need into editor/core.',
 };
 
 function featureRules(feature) {
@@ -144,23 +161,45 @@ const throwingFetch = {
     'fetchQuery throws when the API refuses (a 429, a deploy, a 5xx), and a server render that throws loses the whole page. Chain .catch() and render without the data, or load it in the browser with useQuery.',
 };
 
-const restrict = (files, patterns) => ({
-  files,
-  rules: {
-    'no-restricted-imports': [
-      'error',
-      { patterns: [...patterns, retiredUiImports], paths: [searchParams] },
-    ],
-  },
-});
+// Entry files sit at `editor/core/<name>` and `editor/blocks/<name>`, and everything below them is internal.
+const editorInternals = {
+  regex: reaching('editor/(?:core|blocks)/[^/]+/[^/]+'),
+  message:
+    'Import the editor through an entry file: editor/core/<name> or editor/blocks/<name>. Export what is missing from there.',
+};
+
+const restrict = (files, patterns, dynamicPatterns = patterns) => {
+  const optionsFor = (group) => ({
+    patterns: [...group, retiredUiImports],
+    paths: [searchParams],
+  });
+  return {
+    files,
+    plugins: { conduit },
+    rules: {
+      'no-restricted-imports': ['error', optionsFor(patterns)],
+      'conduit/no-restricted-dynamic-imports': [
+        'error',
+        optionsFor(dynamicPatterns),
+      ],
+    },
+  };
+};
 
 /** @type {import("eslint").Linter.Config[]} */
 export default [
   ...nextJsConfig,
   restrict(
     ['src/app/**', 'src/components/**', 'src/hooks/**'],
-    [orpc, authClient]
+    [orpc, authClient, editorInternals]
   ),
+  // These replace the rule above for the editor. `editorAppCode` already covers `authClient`.
+  restrict(['src/components/editor/**'], [orpc, editorAppCode]),
+  restrict(
+    ['src/components/editor/core/**'],
+    [orpc, editorAppCode, editorBlocks]
+  ),
+  restrict(['src/lib/**'], [editorInternals]),
   {
     files: ['src/**/*.ts'],
     ignores: ['src/**/__tests__/**'],
@@ -179,11 +218,20 @@ export default [
       ],
     },
   },
-  ...Object.keys(featureDeps).map((feature) =>
-    restrict([`src/features/${feature}/**`], featureRules(feature))
-  ),
+  ...Object.keys(featureDeps).map((feature) => {
+    const patterns = [...featureRules(feature), editorInternals];
+    return restrict(
+      [`src/features/${feature}/**`],
+      patterns,
+      // A test reads its own mock of the client with `await import('@/lib/orpc')`.
+      patterns.filter((pattern) => pattern !== orpc)
+    );
+  }),
   ...services.map((service) =>
-    restrict([`src/services/${service}/**`], serviceRules(service))
+    restrict(
+      [`src/services/${service}/**`],
+      [...serviceRules(service), editorInternals]
+    )
   ),
   {
     files: ['src/features/**/components/**/*.tsx', 'src/components/**/*.tsx'],

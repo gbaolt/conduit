@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import { builtinRules } from 'eslint/use-at-your-own-risk';
+
 const pascal = (kebab) =>
   kebab.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
 
@@ -51,4 +53,29 @@ export const familyPrefix = {
   },
 };
 
-export default { rules: { 'family-prefix': familyPrefix } };
+const noRestrictedImports = builtinRules.get('no-restricted-imports');
+
+/**
+ * `no-restricted-imports` skips `import('…')`, so this runs it there with the same options.
+ *
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const noRestrictedDynamicImports = {
+  meta: noRestrictedImports.meta,
+  create(context) {
+    const { ImportDeclaration: check } = noRestrictedImports.create(context);
+    return {
+      ImportExpression(node) {
+        if (typeof node.source.value !== 'string') return;
+        check?.({ ...node, type: 'ImportDeclaration', specifiers: [] });
+      },
+    };
+  },
+};
+
+export default {
+  rules: {
+    'family-prefix': familyPrefix,
+    'no-restricted-dynamic-imports': noRestrictedDynamicImports,
+  },
+};

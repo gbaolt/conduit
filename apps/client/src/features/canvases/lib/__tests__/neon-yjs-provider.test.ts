@@ -1,12 +1,13 @@
 import {
   type AppendCanvasYjsInput,
+  CANVAS_YJS_SEED_MAX_BYTES,
   CANVAS_YJS_UPDATE_MAX_BYTES,
   type LiveStream,
 } from '@conduit/contract';
 import { ORPCError } from '@orpc/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness';
-import { applyUpdate, Doc, encodeStateAsUpdate } from 'yjs';
+import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector } from 'yjs';
 
 import type {
   LiveStatus,
@@ -56,6 +57,12 @@ const row = (rowId: string, update: Uint8Array) => ({
   row: { id: rowId, clientId: '1', update } as Record<string, unknown>,
 });
 
+const upsert = (rowId: string, update: Uint8Array): RawLiveUpdate => ({
+  type: 'changes',
+  changes: [{ type: 'upsert', rowId, row: row(rowId, update).row }],
+  batch: { txids: ['1'] },
+});
+
 const never = () => new Promise<never>(() => undefined);
 
 function setup({
@@ -78,6 +85,7 @@ function setup({
   };
   const onSeedRejected = vi.fn();
   const onDenied = vi.fn();
+  const onEditorError = vi.fn();
   const provider = createNeonYjsProvider({
     canvasId: 'c1',
     doc,
@@ -90,6 +98,7 @@ function setup({
     },
     onSeedRejected,
     onDenied,
+    onEditorError,
   });
   const onSync = vi.fn();
   provider.on('sync', onSync);
@@ -123,6 +132,7 @@ function setup({
     onSync,
     onSeedRejected,
     onDenied,
+    onEditorError,
     statuses,
     appended,
   };
@@ -141,7 +151,7 @@ afterEach(() => {
 });
 
 describe('createNeonYjsProvider', () => {
-  it('applies the compacted state, then every row of the first result, then announces sync', async () => {
+  it('applies the compacted state together with the rows of the first result, then announces sync', async () => {
     const first = edit([], 'hello');
     const second = edit([first], ' world');
     const { doc, provider, yjsStream, onSync } = setup({
@@ -151,7 +161,7 @@ describe('createNeonYjsProvider', () => {
     provider.connect();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(text(doc)).toBe('hello');
+    expect(text(doc)).toBe('');
     expect(yjsStream().stream).toEqual({
       kind: 'canvasYjs',
       canvasId: 'c1',
@@ -162,6 +172,120 @@ describe('createNeonYjsProvider', () => {
     yjsStream().onUpdate({ type: 'rows', rows: [row('r1', second)] });
     expect(text(doc)).toBe('hello world');
     expect(onSync).toHaveBeenCalledWith(true);
+  });
+
+  it('shows the whole canvas when its rows arrive out of order', async () => {
+    const updates: Uint8Array[] = [];
+    for (const [letter, writer] of Object.entries({
+      a: 2,
+      b: 1,
+      c: 2,
+      d: 2,
+      e: 1,
+      f: 1,
+    })) {
+      const other = new Doc();
+      for (const update of updates) applyUpdate(other, update);
+      other.clientID = writer;
+      other.once('update', (update: Uint8Array) => updates.push(update));
+      other.getText('t').insert(other.getText('t').length, letter);
+    }
+    const { doc, provider, yjsStream } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Yjs alone stops after "ab" in this order, although it has every update.
+    const rows = [2, 5, 3, 0, 1, 4].map((i) => row(String(i + 8), updates[i]!));
+    yjsStream().onUpdate({ type: 'rows', rows });
+    expect(text(doc)).toBe('abcdef');
+  });
+
+  it('skips a row it cannot decode and applies the ones after it', async () => {
+    const { doc, provider, yjsStream, onEditorError } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    yjsStream().onUpdate({
+      type: 'rows',
+      rows: [
+        row('r1', Uint8Array.from([255, 255, 255])),
+        row('r2', edit([], 'a')),
+      ],
+    });
+    expect(text(doc)).toBe('a');
+    expect(onEditorError).not.toHaveBeenCalled();
+  });
+
+  it('reports an editor that fails on a remote edit and gives it no later one', async () => {
+    const first = edit([], 'a');
+    const { doc, provider, yjsStream, onEditorError } = setup();
+    const failure = new Error('editor failed');
+    doc.getText('t').observe(() => {
+      throw failure;
+    });
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
+    expect(onEditorError).toHaveBeenCalledExactlyOnceWith(failure);
+
+    yjsStream().onUpdate({
+      type: 'changes',
+      changes: [
+        { type: 'upsert', rowId: 'r2', row: row('r2', edit([first], 'b')).row },
+      ],
+      batch: { txids: ['1'] },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('a');
+    expect(onEditorError).toHaveBeenCalledOnce();
+  });
+
+  it('reports an editor whose repairs never settle and gives it no later edit', async () => {
+    const peer = new Doc();
+    const letters = 'abcdefghijklmnopqrst';
+    peer.getText('t').insert(0, letters);
+    const opened = encodeStateAsUpdate(peer);
+    // Each move takes the first letter to another place, so each one crosses the moves before it.
+    const crossings = Array.from(letters.slice(1), (_, i) => {
+      const before = encodeStateVector(peer);
+      const move = ['move', peer.clientID, 0, peer.clientID, i + 1, 1];
+      peer.getArray('moves').push([move]);
+      return encodeStateAsUpdate(peer, before);
+    });
+    const later = edit([opened, ...crossings], '!');
+
+    const { doc, provider, yjsStream, onEditorError } = setup();
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', opened)] });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const push = async (rowId: string, updates: Uint8Array[]) => {
+      yjsStream().onUpdate({
+        type: 'changes',
+        changes: updates.map((update, i) => ({
+          type: 'upsert' as const,
+          rowId: `${rowId}-${i}`,
+          row: row(`${rowId}-${i}`, update).row,
+        })),
+        batch: { txids: ['1'] },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const started = crossings.splice(0, 2);
+    // The provider applies edits with itself as the origin, so any other origin is a repair.
+    doc.on('update', (_update, origin) => {
+      if (origin === provider || origin === 'crossing') return;
+      const next = crossings.shift();
+      if (next) applyUpdate(doc, next, 'crossing');
+    });
+    await push('r2', started);
+    expect(onEditorError).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
+
+    await push('r3', [later]);
+    expect(text(doc)).not.toContain('!');
+    expect(onEditorError).toHaveBeenCalledOnce();
   });
 
   it('applies an upserted row and ignores a removed one', async () => {
@@ -177,6 +301,7 @@ describe('createNeonYjsProvider', () => {
       changes: [{ type: 'upsert', rowId: 'r2', row: row('r2', second).row }],
       batch: { txids: ['1'] },
     });
+    await vi.advanceTimersByTimeAsync(0);
     expect(text(doc)).toBe('ab');
 
     yjsStream().onUpdate({
@@ -211,6 +336,7 @@ describe('createNeonYjsProvider', () => {
   it('retries a failed state refetch and reports connected only once it applies', async () => {
     const first = edit([], 'a');
     const folded = edit([first], 'b');
+    const later = edit([first, folded], 'c');
     const { doc, provider, api, yjsStream, open } = setup();
     await open();
     expect(provider.getStatus()).toBe('connected');
@@ -223,22 +349,104 @@ describe('createNeonYjsProvider', () => {
       });
     yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(text(doc)).toBe('a');
-    expect(provider.getStatus()).not.toBe('connected');
+    yjsStream().onUpdate(upsert('r3', later));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('');
+    expect(provider.getStatus()).toBe('disconnected');
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(api.openYjs).toHaveBeenCalledTimes(2);
-    expect(text(doc)).toBe('ab');
+    expect(text(doc)).toBe('abc');
     expect(provider.getStatus()).toBe('connected');
   });
 
+  it('announces sync only once a stale opening shows the state and the rows that waited for it', async () => {
+    const first = edit([], 'a');
+    const pruned = edit([first], 'b');
+    const kept = edit([first, pruned], 'c');
+    const live = edit([first, pruned, kept], 'd');
+    const { doc, provider, api, yjsStream } = setup({
+      checkpoint: { yjsState: toBase64(first), yjsWatermark: '1' },
+      checkpointAge: RETENTION_MS,
+    });
+    api.openYjs.mockResolvedValueOnce({
+      yjsState: stateOf(first, pruned),
+      yjsWatermark: '2',
+    });
+    const seenAtSync: string[] = [];
+    provider.on('sync', () => seenAtSync.push(text(doc)));
+    provider.connect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r3', kept)] });
+    yjsStream().onUpdate(upsert('r4', live));
+    expect(text(doc)).toBe('');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seenAtSync).toEqual(['abcd']);
+  });
+
+  it('waits for the last state when another full result arrives during a refetch', async () => {
+    const first = edit([], 'a');
+    const pruned = edit([first], 'b');
+    const kept = edit([first, pruned], 'c');
+    const { doc, api, yjsStream, open } = setup();
+    await open();
+
+    const answers: ((state: CanvasYjsCheckpoint) => void)[] = [];
+    api.openYjs.mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve))
+    );
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r3', kept)] });
+    answers[0]!({ yjsState: stateOf(first), yjsWatermark: '1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('');
+
+    answers[1]!({ yjsState: stateOf(first, pruned), yjsWatermark: '2' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('abc');
+  });
+
+  it('sends local edits while other people’s wait for the state', async () => {
+    const { doc, api, yjsStream, open, appended } = setup();
+    await open();
+    api.openYjs.mockImplementation(never);
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', edit([], 'a'))] });
+
+    doc.getText('t').insert(0, 'typed');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(text(doc)).toBe('typed');
+    expect(appended()).toHaveLength(1);
+  });
+
+  it('applies nothing that waited for the state after it disconnects', async () => {
+    const first = edit([], 'a');
+    const { doc, provider, api, yjsStream, open } = setup();
+    await open();
+    let answer!: (state: CanvasYjsCheckpoint) => void;
+    api.openYjs.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', first)] });
+    provider.disconnect();
+    answer({ yjsState: stateOf(first), yjsWatermark: '1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('');
+  });
+
   it('stops refetching and reports why when the server refuses the state', async () => {
-    const { provider, api, yjsStream, open, onDenied } = setup();
+    const { doc, provider, api, yjsStream, open, onDenied } = setup();
     await open();
 
     api.openYjs.mockRejectedValue(new ORPCError('NOT_FOUND'));
-    yjsStream().onUpdate({ type: 'rows', rows: [] });
+    yjsStream().onUpdate({ type: 'rows', rows: [row('r1', edit([], 'a'))] });
     await vi.advanceTimersByTimeAsync(30_000);
+    yjsStream().onUpdate(upsert('r2', edit([], 'b')));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(doc)).toBe('');
 
     expect(api.openYjs).toHaveBeenCalledTimes(1);
     expect(onDenied).toHaveBeenCalledWith(
@@ -333,17 +541,48 @@ describe('createNeonYjsProvider', () => {
     expect(onDenied).toHaveBeenCalledWith(reason);
   });
 
-  it('refuses an edit larger than the server takes instead of sending it', async () => {
+  it('refuses a value that is too large and has no place to cut, instead of sending it', async () => {
     const { doc, appended, open, onDenied } = setup();
     await open();
 
-    doc.getText('t').insert(0, 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES + 1));
+    doc.getMap('m').set('k', 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES + 1));
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(appended()).toHaveLength(0);
     expect(onDenied).toHaveBeenCalledWith(
       'An edit is too large to save. Reload to keep editing.'
     );
+  });
+
+  it('sends a seed larger than an edit can be in one piece, and the edits after it', async () => {
+    const { doc, provider, appended, open, onDenied } = setup();
+    await open();
+
+    const text = 'x'.repeat(CANVAS_YJS_UPDATE_MAX_BYTES + 1);
+    provider.seed(() => doc.getText('t').insert(0, text));
+    await vi.advanceTimersByTimeAsync(50);
+    doc.getText('t').insert(0, 'typed');
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(appended().map(({ seed }) => seed)).toEqual([true, undefined]);
+    const seeded = new Doc();
+    applyUpdate(seeded, Buffer.from(appended()[0]!.update, 'base64'));
+    expect(seeded.getText('t').length).toBe(text.length);
+    expect(onDenied).not.toHaveBeenCalled();
+  });
+
+  it('refuses a seed too large for one request instead of sending a part of it', async () => {
+    const { doc, provider, appended, open, onDenied } = setup();
+    await open();
+
+    const text = 'x'.repeat(CANVAS_YJS_SEED_MAX_BYTES + 1);
+    provider.seed(() => doc.getText('t').insert(0, text));
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(appended()).toHaveLength(0);
+    expect(onDenied.mock.calls).toEqual([
+      ['This canvas is too large to edit.'],
+    ]);
   });
 
   it('sends nothing for a viewer', async () => {

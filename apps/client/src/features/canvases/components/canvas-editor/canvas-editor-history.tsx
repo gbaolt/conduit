@@ -36,7 +36,7 @@ const CanvasSaveVersionDialog = dynamic(
 /** The History panel, the version it previews in place of the live document, and the save-version dialog. */
 export function CanvasEditorHistory({
   canvas,
-  canRestore,
+  editable,
   fallback,
   open,
   onOpenChange,
@@ -47,7 +47,8 @@ export function CanvasEditorHistory({
   onSavingVersionChange,
 }: {
   canvas: CanvasDocument;
-  canRestore: boolean;
+  /** False while the editor may lack other people's edits, which no version should be made from. */
+  editable: boolean;
   fallback: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -68,7 +69,7 @@ export function CanvasEditorHistory({
           canvasId={canvas.id}
           versionId={previewId}
           editor={editor}
-          canRestore={canRestore}
+          canRestore={editable}
           fallback={fallback}
           onExit={() => onPreview(null)}
           onRestored={() => onPreview(null)}
@@ -90,6 +91,7 @@ export function CanvasEditorHistory({
       {canvas.access.edit && saveVersionOpened && (
         <CanvasSaveVersionDialog
           canvasId={canvas.id}
+          canSave={editable}
           open={savingVersion}
           onOpenChange={onSavingVersionChange}
         />

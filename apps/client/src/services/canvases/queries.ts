@@ -56,7 +56,15 @@ export const canvasYjsOpeningQuery = (canvasId: string, openingId?: string) => {
   const baseKey = orpc.canvases.openYjs.key({ input: { canvasId } });
   return queryOptions({
     queryKey: openingId ? ([...baseKey, openingId] as const) : baseKey,
-    queryFn: ({ signal }) => client.canvases.openYjs({ canvasId }, { signal }),
+    queryFn: async ({ signal }) => {
+      // Taken before the request, so a slow response never makes the checkpoint look fresher than it is.
+      const readAt = Date.now();
+      const state = await client.canvases.openYjs({ canvasId }, { signal });
+      return { state, readAt };
+    },
+    // The page passes the result down unread. Components read its fields one by one, and React Query tells nobody
+    // about a field that arrives before it is read, so the canvas would stay read-only.
+    notifyOnChangeProps: 'all',
     retry: false,
     staleTime: 0,
     gcTime: 0,

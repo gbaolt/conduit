@@ -18,6 +18,7 @@ import {
   type CanvasEditorExportState,
   useCanvasEditorHandoff,
 } from '../../hooks/use-canvas-editor-handoff';
+import { keepPausedCaret } from '../../lib/canvas-paused-caret';
 import { useCanvasCollab } from '../canvas-collab-provider';
 import { CanvasCommentsPluginLive } from '../canvas-comments-plugin';
 import { CanvasIssueEmbedRenderer } from '../canvas-issue-embed';
@@ -30,6 +31,21 @@ import { CanvasEditorPlugins } from './canvas-editor-plugins';
 import { CanvasEditorSharePrompt } from './canvas-editor-share-prompt';
 import type { CanvasSaveStatus } from './canvas-editor-snapshot';
 import { CanvasEditorSurface } from './canvas-editor-surface';
+
+/** An editor that fails again this soon after a reopen would only fail in a loop. */
+const REOPEN_AFTER_ERROR_MS = 30_000;
+
+/** Returns false, without a reopen, when the last failure was too recent. */
+function useReopenAfterError(reopen: () => void) {
+  const failedAt = useRef(-Infinity);
+  return useCallback(() => {
+    const now = Date.now();
+    if (now - failedAt.current < REOPEN_AFTER_ERROR_MS) return false;
+    failedAt.current = now;
+    reopen();
+    return true;
+  }, [reopen]);
+}
 
 export type CanvasEditorDocumentProps = {
   canvas: CanvasDocument;
@@ -90,6 +106,7 @@ export function CanvasEditorDocument({
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const cursorsRef = useRef<HTMLDivElement | null>(null);
   const [liveState, setLiveState] = useState<CanvasLiveState>('loading');
+  const [claimUncolored, setClaimUncolored] = useState(false);
   const [previewEditor, setPreviewEditor] = useState<LexicalEditor | null>(
     null
   );
@@ -107,11 +124,8 @@ export function CanvasEditorDocument({
   // The opening's checkpoint serves only the first binding. A reopen reads the state it reopens for.
   const [reopened, setReopened] = useState(false);
   const checkpoint = useMemo(
-    () =>
-      reopened
-        ? undefined
-        : { state: collab.checkpoint, readAt: collab.checkpointReadAt },
-    [collab.checkpoint, collab.checkpointReadAt, reopened]
+    () => (reopened ? undefined : collab.checkpoint),
+    [collab.checkpoint, reopened]
   );
 
   // A new editor remounts the live binding, which opens a fresh doc from the server.
@@ -121,6 +135,7 @@ export function CanvasEditorDocument({
     onLiveLoadingChange(true);
     rebuildEditor();
   }, [rebuildEditor, onLiveLoadingChange]);
+  const reopenAfterError = useReopenAfterError(reopen);
 
   const preview = (versionId: string | null) => {
     onPreviewIdChange(versionId);
@@ -131,6 +146,7 @@ export function CanvasEditorDocument({
   useEffect(() => {
     editor.setEditable(editable);
   }, [editor, editable]);
+  useEffect(() => keepPausedCaret(editor), [editor]);
 
   useCanvasEditorHandoff({
     editor,
@@ -160,10 +176,12 @@ export function CanvasEditorDocument({
                 checkpoint={checkpoint}
                 names={namesAtMount}
                 onReopen={reopen}
+                onEditorError={reopenAfterError}
                 cursorsRef={cursorsRef}
                 presenceSlot={presenceSlot}
                 onStateChange={handleLiveStateChange}
                 onStatusChange={onStatusChange}
+                onClaimUncoloredChange={setClaimUncolored}
               />
               {editable && !canvas.roomId && canvas.access.manageSharing && (
                 <CanvasEditorSharePrompt canvasId={canvas.id} />
@@ -172,6 +190,7 @@ export function CanvasEditorDocument({
                 canvas={canvas}
                 anchor={anchor}
                 insertBarSlot={!loading && !previewId ? insertBarSlot : null}
+                claimUncolored={claimUncolored}
               />
               <CanvasEditorOutline
                 active={active}
@@ -182,7 +201,7 @@ export function CanvasEditorDocument({
               />
               <CanvasEditorHistory
                 canvas={canvas}
-                canRestore={editable}
+                editable={editable}
                 fallback={fallback}
                 open={historyOpen}
                 onOpenChange={onHistoryOpenChange}

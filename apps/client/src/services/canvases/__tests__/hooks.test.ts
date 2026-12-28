@@ -1,7 +1,7 @@
 import type { Canvas, CanvasDocument } from '@conduit/contract';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { applyCanvasUpdate } from '../hooks';
+import { applyCanvasUpdate, canvasYjsApi } from '../hooks';
 
 function makeCanvas(overrides: Partial<Canvas> = {}): Canvas {
   return {
@@ -112,5 +112,46 @@ describe('applyCanvasUpdate', () => {
     expect(patchedTab.updatedAt).toEqual(staleAutosaveResponse.updatedAt);
     expect('snapshotJson' in patchedTab).toBe(false);
     expect('markdown' in patchedTab).toBe(false);
+  });
+});
+
+describe('canvasYjsApi', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('fails a save whose request never answers, and gives a large one longer', async () => {
+    const timers: { ms: number; expire: () => void }[] = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      timers.push({ ms, expire: () => controller.abort(new Error('timeout')) });
+      return controller.signal;
+    });
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, { signal }: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          signal!.addEventListener('abort', () => reject(signal!.reason));
+        })
+    );
+    const save = (update: string) =>
+      canvasYjsApi.appendYjs(
+        { canvasId: 'c1', clientId: '1', batchId: crypto.randomUUID(), update },
+        { keepalive: false }
+      );
+
+    const small = save('AAAA');
+    const large = save('A'.repeat(2_000_000));
+    const results = Promise.allSettled([small, large]);
+    await vi.waitFor(() => expect(timers).toHaveLength(2));
+    for (const { expire } of timers) expire();
+
+    expect((await results).map(({ status }) => status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+    expect(timers[0]!.ms).toBeLessThan(60_000);
+    expect(timers[1]!.ms).toBeGreaterThan(180_000);
   });
 });

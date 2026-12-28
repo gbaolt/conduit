@@ -5,7 +5,7 @@ import { Button } from '@conduit/ui/components/button';
 import { toast } from '@conduit/ui/components/toast';
 import { Twemoji } from '@conduit/ui/components/twemoji';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 import {
   usePendingCanvasUpdates,
@@ -24,17 +24,14 @@ import { CANVAS_TEMPLATES, type CanvasTemplate } from '../lib/canvas-templates';
  */
 export function CanvasTemplatePicker({ canvas }: { canvas: CanvasDocument }) {
   const [editor] = useLexicalComposerContext();
-  const [empty, setEmpty] = useState(() => editor.read($isEmptyCanvas));
+  // `editor.read` would first commit a waiting edit, which updates other components during this render.
+  const empty = useSyncExternalStore(
+    useCallback((changed) => editor.registerUpdateListener(changed), [editor]),
+    () => editor.getEditorState().read($isEmptyCanvas),
+    () => editor.getEditorState().read($isEmptyCanvas)
+  );
   const update = useUpdateCanvas();
   const pendingUpdates = usePendingCanvasUpdates();
-
-  useEffect(
-    () =>
-      editor.registerUpdateListener(({ editorState }) =>
-        setEmpty(editorState.read($isEmptyCanvas))
-      ),
-    [editor]
-  );
 
   if (!empty) return null;
 

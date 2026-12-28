@@ -7,9 +7,8 @@ import {
   realtimeErrors,
   type SetCanvasAwarenessInput,
 } from '@conduit/contract';
-import type { CollaborationPlugin } from '@lexical/react/LexicalCollaborationPlugin';
+import type { Provider } from '@lexical/yjs';
 import { ORPCError } from '@orpc/client';
-import type { ComponentProps } from 'react';
 import {
   applyAwarenessUpdate,
   Awareness,
@@ -17,7 +16,7 @@ import {
   outdatedTimeout,
   removeAwarenessStates,
 } from 'y-protocols/awareness';
-import { applyUpdate, type Doc } from 'yjs';
+import type { Doc } from 'yjs';
 
 import type {
   LiveStatus,
@@ -25,12 +24,9 @@ import type {
   RawLiveUpdate,
 } from '@/services/messages/live';
 
+import { createCursorSync } from './canvas-cursor-sync';
+import { createRemoteEdits } from './canvas-remote-edits';
 import { createYjsOutbox, type YjsOutbox } from './yjs-outbox';
-
-// `@lexical/yjs` is not a direct dependency, so its `Provider` type is read off the plugin that takes one.
-type Provider = ReturnType<
-  ComponentProps<typeof CollaborationPlugin>['providerFactory']
->;
 
 export type CanvasYjsCheckpoint = OpenCanvasYjsResult;
 
@@ -74,8 +70,8 @@ type ProviderEvent = 'sync' | 'status' | 'update' | 'reload';
 const AWARENESS_THROTTLE_MS = 100;
 const AWARENESS_HEARTBEAT_MS = 10_000;
 /**
- * The server prunes folded rows five minutes after they land, so an older checkpoint may lack them. An
- * opening's read time is when its response settled, so its request gets 30 seconds of that.
+ * The server prunes folded rows five minutes after they land, so an older checkpoint may lack them. The
+ * 30 seconds to spare cover the stream's own delay.
  */
 const CHECKPOINT_STALE_MS = 5 * 60_000 - 30_000;
 
@@ -93,7 +89,7 @@ const STREAM_REFUSALS = {
   REALTIME_UNAVAILABLE: realtimeErrors.REALTIME_UNAVAILABLE.message,
 } satisfies Record<LiveStreamRefusal, string>;
 
-const refusalOf = (error: unknown) =>
+export const refusalOf = (error: unknown) =>
   error instanceof ORPCError && Object.hasOwn(REFUSALS, error.code)
     ? REFUSALS[error.code as keyof typeof REFUSALS]
     : null;
@@ -114,6 +110,14 @@ const fromBase64 = (text: string) =>
 
 const bytesOf = (row: Record<string, unknown>) =>
   row.update instanceof Uint8Array ? row.update : null;
+
+/**
+ * The stream sends rows in any order. Yjs can then stop part of the way for good, although it has every update, and the
+ * canvas opens blank. An update only builds on rows with a lower id.
+ */
+const inOrder = <Entry extends { row: Record<string, unknown> }>(
+  rows: readonly Entry[]
+) => [...rows].sort((a, b) => Number(a.row.id) - Number(b.row.id));
 
 function decodeAwarenessStates(update: Uint8Array) {
   let pos = 0;
@@ -196,6 +200,8 @@ export function createNeonYjsProvider({
   openStream,
   onSeedRejected,
   onDenied,
+  onEditorError,
+  onDiverged = () => {},
 }: {
   canvasId: string;
   doc: Doc;
@@ -205,6 +211,10 @@ export function createNeonYjsProvider({
   openStream: OpenRawStream;
   onSeedRejected: () => void;
   onDenied: (reason: string) => void;
+  /** The editor could not show a remote edit. It may show no later one until it opens a fresh doc. */
+  onEditorError: (error: unknown) => void;
+  /** A viewer shows something else than the writers do, and only a fresh doc can mend that. */
+  onDiverged?: () => void;
 }) {
   const listeners = new Map<ProviderEvent, Set<(arg: never) => void>>();
   const emit = (type: ProviderEvent, arg: unknown) => {
@@ -226,14 +236,6 @@ export function createNeonYjsProvider({
   let outbox: YjsOutbox | null = null;
 
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
-
-  const applyRemote = (update: Uint8Array) => {
-    try {
-      applyUpdate(doc, update, provider);
-    } catch {
-      // A row Yjs cannot decode carries nothing this doc can use.
-    }
-  };
 
   const updateStatus = () => {
     let next: NeonYjsStatus = 'connecting';
@@ -341,6 +343,7 @@ export function createNeonYjsProvider({
     let synced = false;
     let catchUp: Promise<void> | null = null;
     let catchUpAgain = false;
+    let held: Uint8Array[] = [];
     let stopYjs: (() => void) | undefined;
     let stopAwareness: (() => void) | undefined;
     let openTimer: ReturnType<typeof setTimeout> | undefined;
@@ -378,8 +381,13 @@ export function createNeonYjsProvider({
       }
     };
 
-    const applyCheckpoint = ({ state }: ReadCanvasYjsCheckpoint) => {
-      if (state.yjsState) applyRemote(fromBase64(state.yjsState));
+    const holdCheckpoint = ({ state }: ReadCanvasYjsCheckpoint) => {
+      if (state.yjsState) held.unshift(fromBase64(state.yjsState));
+    };
+
+    const applyHeld = () => {
+      remoteEdits.apply(held);
+      held = [];
     };
 
     const announceSync = () => {
@@ -388,7 +396,11 @@ export function createNeonYjsProvider({
       emit('sync', true);
     };
 
-    // Compaction may have folded rows this doc never saw into the state, then pruned them from the log.
+    /**
+     * Compaction may have folded rows this doc never saw into the state, then pruned them from the log. Until
+     * the state is read, every update is held. Without the pruned rows, Yjs applies what an update deletes but
+     * not what it adds, so text that only moved looks erased.
+     */
     const catchUpWithCheckpoint = () => {
       if (catchUp) {
         catchUpAgain = true;
@@ -398,13 +410,14 @@ export function createNeonYjsProvider({
       updateStatus();
       catchUp = open().then((next) => {
         catchUp = null;
-        if (!next) return;
-        applyCheckpoint(next);
+        if (!next || stopped) return;
         if (catchUpAgain) {
           catchUpAgain = false;
           catchUpWithCheckpoint();
           return;
         }
+        holdCheckpoint(next);
+        applyHeld();
         catchingUp = false;
         updateStatus();
         announceSync();
@@ -412,23 +425,21 @@ export function createNeonYjsProvider({
     };
 
     const onYjsUpdate = (update: RawLiveUpdate, readAt: number) => {
-      if (update.type === 'rows') {
-        for (const { row } of update.rows) {
-          const bytes = bytesOf(row);
-          if (bytes) applyRemote(bytes);
-        }
-        if (synced || Date.now() - readAt >= CHECKPOINT_STALE_MS) {
-          catchUpWithCheckpoint();
-        } else {
-          announceSync();
-        }
-        return;
+      const isSnapshot = update.type === 'rows';
+      const rows = isSnapshot
+        ? update.rows
+        : update.changes.filter((change) => change.type === 'upsert');
+      const updates = inOrder(rows).flatMap(({ row }) => bytesOf(row) ?? []);
+      if (
+        isSnapshot &&
+        (synced || Date.now() - readAt >= CHECKPOINT_STALE_MS)
+      ) {
+        catchUpWithCheckpoint();
       }
-      for (const change of update.changes) {
-        if (change.type !== 'upsert') continue;
-        const bytes = bytesOf(change.row);
-        if (bytes) applyRemote(bytes);
-      }
+      held.push(...updates);
+      if (catchingUp) return;
+      applyHeld();
+      if (isSnapshot) announceSync();
     };
 
     const scheduleAwareness = () => {
@@ -533,7 +544,9 @@ export function createNeonYjsProvider({
     // A checkpoint already read serves every connect, so Strict Mode's second connect costs no request.
     void (checkpoint ? Promise.resolve(checkpoint) : open()).then((opened) => {
       if (!opened || stopped) return;
-      applyCheckpoint(opened);
+      holdCheckpoint(opened);
+      // It waits for the first rows. The editor removes a text node that is empty until they arrive, and with it
+      // what they add to that node.
       stopYjs = openStream({
         stream: {
           kind: 'canvasYjs',
@@ -580,6 +593,8 @@ export function createNeonYjsProvider({
 
   const provider = {
     doc,
+    /** For `CollaborationPlugin`. A failure in it stops the remote edits and reaches `onEditorError`. */
+    syncCursors: createCursorSync((error) => remoteEdits.fail(error)),
     awareness: awareness as unknown as Provider['awareness'],
     connect() {
       if (session) return;
@@ -616,11 +631,25 @@ export function createNeonYjsProvider({
         peerListeners.delete(listener);
       };
     },
-    seed(write: () => void) {
-      if (outbox) outbox.seed(write);
-      else write();
+    seed(write: () => void, onStored: () => void = () => {}) {
+      if (outbox) {
+        outbox.seed(write, onStored);
+        return;
+      }
+      write();
+      onStored();
     },
   };
+  const remoteEdits = createRemoteEdits({
+    doc,
+    awareness,
+    canWrite,
+    origin: provider,
+    onEditorError,
+    onDiverged: () => {
+      if (session) onDiverged();
+    },
+  });
 
   return provider as typeof provider & Provider;
 }

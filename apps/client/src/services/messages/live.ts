@@ -24,6 +24,7 @@ import { client } from '@/lib/orpc';
 import { trackIssueCards } from '@/services/issues/live';
 
 import { cacheMessages, pinnedIsStale, pinnedQuery } from './queries';
+import { realtimeSocketFactory } from './realtime-socket';
 
 type LiveRow = Record<string, unknown>;
 type LiveSubscription = RawLiveQuerySubscription<LiveRow>;
@@ -50,6 +51,7 @@ function realtimeClient(url: string) {
     existing = createRealtimeClient({
       url,
       parsers: { [pgTypeOids.timestamp]: utcTimestamp },
+      webSocketFactory: realtimeSocketFactory(),
     });
     realtimeClients.set(url, existing);
   }

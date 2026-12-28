@@ -91,7 +91,7 @@ Targets get set once M2 ships and there is a baseline to measure against.
 - Better Auth handles sign-in and tenancy. A workspace is a Better Auth organization.
 - Prisma 7 talks to Postgres on Neon. The schema is `apps/server/database/schema.prisma`.
 - Arcjet protects the Nest API and the Better Auth routes.
-- `packages/ui` holds the shared components, including `Message` and `MessageScroller`. A Lexical editor kit lives in `apps/client/src/components/editor/`.
+- `packages/ui` holds the shared components, including `Message` and `MessageScroller`. A Lexical editor kit lives in `apps/client/src/components/editor/`: `core/` is what the composer and canvases share, and `blocks/` is canvas only.
 - Message files live in S3-compatible storage (Cloudflare R2). The browser uploads straight to it, and the API signs every link.
 - Upstash Vector is the search index: a Hybrid index with BM25 and an embedding model Upstash runs, one namespace per workspace. Postgres stays the source of truth and decides access.
 

@@ -13,8 +13,7 @@ import {
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
 
-import { EmojiNode } from '@/components/editor/nodes/emoji-node';
-import { MentionNode } from '@/components/editor/nodes/mention-node';
+import { EmojiNode, MentionNode } from '@/components/editor/core/document';
 
 import { createComposerExtension, markdownOf } from '../composer-extension';
 

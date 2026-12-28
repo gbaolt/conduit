@@ -28,10 +28,12 @@ export const CANVAS_DIALOG_MOTION =
 /** Names and keeps the canvas's content as it is now. Renders inside the live editor. */
 export function CanvasSaveVersionDialog({
   canvasId,
+  canSave,
   open,
   onOpenChange,
 }: {
   canvasId: string;
+  canSave: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -71,8 +73,9 @@ export function CanvasSaveVersionDialog({
           <DialogHeader>
             <DialogTitle>Save version</DialogTitle>
             <DialogDescription>
-              Keep the canvas as it is now, so anyone can preview or restore it
-              from History.
+              {canSave
+                ? 'Keep the canvas as it is now, so anyone can preview or restore it from History.'
+                : 'You can save a version once live editing is back.'}
             </DialogDescription>
           </DialogHeader>
           <Field>
@@ -96,6 +99,7 @@ export function CanvasSaveVersionDialog({
             </Button>
             <StatusButton
               type="submit"
+              disabled={!canSave}
               status={create.isPending ? 'loading' : 'idle'}
             >
               Save version

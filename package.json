@@ -25,6 +25,7 @@
     "lint-staged": "^17.3.0",
     "prettier": "^3.7.4",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "tla": "0.0.24-dev.0f28a4a94",
     "turbo": "^2.11.10",
     "typescript": "catalog:"
   },

@@ -1,4 +1,4 @@
-import { CANVAS_YJS_UPDATE_MAX_BYTES } from '@conduit/contract';
+import { maxCanvasYjsUpdateBytes } from '@conduit/contract';
 import { Logger } from '@nestjs/common';
 import { decodeUpdate } from 'yjs';
 
@@ -16,7 +16,7 @@ export async function appendCanvasYjs(
   batch: CanvasYjsBatch,
   defer?: (work: Promise<void>) => void
 ) {
-  if (batch.update.byteLength > CANVAS_YJS_UPDATE_MAX_BYTES) {
+  if (batch.update.byteLength > maxCanvasYjsUpdateBytes(batch.seed)) {
     throw canvasError('INVALID_YJS_UPDATE');
   }
   try {

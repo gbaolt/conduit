@@ -114,6 +114,9 @@ importers:
       prettier-plugin-tailwindcss:
         specifier: ^0.8.1
         version: 0.8.1(prettier@3.7.4)
+      tla:
+        specifier: 0.0.24-dev.0f28a4a94
+        version: 0.0.24-dev.0f28a4a94
       turbo:
         specifier: ^2.11.10
         version: 2.11.10
@@ -138,19 +141,10 @@ importers:
       '@lexical/code':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/code-prism':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/code-shiki':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/extension':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/file':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/hashtag':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/history':
@@ -168,9 +162,6 @@ importers:
       '@lexical/markdown':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/overflow':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/react':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(yjs@13.6.33)
@@ -183,12 +174,12 @@ importers:
       '@lexical/table':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
-      '@lexical/text':
-        specifier: ^0.49.0
-        version: 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/utils':
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
+      '@lexical/yjs':
+        specifier: ^0.49.0
+        version: 0.49.0(@typescript/typescript6@6.0.2)(yjs@13.6.33)
       '@neon/realtime':
         specifier: ^0.2.0
         version: 0.2.0(ws@8.22.0)
@@ -228,9 +219,6 @@ importers:
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
       date-fns:
         specifier: 'catalog:'
         version: 4.4.0
@@ -240,12 +228,6 @@ importers:
       lexical:
         specifier: ^0.49.0
         version: 0.49.0(@typescript/typescript6@6.0.2)
-      lodash:
-        specifier: ^4.18.1
-        version: 4.18.1
-      lucide-react:
-        specifier: ^1.34.0
-        version: 1.34.0(react@19.3.1)
       motion:
         specifier: 'catalog:'
         version: 13.1.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -288,9 +270,6 @@ importers:
       shiki:
         specifier: ^4.6.0
         version: 4.6.0
-      tailwind-merge:
-        specifier: ^3.6.0
-        version: 3.6.0
       unist-util-visit:
         specifier: ^5.2.0
         version: 5.2.0
@@ -316,9 +295,6 @@ importers:
       '@types/hast':
         specifier: ^3.0.5
         version: 3.0.5
-      '@types/lodash':
-        specifier: ^4.17.25
-        version: 4.17.25
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -2258,14 +2234,6 @@ packages:
 
   '@lexical/extension@0.49.0':
     resolution: {integrity: sha512-Wv0VsuqxorbxHCK4ms1PwAu6cXIGNLtflq66auF+zwxOtBprkSFV8VzzzdKLOYD2admP0VK6EqVCeGXFK1GggA==}
-    peerDependencies:
-      typescript: '>=5.2'
-    peerDependenciesMeta:
-      typescript:
-        optional: true
-
-  '@lexical/file@0.49.0':
-    resolution: {integrity: sha512-Y2bofFlbNFbSmORdFC1MHMQM/gq6T+D3fJh7oIDdt/U5wAQaIZdIesPGmcd8rKUKkEVZD0P2HaisWiGdOIN6Vg==}
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
@@ -6290,11 +6258,6 @@ packages:
     resolution: {integrity: sha512-DqC6n3QQ77zdFpCMASA1a3Jlb64Hv2N2DciFGkO/4L9+q/IpIAuRlKOvCXabtRW6cQf8usbmM6BE/TOPysCdIA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
-  lucide-react@1.34.0:
-    resolution: {integrity: sha512-vnjGJNI7Htk5+oWW8gXGuaLgwgAb0T6/iZbBrp9JCfRFwdNWZ0YTm3eyxjOLgwN6r8iyAf3UA70zNmBRBNv7yg==}
-    peerDependencies:
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
-
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -7781,6 +7744,10 @@ packages:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
 
+  tla@0.0.24-dev.0f28a4a94:
+    resolution: {integrity: sha512-KNXtcvSZwIrB7Bkb+pt+0yYZFHeOsloopZ4rhpMkT48nPHi21Cl+hTqKAtGvC9gdU/f7CWtfGFV4HlZmqC+S8w==}
+    hasBin: true
+
   tldts-core@7.6.4:
     resolution: {integrity: sha512-QywQ9lgQyZMuc3NVlqmuxHOhlwirSdvgD/vDLvX8dZYcYgy1cdri5rY/TXDHcF4J3VBSdJLcJNIJI6zGJ7jE+w==}
 
@@ -7857,6 +7824,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
@@ -9847,12 +9815,6 @@ snapshots:
       '@lexical/internal': 0.49.0(@typescript/typescript6@6.0.2)
       '@lexical/utils': 0.49.0(@typescript/typescript6@6.0.2)
       '@preact/signals-core': 1.14.4
-      lexical: 0.49.0(@typescript/typescript6@6.0.2)
-    optionalDependencies:
-      typescript: '@typescript/typescript6@6.0.2'
-
-  '@lexical/file@0.49.0(@typescript/typescript6@6.0.2)':
-    dependencies:
       lexical: 0.49.0(@typescript/typescript6@6.0.2)
     optionalDependencies:
       typescript: '@typescript/typescript6@6.0.2'
@@ -13952,10 +13914,6 @@ snapshots:
 
   lru.min@1.1.4: {}
 
-  lucide-react@1.34.0(react@19.3.1):
-    dependencies:
-      react: 19.3.1
-
   lz-string@1.5.0: {}
 
   magic-string@0.30.17:
@@ -15762,6 +15720,10 @@ snapshots:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
+
+  tla@0.0.24-dev.0f28a4a94:
+    dependencies:
+      '@typescript/typescript6': 6.0.2
 
   tldts-core@7.6.4: {}
 

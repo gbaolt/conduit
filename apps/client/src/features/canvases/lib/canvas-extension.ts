@@ -34,6 +34,7 @@ import {
 import { TableExtension } from '@lexical/table';
 import {
   $createParagraphNode,
+  $getEditor,
   $getNodeByKey,
   $getRoot,
   $hasUpdateTag,
@@ -52,42 +53,37 @@ import {
   type SerializedEditorState,
 } from 'lexical';
 
-import { AutoLinkExtension } from '@/components/editor/extensions/auto-link-extension';
-import { EmojisExtension } from '@/components/editor/extensions/emojis-extension';
-import { MarkdownShortcutsExtension } from '@/components/editor/extensions/markdown-shortcuts-extension';
-import { CalloutNode } from '@/components/editor/nodes/callout-node';
-import { CodeBlockNode } from '@/components/editor/nodes/code-block-node';
-import {
-  $isIssueEmbedNode,
-  IssueEmbedNode,
-} from '@/components/editor/nodes/issue-embed-node';
+import { CALLOUT, CalloutNode } from '@/components/editor/blocks/callouts';
 import {
   $isLayoutContainerNode,
-  LayoutContainerNode,
-} from '@/components/editor/nodes/layout-container-node';
-import {
   $isLayoutItemNode,
+  LayoutContainerNode,
   LayoutItemNode,
-} from '@/components/editor/nodes/layout-item-node';
+} from '@/components/editor/blocks/columns';
+import { HR } from '@/components/editor/blocks/dividers';
 import {
-  $isMentionNode,
-  MentionNode,
-} from '@/components/editor/nodes/mention-node';
-import {
+  $isIssueEmbedNode,
   $isMessageEmbedNode,
+  IssueEmbedNode,
   MessageEmbedNode,
-} from '@/components/editor/nodes/message-embed-node';
+} from '@/components/editor/blocks/embeds';
 import {
+  createToggleTransformer,
   ToggleContentNode,
   ToggleNode,
   ToggleTitleNode,
-} from '@/components/editor/nodes/toggle-node';
-import { editorTheme } from '@/components/editor/themes/editor-theme';
-import { CALLOUT } from '@/components/editor/transformers/markdown-callout-transformer';
-import { HR } from '@/components/editor/transformers/markdown-hr-transformer';
-import { createTableTransformer } from '@/components/editor/transformers/markdown-table-transformer';
-import { createToggleTransformer } from '@/components/editor/transformers/markdown-toggle-transformer';
-import { $appendMarkdown } from '@/components/editor/utils/append-markdown';
+} from '@/components/editor/blocks/toggles';
+import {
+  $appendMarkdown,
+  $isMentionNode,
+  AutoLinkExtension,
+  CodeBlockNode,
+  createTableTransformer,
+  editorTheme,
+  EmojisExtension,
+  MarkdownShortcutsExtension,
+  MentionNode,
+} from '@/components/editor/core/document';
 import { createMentionTransformer } from '@/features/messages/lib/mention-transformer';
 
 import {
@@ -95,6 +91,7 @@ import {
   $setHeadingAnchorId,
   createHeadingAnchorId,
 } from './canvas-heading-anchor';
+import { markReplacement } from './canvas-replacement';
 
 /** The kit's theme at document scale: calmer headings and tighter paragraphs than a landing page. */
 const canvasTheme: EditorThemeClasses = {
@@ -325,6 +322,7 @@ export function $replaceCanvasContent(snapshotJson: Record<string, unknown>) {
   const next = $getRoot().clear();
   next.append(...root.children.map((child) => $parseSerializedNode(child)));
   if (next.isEmpty()) next.append($createParagraphNode());
+  markReplacement($getEditor());
 }
 
 /**

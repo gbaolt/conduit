@@ -12,12 +12,14 @@ import {
 import dynamic from 'next/dynamic';
 import { useEffect } from 'react';
 
-import { $createMessageEmbedNode } from '@/components/editor/nodes/message-embed-node';
-import { CalloutPlugin } from '@/components/editor/plugins/callout-plugin';
-import { CodeBlockPlugin } from '@/components/editor/plugins/code-block-plugin';
-import { LayoutPlugin } from '@/components/editor/plugins/layout-plugin';
-import { LazyCodeHighlightPlugin } from '@/components/editor/plugins/lazy-code-highlight-plugin';
-import { TogglePlugin } from '@/components/editor/plugins/toggle-plugin';
+import { CalloutPlugin } from '@/components/editor/blocks/callouts';
+import { LayoutPlugin } from '@/components/editor/blocks/columns';
+import { $createMessageEmbedNode } from '@/components/editor/blocks/embeds';
+import { TogglePlugin } from '@/components/editor/blocks/toggles';
+import {
+  CodeBlockPlugin,
+  LazyCodeHighlightPlugin,
+} from '@/components/editor/core/code-blocks';
 
 import { parseMessageUrl } from '../../lib/message-url';
 
@@ -63,20 +65,23 @@ export function CanvasEditorPlugins({
   canvas,
   anchor,
   insertBarSlot,
+  claimUncolored = false,
 }: {
   canvas: CanvasDocument;
   anchor: HTMLDivElement | null;
   insertBarSlot: HTMLElement | null;
+  claimUncolored?: boolean;
 }) {
   return (
     <>
-      <LazyCodeHighlightPlugin />
       <CodeBlockPlugin />
       <LayoutPlugin />
       <CalloutPlugin />
       <TogglePlugin />
       {canvas.access.edit && (
         <>
+          {/* It writes the colors into the document. A viewer reads the ones writers stored, and cannot send its own. */}
+          <LazyCodeHighlightPlugin localOnly claimUncolored={claimUncolored} />
           <CanvasEditorMessagePaste />
           <CanvasEditorEditPlugins
             canvas={canvas}

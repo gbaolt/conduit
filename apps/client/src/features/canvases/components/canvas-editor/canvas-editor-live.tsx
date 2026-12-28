@@ -6,7 +6,6 @@ import {
   AlertDescription,
   AlertTitle,
 } from '@conduit/ui/components/alert';
-import { toast } from '@conduit/ui/components/toast';
 import { CollaborationPlugin } from '@lexical/react/LexicalCollaborationPlugin';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { IconPlugConnectedX } from '@tabler/icons-react';
@@ -42,6 +41,7 @@ import {
   type NeonYjsProvider,
   type NeonYjsStatus,
   type ReadCanvasYjsCheckpoint,
+  refusalOf,
 } from '../../lib/neon-yjs-provider';
 import { CanvasLiveOpenError } from '../canvas-collab-provider';
 import { CanvasPresenceAvatars } from '../canvas-presence-avatars';
@@ -55,6 +55,9 @@ import {
  * `failed` when the server refuses the live document before it loads.
  */
 export type CanvasLiveState = 'loading' | 'ready' | 'offline' | 'failed';
+
+/** The first copy of an empty live document. It is `written` in this editor before the server has it. */
+type CanvasSeedState = 'missing' | 'written' | 'stored';
 
 type ProviderFactory = ComponentProps<
   typeof CollaborationPlugin
@@ -84,6 +87,56 @@ function seedCanvas(
   );
 }
 
+/** Says why nobody can type. */
+function CanvasEditorLiveBanner({
+  deniedReason,
+  canEdit,
+}: {
+  deniedReason: string | null;
+  canEdit: boolean;
+}) {
+  const waiting = canEdit
+    ? 'Editing pauses until you’re back, so nothing you type is lost.'
+    : 'New edits will show up once you’re back.';
+  return (
+    <Alert
+      role={deniedReason === null ? 'status' : 'alert'}
+      className="animate-canvas-pop-in mb-4 ml-8 w-auto"
+    >
+      <IconPlugConnectedX />
+      <AlertTitle>
+        {deniedReason === null
+          ? 'Reconnecting to live collaboration…'
+          : 'Live editing paused'}
+      </AlertTitle>
+      <AlertDescription>{deniedReason ?? waiting}</AlertDescription>
+    </Alert>
+  );
+}
+
+function useClaimUncolored(
+  provider: NeonYjsProvider | null,
+  active: boolean,
+  onChange?: (claim: boolean) => void
+) {
+  useEffect(() => {
+    if (!onChange) return;
+    if (!active || !provider) {
+      onChange(false);
+      return;
+    }
+    const update = () => {
+      onChange(
+        provider
+          .getPeers()
+          .every((p) => !p.canWrite || provider.doc.clientID < p.clientId)
+      );
+    };
+    update();
+    return provider.subscribePeers(update);
+  }, [active, onChange, provider]);
+}
+
 /**
  * Binds the editor to the canvas's live Yjs document: other people's edits and cursors, per-person undo,
  * the one-time seed of an empty document, a banner while the connection is down, and avatars in the header.
@@ -95,8 +148,10 @@ export function CanvasEditorLive({
   cursorsRef,
   presenceSlot,
   onReopen,
+  onEditorError,
   onStateChange,
   onStatusChange,
+  onClaimUncoloredChange,
 }: {
   canvas: CanvasDocument;
   checkpoint: ReadCanvasYjsCheckpoint | undefined;
@@ -104,8 +159,11 @@ export function CanvasEditorLive({
   cursorsRef: RefObject<HTMLDivElement | null>;
   presenceSlot: HTMLElement | null;
   onReopen: () => void;
+  /** Reopens the canvas after the editor failed. False when it failed again too soon to try once more. */
+  onEditorError: () => boolean;
   onStateChange: (state: CanvasLiveState) => void;
   onStatusChange: (status: CanvasSaveStatus) => void;
+  onClaimUncoloredChange?: (claim: boolean) => void;
 }) {
   const [editor] = useLexicalComposerContext();
   const { data: session } = useQuery(sessionQuery);
@@ -113,10 +171,13 @@ export function CanvasEditorLive({
   const canEdit = canvas.access.edit;
   const [provider, setProvider] = useState<NeonYjsProvider | null>(null);
   const [synced, setSynced] = useState(false);
-  const [seeded, setSeeded] = useState(!canEdit);
+  const [seedState, setSeedState] = useState<CanvasSeedState>(
+    canEdit ? 'missing' : 'stored'
+  );
   const [status, setStatus] = useState<NeonYjsStatus>('connecting');
   const [deniedReason, setDeniedReason] = useState<string | null>(null);
   const claiming = useRef(false);
+  const abandonedRef = useRef(false);
 
   const providerFactory = useMemo<ProviderFactory>(
     () => (id, docMap) => {
@@ -129,8 +190,19 @@ export function CanvasEditorLive({
         checkpoint,
         api: canvasYjsApi,
         openStream: openRawLiveStream,
-        onSeedRejected: onReopen,
+        onSeedRejected: () => {
+          abandonedRef.current = true;
+          onReopen();
+        },
         onDenied: setDeniedReason,
+        onDiverged: onReopen,
+        onEditorError: (error) => {
+          abandonedRef.current = true;
+          reportError(error);
+          if (!onEditorError()) {
+            setDeniedReason('Something went wrong. Reload the page to go on.');
+          }
+        },
       });
       // Registered before Lexical connects, so the first sync is never missed.
       next.on('sync', (isSynced) => {
@@ -140,7 +212,7 @@ export function CanvasEditorLive({
       setProvider(next);
       return next;
     },
-    [canvas.id, canEdit, checkpoint, onReopen]
+    [canvas.id, canEdit, checkpoint, onReopen, onEditorError]
   );
 
   // Whoever finds the live document empty asks to seed it; Postgres keeps the first seed that lands.
@@ -149,30 +221,48 @@ export function CanvasEditorLive({
     claiming.current = true;
     const root = provider.doc.get('root', XmlText);
     if (root.length > 0) {
-      setSeeded(true);
+      setSeedState('stored');
       return;
     }
     claim
       .mutateAsync({ canvasId: canvas.id })
       .then((result) => {
         // Another client's seed can arrive over the stream while the claim is in flight.
-        if (!result.claimed || root.length > 0) return;
-        provider.seed(() => seedCanvas(editor, result, names));
+        if (!result.claimed || root.length > 0) {
+          setSeedState('stored');
+          return;
+        }
+        setSeedState('written');
+        provider.seed(
+          () => seedCanvas(editor, result, names),
+          () => setSeedState('stored')
+        );
       })
-      .catch((error: Error) => toast.error(error.message))
-      .finally(() => setSeeded(true));
+      .catch((error: unknown) => {
+        setDeniedReason(
+          refusalOf(error) ?? 'Check your connection, then try again.'
+        );
+      });
   });
 
   useEffect(() => {
-    if (synced && !seeded) seed();
-  }, [synced, seeded]);
+    if (synced && seedState === 'missing') seed();
+  }, [synced, seedState]);
 
-  const loaded = synced && seeded;
   const offline = deniedReason !== null || status === 'disconnected';
+  // What someone types on a first copy that loses to another one is lost, so it opens only once the server has it.
+  // While that fails, it shows what the canvas holds.
+  const loaded =
+    synced && (seedState === 'stored' || (seedState === 'written' && offline));
   let state: CanvasLiveState = 'loading';
   if (loaded) state = offline ? 'offline' : 'ready';
   else if (deniedReason !== null) state = 'failed';
   useEffect(() => onStateChange(state), [state, onStateChange]);
+  useClaimUncolored(
+    provider,
+    canEdit && loaded && !offline,
+    onClaimUncoloredChange
+  );
 
   return (
     <>
@@ -183,33 +273,21 @@ export function CanvasEditorLive({
         username={session?.user.name}
         cursorColor={session ? cursorColorOf(session.user.id) : undefined}
         cursorsContainerRef={cursorsRef}
+        syncCursorPositionsFn={provider?.syncCursors}
       />
-      {canEdit && loaded && (
+      {canEdit && loaded && seedState === 'stored' && (
         <CanvasEditorSnapshot
           canvasId={canvas.id}
+          following={deniedReason === null && status === 'connected'}
+          abandonedRef={abandonedRef}
           onStatusChange={onStatusChange}
         />
       )}
       {deniedReason !== null && !loaded && (
         <CanvasLiveOpenError reason={deniedReason} onRetry={onReopen} />
       )}
-      {deniedReason !== null && loaded && (
-        <Alert role="alert" className="animate-canvas-pop-in mb-4 ml-8 w-auto">
-          <IconPlugConnectedX />
-          <AlertTitle>Live editing paused</AlertTitle>
-          <AlertDescription>{deniedReason}</AlertDescription>
-        </Alert>
-      )}
-      {deniedReason === null && offline && (
-        <Alert role="status" className="animate-canvas-pop-in mb-4 ml-8 w-auto">
-          <IconPlugConnectedX />
-          <AlertTitle>Reconnecting to live collaboration…</AlertTitle>
-          <AlertDescription>
-            {canEdit
-              ? 'Editing pauses until you’re back, so nothing you type is lost.'
-              : 'New edits will show up once you’re back.'}
-          </AlertDescription>
-        </Alert>
+      {offline && (deniedReason === null || loaded) && (
+        <CanvasEditorLiveBanner deniedReason={deniedReason} canEdit={canEdit} />
       )}
       {presenceSlot &&
         provider &&
