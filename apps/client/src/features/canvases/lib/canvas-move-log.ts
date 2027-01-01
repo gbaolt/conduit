@@ -36,6 +36,20 @@ export type Mark = Stretch & {
   kind: (typeof MARKS)[number];
 };
 
+/** A deleted row that undo or redo brought back as a new one. Yjs tells that to nobody but the person who did it. */
+export type RowReturn = { kind: 'row'; from: ID; to: ID };
+
+const MAKINGS = ['unmade', 'remade'] as const;
+
+/**
+ * `unmade` for typed letters and new rows whose author undid them after someone else had deleted them. The undo of that
+ * deletion must not bring them back. `remade` when the author redid them.
+ */
+export type Making = Stretch & { kind: (typeof MAKINGS)[number] };
+
+/** What undo and redo tell the undo of other people. It changes nothing in the document. */
+export type UndoNote = RowReturn | Making;
+
 /**
  * How the document stores an entry of the log, for good. The first part names the kind, and a client ignores a
  * kind it does not know. So never change what a kind holds. Give a changed layout a new name.
@@ -49,7 +63,19 @@ type StoredEntry =
       toClock: number,
       length: number,
     ]
-  | [kind: Mark['kind'], client: number, clock: number, length: number];
+  | [
+      kind: Mark['kind'] | Making['kind'],
+      client: number,
+      clock: number,
+      length: number,
+    ]
+  | [
+      kind: RowReturn['kind'],
+      fromClient: number,
+      fromClock: number,
+      toClient: number,
+      toClock: number,
+    ];
 
 /**
  * The origins of the transactions this code makes by itself. The binding skips an edit with the binding as its
@@ -64,18 +90,27 @@ export const logOf = (doc: Doc) => doc.getArray<StoredEntry>('moves');
 export const changedLog = ({ changed, doc }: Transaction) =>
   changed.has(logOf(doc) as never);
 
-export function encodeEntry(entry: Move | Mark): StoredEntry {
+export function encodeEntry(entry: Move | Mark | UndoNote): StoredEntry {
+  if (entry.kind === 'row') {
+    const { kind, from, to } = entry;
+    return [kind, from.client, from.clock, to.client, to.clock];
+  }
   const { from, length } = entry;
   if (!('to' in entry)) return [entry.kind, from.client, from.clock, length];
   const { to } = entry;
   return [entry.kind, from.client, from.clock, to.client, to.clock, length];
 }
 
-function decodeEntry(value: unknown): Move | Mark | null {
+function decodeEntry(value: unknown): Move | Mark | UndoNote | null {
   if (!Array.isArray(value)) return null;
   const [kind, ...ids] = value;
   if (!ids.every((part) => Number.isSafeInteger(part) && part >= 0))
     return null;
+  if (kind === 'row' && ids.length === 4) {
+    const [fromClient, fromClock, toClient, toClock] = ids;
+    const from = createID(fromClient, fromClock);
+    return { kind, from, to: createID(toClient, toClock) };
+  }
   const move = MOVES.find((one) => one === kind);
   if (move && ids.length === 5) {
     const [fromClient, fromClock, toClient, toClock, length] = ids;
@@ -83,7 +118,7 @@ function decodeEntry(value: unknown): Move | Mark | null {
     const to = createID(toClient, toClock);
     return { kind: move, from, to, length };
   }
-  const mark = MARKS.find((one) => one === kind);
+  const mark = [...MARKS, ...MAKINGS].find((one) => one === kind);
   if (mark && ids.length === 3) {
     const [client, clock, length] = ids;
     return { kind: mark, from: createID(client, clock), length };
@@ -164,27 +199,51 @@ function createLetterCheck({ store }: Doc) {
   };
 }
 
-/**
- * The entries this transaction added. They come from other people's clients, so one that names anything but
- * letters of this document is left out.
- */
-export function readNewEntries(transaction: Transaction) {
-  const entries: (Move | Mark)[] = [];
-  if (!changedLog(transaction)) return entries;
+const isNote = (entry: Move | Mark | UndoNote): entry is UndoNote =>
+  entry.kind === 'row' || MAKINGS.some((kind) => kind === entry.kind);
+
+function* newEntries(transaction: Transaction) {
+  if (!changedLog(transaction)) return;
   const { afterState, beforeState, doc } = transaction;
   const log = logOf(doc);
-  const areLetters = createLetterCheck(doc);
   for (const [client, clock] of afterState) {
     if (clock === (beforeState.get(client) ?? 0)) continue;
     for (const { parent, content } of insertedBy(client, transaction)) {
       if (parent !== log) continue;
       for (const value of content.getContent()) {
         const entry = decodeEntry(value);
-        if (!entry || !areLetters(entry.from, entry.length)) continue;
-        if ('to' in entry && !areLetters(entry.to, entry.length)) continue;
-        entries.push(entry);
+        if (entry) yield entry;
       }
     }
   }
+}
+
+/**
+ * The entries about letters that this transaction added. They come from other people's clients, so one that names
+ * anything but letters of this document is left out.
+ */
+export function readNewEntries(transaction: Transaction) {
+  const entries: (Move | Mark)[] = [];
+  const areLetters = createLetterCheck(transaction.doc);
+  for (const entry of newEntries(transaction)) {
+    if (isNote(entry)) continue;
+    if (!areLetters(entry.from, entry.length)) continue;
+    if ('to' in entry && !areLetters(entry.to, entry.length)) continue;
+    entries.push(entry);
+  }
   return entries;
+}
+
+/** The notes that this transaction added. One that names what this document does not hold is left out. */
+export function readNewNotes(transaction: Transaction) {
+  const { store } = transaction.doc;
+  const isHere = ({ client, clock }: ID, length = 1) =>
+    length > 0 && clock + length <= getState(store, client);
+  return [...newEntries(transaction)]
+    .filter(isNote)
+    .filter((note) =>
+      note.kind === 'row'
+        ? isHere(note.from) && isHere(note.to)
+        : isHere(note.from, note.length)
+    );
 }

@@ -10,7 +10,12 @@ import {
 } from 'yjs';
 
 import { createMoveIndex } from '../canvas-move-index';
-import { encodeEntry, logOf } from '../canvas-move-log';
+import {
+  encodeEntry,
+  logOf,
+  readNewEntries,
+  readNewNotes,
+} from '../canvas-move-log';
 
 const CLIENT = 7;
 
@@ -238,4 +243,30 @@ it('reads back what another client recorded', () => {
     createID(CLIENT + 1, 4),
   ]);
   expect(index.wasHomeless(createID(CLIENT + 1, 5))).toBe(true);
+});
+
+it('reads the notes of undo apart from the moves, and only those about what the document holds', () => {
+  const doc = new Doc();
+  doc.clientID = CLIENT;
+  doc.get('root', XmlText).insert(0, 'abcdef');
+  const at = (clock: number) => createID(CLIENT, clock);
+  const notes = [
+    { kind: 'row', from: at(0), to: at(1) },
+    { kind: 'unmade', from: at(2), length: 2 },
+    { kind: 'remade', from: at(2), length: 2 },
+  ] as const;
+  const log = logOf(doc);
+  const read: unknown[] = [];
+  doc.once('beforeObserverCalls', (transaction) => {
+    read.push(readNewNotes(transaction), readNewEntries(transaction));
+  });
+
+  log.push([
+    ...notes.map(encodeEntry),
+    encodeEntry({ kind: 'row', from: at(0), to: at(HUGE) }),
+    encodeEntry({ kind: 'unmade', from: at(2), length: HUGE }),
+    encodeEntry({ kind: 'unmade', from: at(2), length: 0 }),
+  ]);
+
+  expect(read).toEqual([notes, []]);
 });

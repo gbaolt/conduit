@@ -18,7 +18,12 @@ import {
 } from 'yjs';
 
 import type { MoveIndex } from './canvas-move-index';
-import { type Move, toMoves, toStretches } from './canvas-move-log';
+import {
+  type Move,
+  toMoves,
+  toStretches,
+  type UndoNote,
+} from './canvas-move-log';
 import {
   attributesOf,
   copyItems,
@@ -35,6 +40,7 @@ import {
   nodeAttributesOf,
   offsetOf,
   PLAIN_TEXT,
+  removeIfEmpty,
   removeItem,
   rowIn,
   rowOf,
@@ -51,7 +57,13 @@ import {
   itemsIn,
   type UndoStep as Step,
 } from './canvas-undo-put-back';
-import { addToClosed, keepContent, markRedone } from './canvas-yjs-internals';
+import {
+  addToClosed,
+  keepContent,
+  keepUndoSteps,
+  lastRedone,
+  markRedone,
+} from './canvas-yjs-internals';
 
 type Ids = Transaction['deleteSet'];
 
@@ -106,6 +118,15 @@ export function createUndoFollower(
   let restoring: { letter: ID; places: { id: ID; wasLive: boolean }[] }[] = [];
   /** Text in rows that the current undo removes and that its step did not make, with the letters beside it. */
   let spared: Spared[] = [];
+  /** The ones that undid something. Before that they have nothing to redo. */
+  const managers = new WeakSet<UndoManager>();
+  /** Deleted rows that the current undo can bring back. */
+  let returning: Item[] = [];
+  /** What its author took back after someone else had deleted it. */
+  let unmade = createDeleteSet();
+  /** What this client took back that way, with everything that the same step had made. */
+  const ownUnmade: { ids: Ids; step: Ids }[] = [];
+  let notes: UndoNote[] = [];
   const putBack = createPutBack(doc, index, places);
 
   const lettersIn = (ids: Ids, transaction: Transaction) => {
@@ -165,6 +186,16 @@ export function createUndoFollower(
       }
     });
     return deleteSetOf(back);
+  };
+
+  /** Where a letter came back last, or the letter itself. */
+  const nowAt = (letter: ID) => {
+    let id = letter;
+    for (;;) {
+      const { id: start, redone } = getItem(doc.store, id) as Item;
+      if (!redone) return id;
+      id = idAt(redone, id.clock - start.clock);
+    }
   };
 
   /** The row that this one is or comes back as. Yjs puts what else comes back into the same one. */
@@ -321,7 +352,7 @@ export function createUndoFollower(
   ) => {
     const rows: { row: XmlText; first: ID }[] = [];
     iterateDeletedStructs(transaction, deletions, (struct) => {
-      if (!(struct instanceof Item) || !struct.deleted) return;
+      if (!(struct instanceof Item) || !struct.deleted || struct.redone) return;
       if (isDeleted(insertions, struct.id)) return;
       const { type } = struct.content as Partial<ContentType>;
       if (!(type instanceof XmlText) || !type._start) return;
@@ -359,10 +390,9 @@ export function createUndoFollower(
       before ??=
         index.findBefore(id, (one) => isDeleted(ids, one))?.keep ?? null;
     }
-    // Without a letter before it, the break was at the start of the row that the text is in now. Text that undo brought
-    // back has its own row already.
+    // Without a letter before it, the break was at the start of the row that the text is in now.
     const { live } = moved[0]!;
-    if (index.originsOf(live).some((id) => compareIDs(id, first))) {
+    if (index.ancestorsOf(live).some((id) => compareIDs(id, first))) {
       before ??= live;
     }
     const above = before && rowOf(doc, before);
@@ -614,6 +644,15 @@ export function createUndoFollower(
     step.deletions = without(step.deletions, idsOf(gone));
   };
 
+  /** Notes that this client took these back, together with the rest of what a step had made. */
+  const takeBack = (ids: ID[], step: Ids) => {
+    if (ids.length === 0) return;
+    ownUnmade.push({ ids: idsOf(ids), step });
+    for (const stretch of toStretches(ids)) {
+      notes.push({ kind: 'unmade', ...stretch });
+    }
+  };
+
   /**
    * Keeps what a step did not make in the rows and text nodes that it takes back. Yjs deletes a row with all that is in
    * it, and the others would take that for text that this person meant to delete. The text goes along with the letters
@@ -622,6 +661,7 @@ export function createUndoFollower(
   const spareRest = (
     step: Step,
     stuck: typeof restoring,
+    isRedo: boolean,
     transaction: Transaction
   ) => {
     const staying: Stretch[] = stuck.flatMap(({ places }) =>
@@ -654,6 +694,7 @@ export function createUndoFollower(
       if (row instanceof XmlText) rows.add(row);
     });
     const leaving: ID[] = [];
+    const occupied: ID[] = [];
     for (const row of rows) {
       const rest = new Set<Item>();
       const text: Spared[] = [];
@@ -700,26 +741,27 @@ export function createUndoFollower(
         if (node) stay(node);
       }
       for (let at = row._item; at && isOwn(at.id); ) {
+        occupied.push(at.id);
         stay(at);
         at = (at.parent as XmlText)._item;
       }
     }
+    // These rows go as soon as the text that keeps them is gone.
+    if (!isRedo) takeBack(occupied, step.insertions);
     if (staying.length > 0) {
-      // Yjs also deletes a replacement row or text node through the original item's redone link.
+      // Yjs also deletes what an item came back as, through the original item's redone link.
       const kept = deleteSetOf(staying);
       iterateDeletedStructs(transaction, step.insertions, (item) => {
-        if (
-          !(item instanceof Item) ||
-          !item.redone ||
-          (!rowIn(item) && !isTextNode(item))
-        ) {
+        if (!(item instanceof Item) || !item.redone) return;
+        if (rowIn(item) || isTextNode(item)) {
+          if (isDeleted(kept, lastRedone(doc, item).id)) stay(item);
           return;
         }
-        let next = getItem(doc.store, item.redone);
-        while (next instanceof Item && next.redone) {
-          next = getItem(doc.store, next.redone);
+        if (textOf(item) === null) return;
+        for (let i = 0; i < item.length; i++) {
+          const from = idAt(item.id, i);
+          if (isDeleted(kept, nowAt(from))) staying.push({ from, length: 1 });
         }
-        if (isDeleted(kept, next.id)) stay(item);
       });
       step.insertions = mergeDeleteSets([
         without(step.insertions, deleteSetOf(staying)),
@@ -754,13 +796,111 @@ export function createUndoFollower(
     return links;
   };
 
+  /**
+   * Forgets that someone else brought back rows of this step when those are gone again. This step then brings back the
+   * rows themselves.
+   */
+  const unlinkRows = ({ deletions }: Step, transaction: Transaction) => {
+    const unlink = (item: Item) => {
+      if (item.redone?.client !== doc.clientID) item.redone = null;
+    };
+    iterateDeletedStructs(transaction, deletions, (item) => {
+      const row = item instanceof Item && item.redone && rowIn(item);
+      if (!row || (item as Item).redone!.client === doc.clientID) return;
+      if (!lastRedone(doc, item as Item).deleted) return;
+      unlink(item as Item);
+      for (const value of row._map.values()) unlink(value);
+    });
+  };
+
+  /** Notes what this undo would have taken back if someone else had not deleted it. */
+  const noteUnmade = (
+    { insertions, deletions }: Step,
+    transaction: Transaction
+  ) => {
+    const ids: ID[] = [];
+    const isTyped = (id: ID) =>
+      ![id, ...index.ancestorsOf(id)].some(index.isCopy) &&
+      !index.placesOf(id)?.trail.some((one) => isLive(doc, one));
+    iterateDeletedStructs(transaction, insertions, (struct) => {
+      if (!struct.deleted || isDeleted(deletions, struct.id)) return;
+      if (struct instanceof Item && rowIn(struct)) {
+        if (!lastRedone(doc, struct).deleted) return;
+        for (let at = struct; ; at = getItem(doc.store, at.redone) as Item) {
+          ids.push(at.id);
+          if (!at.redone) break;
+        }
+        return;
+      }
+      // Yjs can have discarded what this was, so text nodes and attributes count too. Nobody looks those up.
+      for (let i = 0; i < struct.length; i++) {
+        const id = idAt(struct.id, i);
+        if (isTyped(id)) ids.push(id);
+      }
+    });
+    takeBack(ids, insertions);
+  };
+
+  /** Notes that a redo makes again what its undo took back. */
+  const noteRemade = ({ deletions }: Step, transaction: Transaction) => {
+    for (const one of [...ownUnmade]) {
+      let isSame = false;
+      iterateDeletedStructs(transaction, deletions, ({ id }) => {
+        if (isDeleted(one.step, id)) isSame = true;
+      });
+      if (!isSame) continue;
+      ownUnmade.splice(ownUnmade.indexOf(one), 1);
+      for (const [client, stretches] of one.ids.clients) {
+        for (const { clock, len: length } of stretches) {
+          const from = createID(client, clock);
+          notes.push({ kind: 'remade', from, length });
+        }
+      }
+    }
+  };
+
+  const isUnmade = (id: ID) => isDeleted(unmade, id);
+
+  /** Leaves out rows that their author took back. */
+  const leaveUnmade = (step: Step, transaction: Transaction) => {
+    const rows: ID[] = [];
+    iterateDeletedStructs(transaction, step.deletions, (item) => {
+      if (item instanceof Item && rowIn(item) && isUnmade(item.id)) {
+        rows.push(item.id);
+      }
+    });
+    step.deletions = without(step.deletions, idsOf(rows));
+  };
+
+  /** Removes the rows that their author took back and that only the text which just went had kept. */
+  const removeUnmade = (transaction: Transaction) => {
+    const rows = new Set<XmlText>();
+    iterateDeletedStructs(transaction, transaction.deleteSet, (item) => {
+      if (!(item instanceof Item) || !(item.parent instanceof XmlText)) return;
+      const row = item.parent;
+      if (row._item && !row._item.deleted && isUnmade(row._item.id)) {
+        rows.add(row);
+      }
+    });
+    for (const row of rows) removeIfEmpty(row);
+  };
+
   /** Makes a step fit where its letters are now, and types those that Yjs would put in the wrong place. */
   const follow = (step: Step, isRedo: boolean, transaction: Transaction) => {
+    if (isRedo) noteRemade(step, transaction);
+    else noteUnmade(step, transaction);
+    leaveUnmade(step, transaction);
+    unlinkRows(step, transaction);
     const isBack = includeMoved(step, transaction);
     const gone: ID[] = [];
+    const takenBack: ID[] = [];
     const coming: { letter: ID; place: ID; places: ID[] }[] = [];
     for (const letter of lettersIn(step.deletions, transaction)) {
       if (isDeleted(step.insertions, letter) || isBack.has(keyOf(letter))) {
+        continue;
+      }
+      if ([letter, ...index.ancestorsOf(letter)].some(isUnmade)) {
+        takenBack.push(letter);
         continue;
       }
       const found = findReturn(letter, step);
@@ -782,8 +922,13 @@ export function createUndoFollower(
       });
     }
     if (gone.length > 0) leaveOut(gone, step);
+    step.deletions = without(step.deletions, idsOf(takenBack));
     if (isRedo) redoRows(step, transaction);
-    const isStuck = putBack(step, moves, transaction);
+    const { stuck: isStuck, raised } = putBack(step, moves, transaction);
+    returning.push(...raised);
+    iterateDeletedStructs(transaction, step.deletions, (item) => {
+      if (item instanceof Item && rowIn(item)) returning.push(item);
+    });
     const stuck = restoring.filter(({ letter }) => isStuck.has(keyOf(letter)));
     if (stuck.length > 0) {
       restoring = restoring.filter(({ letter }) => !isStuck.has(keyOf(letter)));
@@ -792,7 +937,7 @@ export function createUndoFollower(
         step
       );
     }
-    spareRest(step, stuck, transaction);
+    spareRest(step, stuck, isRedo, transaction);
   };
 
   /**
@@ -857,6 +1002,15 @@ export function createUndoFollower(
     return true;
   };
 
+  /** Whether an item came back as another one, maybe through several. A link back to it would make a circle. */
+  const leadsTo = (item: Item, target: Item) => {
+    let at: Item | null = item;
+    while (at && at !== target) {
+      at = at.redone && (getItem(doc.store, at.redone) as Item);
+    }
+    return at !== null;
+  };
+
   /** Whether Yjs finds something to do in this step. If not, it goes on to the one before. */
   const doesSomething = (step: Step, transaction: Transaction) => {
     let does = false;
@@ -902,6 +1056,10 @@ export function createUndoFollower(
 
     /** Call it at the start of a transaction of an undo manager, before that changes anything. */
     prepare(undoManager: UndoManager, transaction: Transaction) {
+      if (!managers.has(undoManager)) {
+        managers.add(undoManager);
+        keepUndoSteps(undoManager);
+      }
       const steps = undoManager.undoing
         ? undoManager.undoStack
         : undoManager.redoStack;
@@ -911,9 +1069,48 @@ export function createUndoFollower(
       }
     },
 
-    /** Call it when that transaction is done. Returns where the letters went that came back. */
-    finishUndo(transaction: Transaction): Move[] {
+    /**
+     * Learns what undo and redo of someone else did. When they brought a row back, this client goes on with the new one,
+     * as Yjs does with a row that the client brought back itself.
+     */
+    learn(news: UndoNote[]) {
+      for (const note of news) {
+        if (note.kind !== 'row') {
+          const ids = deleteSetOf([note]);
+          unmade =
+            note.kind === 'unmade'
+              ? mergeDeleteSets([unmade, ids])
+              : without(unmade, ids);
+          continue;
+        }
+        const from = getItem(doc.store, note.from);
+        const to = getItem(doc.store, note.to);
+        // Yjs discards a deleted row that no undo step of this client needs.
+        if (!(from instanceof Item) || !(to instanceof Item)) continue;
+        if (!rowIn(from) || !rowIn(to)) continue;
+        if (!from.deleted || from.redone || leadsTo(to, from)) continue;
+        markRedone(from, to.id);
+        if (from.keep) keepContent(to);
+        const attributes = rowIn(to)!._map;
+        for (const [key, old] of rowIn(from)!._map) {
+          const held = attributes.get(key);
+          if (held && !old.redone) markRedone(old, held.id);
+        }
+      }
+    },
+
+    /** Call it when that transaction is done. Returns where the letters and the rows went that came back. */
+    finishUndo(transaction: Transaction): (Move | UndoNote)[] {
       const own = transaction.beforeState.get(doc.clientID) ?? 0;
+      const rows = [...new Set(returning)].flatMap(
+        ({ id: from, redone: to }): UndoNote[] =>
+          to && to.client === doc.clientID && to.clock >= own
+            ? [{ kind: 'row', from, to }]
+            : []
+      );
+      rows.push(...notes);
+      returning = [];
+      notes = [];
       const moved: [ID, ID][] = [];
       const restored: [ID, ID][] = [];
       const returned: [ID, ID][] = [];
@@ -937,6 +1134,7 @@ export function createUndoFollower(
       restoring = [];
       spared = [];
       tidyRows(transaction);
+      addToClosed(doc, transaction, () => removeUnmade(transaction));
       joinNewNodes(transaction);
       // Yjs sorted these before, and looks them up by halves.
       for (const stretches of transaction.deleteSet.clients.values()) {
@@ -946,6 +1144,7 @@ export function createUndoFollower(
         ...toMoves(moved),
         ...toMoves(restored, 'restored'),
         ...toMoves(returned, 'returned'),
+        ...rows,
       ];
     },
   };

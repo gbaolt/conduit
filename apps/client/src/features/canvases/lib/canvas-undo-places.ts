@@ -1,4 +1,5 @@
 import {
+  type Doc,
   type ID,
   isDeleted,
   Item,
@@ -17,6 +18,7 @@ import {
   textItems,
   textOf,
 } from './canvas-text-rows';
+import { keepAttributes, keepContent } from './canvas-yjs-internals';
 
 export type RowMark = { letter: ID; up: number };
 
@@ -29,6 +31,8 @@ export type Place = {
   right: ID | null;
   /** The text node that held it, and the format that it had then. */
   node: { id: ID; attributes: [string, unknown][] } | null;
+  /** Whether it was a letter with nothing but its text node in front of it. */
+  startsRow: boolean;
   /** Whether it was between two letters of that node, so it had no format of its own. */
   isInside: boolean;
   /**
@@ -89,7 +93,7 @@ function walkTo(
  * Remembers what was beside each item when it was deleted, so undo can put it back there. The deleted items around it
  * do not tell. They include letters that had left the row before the item came, and letters that went elsewhere since.
  */
-export function createPlaceLog(index: MoveIndex) {
+export function createPlaceLog(doc: Doc, index: MoveIndex) {
   const places = createStretchIndex<Place>({ steps: 0 });
   let time = 0;
 
@@ -122,6 +126,11 @@ export function createPlaceLog(index: MoveIndex) {
       const arrivedRight = new Map<Item, Item | null>();
       iterateDeletedStructs(transaction, deleteSet, (item) => {
         if (!(item instanceof Item) || item.parentSub !== null) return;
+        const row = rowIn(item);
+        // An undo step that holds text of this row can need the whole row again.
+        if (row && item.keep) keepAttributes(row);
+        // Undo of this client takes its own row back, also where someone else brings it back.
+        if (row && item.id.client === doc.clientID) keepContent(item);
         if (!(item.parent instanceof XmlText) || stretchOf(item.id)) return;
         // Someone else's copy can arrive already deleted. What arrived together with it was beside it, but not the
         // letters that moved on from there, which can be the ones that it is a copy of.
@@ -159,7 +168,12 @@ export function createPlaceLog(index: MoveIndex) {
         while (node && (!wasThere(node) || textOf(node) !== null)) {
           node = node.left;
         }
+        let first = left;
+        while (first && (!wasThere(first) || isTextNode(first))) {
+          first = first.left;
+        }
         places.add(item.id, item.length, {
+          startsRow: isLetter && first === null,
           left: left && left.lastId,
           before: before && before !== left ? before.lastId : null,
           right: right && right.id,
@@ -182,6 +196,22 @@ export function createPlaceLog(index: MoveIndex) {
 
     /** Whether the letter was the first of those that went from one place together. */
     isFirst: (id: ID) => stretchOf(id)?.start === id.clock,
+
+    /** Whether this letter was the first of its row when it went, with one of the others behind it there. */
+    startsRowOf(first: ID, others: ID[]) {
+      let stretch = stretchOf(first);
+      if (stretch?.start !== first.clock || !stretch.value.startsRow) {
+        return false;
+      }
+      const seen = new Set<Place>();
+      while (stretch && !seen.has(stretch.value)) {
+        const value: Place = stretch.value;
+        if (others.some((id) => stretchOf(id)?.value === value)) return true;
+        seen.add(value);
+        stretch = value.right ? stretchOf(value.right) : undefined;
+      }
+      return false;
+    },
 
     /** Where a deleted item was, or null when nobody saw it go. */
     find(id: ID): Place | null {
