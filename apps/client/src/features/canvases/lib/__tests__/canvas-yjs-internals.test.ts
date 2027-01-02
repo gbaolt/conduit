@@ -14,7 +14,9 @@ import {
   addToClosed,
   changeOrigin,
   forgetPositions,
+  keepAttributes,
   keepContent,
+  keepUndoSteps,
   markRedone,
   putInsertsFirst,
 } from '../canvas-yjs-internals';
@@ -100,6 +102,49 @@ it.each([true, false])('keeps deleted text only when told to: %s', (isKept) => {
   expect(getItem(doc.store, letter.id) === letter).toBe(isKept);
   expect(getItem(doc.store, row._item!.id).constructor).toBe(Item);
   expect(row._item!.content instanceof ContentDeleted).toBe(!isKept);
+});
+
+it.each([true, false])(
+  'keeps the attributes of a deleted row only when told to: %s',
+  (isKept) => {
+    const { doc, text } = openText();
+    const row = new XmlText();
+    text.insertEmbed(0, row);
+    row.setAttribute('__type', 'heading');
+    const { id } = row._map.get('__type')!;
+
+    doc.transact(() => {
+      if (isKept) {
+        keepAttributes(row);
+        keepContent(row._item);
+      }
+      text.delete(0, 1);
+    }, UNTRACKED);
+
+    const struct = getItem(doc.store, id);
+    const value = struct instanceof Item && struct.content.getContent()[0];
+    expect(value === 'heading').toBe(isKept);
+  }
+);
+
+it('keeps the row of an undo step that the emptied redo stack held too', () => {
+  const { doc, text } = openText();
+  const undoManager = undoFor(text);
+  keepUndoSteps(undoManager);
+  const row = new XmlText();
+  doc.transact(() => {
+    text.insertEmbed(0, row);
+    row.insert(0, 'ab');
+  }, UNTRACKED);
+  row.delete(1, 1);
+  row.insert(1, 'c');
+  undoManager.undo();
+  text.insert(1, 'z');
+  expect(undoManager.redoStack).toHaveLength(0);
+
+  doc.transact(() => text.delete(0, 1), UNTRACKED);
+
+  expect(row._item!.content instanceof ContentDeleted).toBe(false);
 });
 
 it('finds the right place after an item was deleted behind the back of its row', () => {

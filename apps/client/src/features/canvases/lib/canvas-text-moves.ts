@@ -26,10 +26,12 @@ import {
   logOf,
   type Mark,
   type Move,
+  readNewNotes,
   RECORD,
   REPAIR,
   toMoves,
   toStretches,
+  type UndoNote,
 } from './canvas-move-log';
 import { takeReplacement } from './canvas-replacement';
 import {
@@ -148,7 +150,7 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
   const index = createMoveIndex(doc);
   placeTypedText(doc);
   const followCaret = createCaretFollower(awareness, index);
-  const places = createPlaceLog(index);
+  const places = createPlaceLog(doc, index);
   const undo = createUndoFollower(doc, index, places);
   const order = createOrderKeeper(doc, index);
   let unsettled = nothingUnsettled();
@@ -158,7 +160,7 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
   // These are set during a transaction and emptied before it ends.
   /** What the senders of the edit being applied deleted. */
   let sent: Transaction['deleteSet'][] = [];
-  let unrecorded: (Move | Mark)[] = [];
+  let unrecorded: (Move | Mark | UndoNote)[] = [];
   /** The order of the letters before an edit of this person that moved some. */
   let reordering: { before: Stretch[]; moves: Move[] } | null = null;
   /** What this client deleted in the edit being applied. */
@@ -168,7 +170,7 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
    * Returns the moves that an edit of this person made. An undo first gets its text back in place, which edits the
    * document and needs an index that already knows this transaction.
    */
-  const finishLocalEdit = (transaction: Transaction) => {
+  const finishLocalEdit = (transaction: Transaction): (Move | UndoNote)[] => {
     if (transaction.origin instanceof UndoManager) {
       return undo.finishUndo(transaction);
     }
@@ -209,9 +211,12 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     const { moved } = index.learn(transaction);
     unsettled.moved = unsettled.moved.concat(moved);
     index.erase([transaction.deleteSet]);
-    const moves = finishLocalEdit(transaction);
+    const entries = finishLocalEdit(transaction);
+    unrecorded = unrecorded.concat(entries);
+    const moves = entries.filter(
+      (entry) => 'to' in entry && entry.kind !== 'row'
+    );
     recordCuts(transaction, moves);
-    unrecorded = unrecorded.concat(moves);
     if (moves.length > 0)
       reordering = { before: order.read(transaction), moves };
   };
@@ -245,6 +250,7 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     order.watch(transaction);
     const { moved, deleted, erased, placed, ordered, early, withheld } =
       index.learn(transaction);
+    undo.learn(readNewNotes(transaction));
     order.forget(early);
     // A row that a repair moved is where it belongs. Letters it put back in order are what the check compares.
     order.accept(placed, transaction.origin === REPAIR ? [] : ordered);
@@ -530,7 +536,7 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       awareness.setLocalState(awareness.getLocalState());
     }
     doc.transact((transaction) => {
-      let moves: Move[];
+      let moves: (Move | UndoNote)[];
       let marks: Mark[] = [];
       if (current.moved.length + current.deleted.length > 0) {
         // Stranded text waits for the repair after this one, when the extra copies are gone.
@@ -545,8 +551,9 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
         unsettled.overtaking = current.overtaking;
         moves = undo.release(current.released, transaction);
       } else if (current.misplaced) {
-        moves = order.putBack(current.misplaced, transaction);
-        marks = markAs('ordered', moves);
+        const ordered = order.putBack(current.misplaced, transaction);
+        moves = ordered;
+        marks = markAs('ordered', ordered);
       } else {
         moves = settleStranded(current, transaction);
         const rows = settleOvertaken(current, transaction);

@@ -1,9 +1,13 @@
 import {
+  ContentType,
+  createID,
   type Doc,
+  getItem,
   getState,
   type ID,
-  type Item,
+  Item,
   type Transaction,
+  type UndoManager,
   type XmlText,
   type YTextEvent,
 } from 'yjs';
@@ -44,6 +48,50 @@ export function keepContent(from: Item | null) {
   while (item && !item.keep) {
     item.keep = true;
     item = (item.parent as XmlText)._item;
+  }
+}
+
+/** What an item came back as last, or the item itself. */
+export function lastRedone({ store }: Doc, item: Item) {
+  let last = item;
+  while (last.redone) last = getItem(store, last.redone) as Item;
+  return last;
+}
+
+/**
+ * Stops Yjs from discarding what the undo steps of a manager bring back. When Yjs empties the redo stack, it lets go of
+ * the rows around each item in it, also of those that an undo step still needs.
+ */
+export function keepUndoSteps(undoManager: UndoManager) {
+  undoManager.on(
+    'stack-cleared',
+    ({ undoStackCleared }: { undoStackCleared: boolean }) => {
+      if (undoStackCleared) return;
+      const { store } = undoManager.doc;
+      for (const { deletions } of undoManager.undoStack) {
+        for (const [client, stretches] of deletions.clients) {
+          for (const { clock, len } of stretches) {
+            for (let at = clock; at < clock + len; ) {
+              const struct = getItem(store, createID(client, at));
+              at = struct.id.clock + struct.length;
+              if (!(struct instanceof Item)) continue;
+              for (let item: Item | null = struct; item; ) {
+                item.keep = true;
+                item = (item.parent as XmlText)._item;
+              }
+            }
+          }
+        }
+      }
+    }
+  );
+}
+
+/** Stops Yjs from discarding the attributes of a row, and the values inside them. */
+export function keepAttributes({ _map: attributes }: Pick<XmlText, '_map'>) {
+  for (const item of attributes.values()) {
+    item.keep = true;
+    if (item.content instanceof ContentType) keepAttributes(item.content.type);
   }
 }
 

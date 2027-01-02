@@ -37,6 +37,7 @@ import type { Place, PlaceLog, RowMark } from './canvas-undo-places';
 import {
   forgetPositions,
   keepContent,
+  lastRedone,
   markRedone,
 } from './canvas-yjs-internals';
 
@@ -75,6 +76,16 @@ export function bringBack(
   }
 }
 
+/** What an attribute held, also after it was deleted. Null when Yjs has discarded it. */
+function valueOf({ content }: Item): unknown {
+  if (content instanceof ContentDeleted) return null;
+  if (!(content instanceof ContentType)) return content.getContent()[0];
+  if (!(content.type instanceof YMap)) return null;
+  return new YMap(
+    [...content.type._map].map(([key, item]) => [key, valueOf(item)])
+  );
+}
+
 /** Inserts right behind an item, or at the start of the row. A deleted item counts too, unlike in an index. */
 function insertBehind(
   doc: Doc,
@@ -106,9 +117,16 @@ const newNode = (attributes: [string, unknown][]) =>
 /**
  * Brings back what a step deleted, each piece behind what was in front of it when it went. The last one to go comes
  * back first, so what was in front of each one is there again. Yjs would go by the deleted items around it, and those
- * can have been there at another time. Returns the letters that have nowhere to go.
+ * can have been there at another time. A row that someone else removed since comes back when nothing else can hold
+ * what was in it. Returns the letters that have nowhere to go, and the rows that came back for the others.
  */
 export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
+  /** Whether Yjs still has what kind of row this was. */
+  const canRaise = (row: Item) => {
+    const type = rowIn(row)?._map.get('__type');
+    return type !== undefined && valueOf(type) !== null;
+  };
+
   return (
     step: UndoStep,
     letters: { letter: ID; place: ID }[],
@@ -123,6 +141,8 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
       where: Place;
     };
     const pieces: Piece[] = [];
+    /** Rows that this step does not hold, and that come back for what was in them. */
+    const raised = new Set<Item>();
     for (const { letter, place } of letters) {
       const last = pieces.at(-1);
       const item = getItem(doc.store, letter) as Item;
@@ -254,6 +274,24 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
         (found) => found?.places.some((id) => isLive(doc, id))
       );
 
+    /**
+     * In front of the letter that was behind a piece, when a row break is between its two neighbors now and the piece
+     * started the row of that letter before someone joined that row with the one above.
+     */
+    const findHome = ({ place, where }: Piece) => {
+      const before = where.left && findNow(where.left, null);
+      const behind = where.right && findNow(where.right, null);
+      if (!before || !behind) return null;
+      const row = rowOf(doc, behind);
+      if (!row || row === rowOf(doc, before)) return null;
+      const followers = [behind, ...index.ancestorsOf(behind)];
+      const isStart = index
+        .ancestorsOf(place)
+        .some((id) => places.startsRowOf(id, followers));
+      if (!isStart) return null;
+      return { left: getItemCleanStart(transaction, behind).left, row };
+    };
+
     const findSpot = (piece: Piece) => {
       const { item, place, letter, where } = piece;
       const at = (left: Item | null, row: XmlText) => ({
@@ -280,6 +318,8 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
         return null;
       };
       if (textOf(item) === null) return findBehind([place]);
+      const home = findHome(piece);
+      if (home) return home;
       const spot = findBehind([place, ...index.originsOf(place), letter]);
       if (spot) return spot;
       let right: ID | null = null;
@@ -319,6 +359,16 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
     const bringValues = (from: Item, to: Item) => {
       if (!(from.content instanceof ContentType)) return;
       const { type } = to.content as ContentType;
+      if (raised.has(from)) {
+        for (const [key, old] of from.content.type._map) {
+          const value = valueOf(old);
+          if (value !== null)
+            (type as XmlText).setAttribute(key, value as string);
+          const held = type._map.get(key);
+          if (held && !old.redone) markRedone(old, held.id);
+        }
+        return;
+      }
       for (const [key, old] of from.content.type._map) {
         if (old.redone || !isDeleted(step.deletions, old.id)) continue;
         if (!type._map.has(key)) {
@@ -332,9 +382,26 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
       }
     };
 
-    const put = (piece: Piece) => {
+    /** Brings back the row that a piece was in, with the rows around it. */
+    const raiseRow = ({ item, place }: Piece): boolean => {
+      // A text node alone is no reason for a row.
+      if (isTextNode(item)) return false;
+      const row = rowOf(doc, place)?._item;
+      if (!row) return false;
+      const gone = lastRedone(doc, row);
+      const where = places.find(gone.id);
+      if (!gone.deleted || !where || !canRaise(gone)) return false;
+      raised.add(gone);
+      const { id } = gone;
+      return put({ item: gone, letter: id, place: id, length: 1, where });
+    };
+
+    const put = (piece: Piece): boolean => {
       const { item, letter, place, length, where } = piece;
-      const spot = findSpot(piece);
+      let spot = findSpot(piece);
+      if (!spot && !isStillThere(piece) && raiseRow(piece)) {
+        spot = findSpot(piece);
+      }
       if (!spot) return false;
       const { row } = spot;
       let { left } = spot;
@@ -452,6 +519,6 @@ export function createPutBack(doc: Doc, index: MoveIndex, places: PlaceLog) {
         }
       }
     }
-    return stuck;
+    return { stuck, raised };
   };
 }
