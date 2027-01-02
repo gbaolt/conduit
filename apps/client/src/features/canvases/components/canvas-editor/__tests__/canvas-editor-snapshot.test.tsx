@@ -48,6 +48,7 @@ const server = vi.hoisted(() => ({
   refuseStream: (_refusal: LiveStreamRefusal): void => undefined,
   snapshot: '',
   versions: [] as string[],
+  canEdit: false,
 }));
 
 vi.mock('@/lib/orpc', () => {
@@ -79,7 +80,14 @@ vi.mock('@/lib/orpc', () => {
         },
       },
       canvases: {
-        get: { key, queryKey: key },
+        get: {
+          key,
+          queryKey: key,
+          queryOptions: () => ({
+            queryKey: ['canvas'],
+            queryFn: async () => ({ access: { edit: server.canEdit } }),
+          }),
+        },
         list: { key },
         listVersions: { key },
         createVersion: {
@@ -161,9 +169,16 @@ vi.mock('../canvas-editor-plugins', () => ({
 vi.mock('../canvas-editor-share-prompt', () => ({
   CanvasEditorSharePrompt: () => null,
 }));
+vi.mock('../canvas-snapshot-preview', () => ({
+  CanvasSnapshotPreview: () => <p>Saved copy</p>,
+}));
+vi.mock('@/services/workspaces/hooks', () => ({
+  useWorkspaceMembers: () => ({ data: [] }),
+}));
 vi.mock('../../canvas-templates', () => ({ CanvasTemplatePicker: () => null }));
 
 import { CanvasCollabProvider } from '../../canvas-collab-provider';
+import { CanvasEditor } from '../canvas-editor';
 import { CanvasEditorDocument } from '../canvas-editor-document';
 
 // Loaded up front, so the editor's own dynamic import of it resolves within `settle`.
@@ -201,6 +216,7 @@ beforeEach(() => {
   server.state = () => Buffer.from(encodeStateAsUpdate(doc)).toString('base64');
   server.snapshot = '';
   server.versions = [];
+  server.canEdit = false;
 });
 
 afterEach(() => {
@@ -209,7 +225,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function openCanvas({ savingVersion = false, edit = true } = {}) {
+async function openCanvas({
+  savingVersion = false,
+  edit = true,
+  markdown = '',
+  onLiveLoadingChange = (_loading: boolean): void => undefined,
+} = {}) {
   const view = render(
     <QueryClientProvider client={new QueryClient()}>
       <CanvasCollabProvider
@@ -225,7 +246,7 @@ async function openCanvas({ savingVersion = false, edit = true } = {}) {
         fallback={null}
       >
         <CanvasEditorDocument
-          canvas={{ ...canvas, access: { ...canvas.access, edit } }}
+          canvas={{ ...canvas, markdown, access: { ...canvas.access, edit } }}
           active
           fallback={null}
           namesAtMount={new Map()}
@@ -240,7 +261,7 @@ async function openCanvas({ savingVersion = false, edit = true } = {}) {
           savingVersion={savingVersion}
           onSavingVersionChange={() => undefined}
           onStatusChange={() => undefined}
-          onLiveLoadingChange={() => undefined}
+          onLiveLoadingChange={onLiveLoadingChange}
           previewId={null}
           onPreviewIdChange={() => undefined}
           onEditorChange={(next) => {
@@ -557,4 +578,96 @@ it('opens a canvas nobody has saved yet for someone who may only read it', async
   server.push(addRow(doc, rowOf('paragraph', 'Plan')));
   await settle();
   expect(shownText()).toBe('Plan');
+});
+
+it('keeps the saved copy up for a reader until the live document has content', async () => {
+  const onLiveLoadingChange = vi.fn();
+  await openCanvas({ edit: false, markdown: 'Plan', onLiveLoadingChange });
+  expect(onLiveLoadingChange).toHaveBeenLastCalledWith(true);
+
+  server.push(addRow(doc, rowOf('paragraph', 'Plan')));
+  await settle();
+  expect(onLiveLoadingChange).toHaveBeenLastCalledWith(false);
+  expect(shownText()).toBe('Plan');
+});
+
+it('keeps the saved copy up when edit access goes away before the first copy is claimed', async () => {
+  const onLiveLoadingChange = vi.fn();
+  server.claim = () => ({
+    claimed: false,
+    snapshotJson: null,
+    initialMarkdown: null,
+  });
+  await openCanvas({ markdown: 'Plan', onLiveLoadingChange });
+  server.claim = claimed;
+  expect(onLiveLoadingChange).toHaveBeenLastCalledWith(true);
+
+  server.push(addRow(doc, rowOf('paragraph', 'Plan')));
+  await settle();
+  expect(onLiveLoadingChange).toHaveBeenLastCalledWith(false);
+});
+
+it('claims the first copy again when edit access came back after a refusal', async () => {
+  const onLiveLoadingChange = vi.fn();
+  server.canEdit = true;
+  server.claim = () => {
+    server.claim = claimed;
+    return { claimed: false, snapshotJson: null, initialMarkdown: null };
+  };
+  await openCanvas({ markdown: 'Plan', onLiveLoadingChange });
+  await settle();
+  expect(onLiveLoadingChange).toHaveBeenLastCalledWith(false);
+  expect(shownText()).toBe('Plan');
+  expect(editor!.isEditable()).toBe(true);
+});
+
+it('sends what a reader types once they may edit', async () => {
+  const queryClient = new QueryClient();
+  const tree = (edit: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <CanvasEditor
+        canvas={{
+          ...canvas,
+          markdown: 'Plan',
+          access: { ...canvas.access, edit },
+        }}
+        opening={{
+          data: {
+            state: { yjsState: null, yjsWatermark: '0' },
+            readAt: Date.now(),
+          },
+          isError: false,
+          error: null,
+          refetch: () => undefined,
+        }}
+        fallback={null}
+        presenceSlot={null}
+        tocSlot={null}
+        compactTocSlot={null}
+        insertBarSlot={null}
+        commentsOpen={false}
+        onCommentsOpenChange={() => undefined}
+        historyOpen={false}
+        onHistoryOpenChange={() => undefined}
+        savingVersion={false}
+        onSavingVersionChange={() => undefined}
+        onStatusChange={() => undefined}
+        onEditorChange={(next) => {
+          editor = next;
+        }}
+      />
+    </QueryClientProvider>
+  );
+  const view = render(tree(false));
+  await settle();
+  screen.getByText('Saved copy');
+
+  view.rerender(tree(true));
+  await settle();
+  await writeRow('Typed after');
+  act(() => vi.advanceTimersByTime(1000));
+  await settle();
+  const stored = doc.get('root', XmlText).toString();
+  expect(stored).toContain('Plan');
+  expect(stored).toContain('Typed after');
 });

@@ -1049,6 +1049,80 @@ describe('CanvasesService', () => {
     ).rejects.toMatchObject({ code: 'CHANNEL_ARCHIVED' });
   });
 
+  it('leaves channel canvases read-only for members once only managers can post', async () => {
+    const room = roomFor();
+    const { service, repository, canvases } = setup(room);
+    const own = await service.create(alice, { roomId: 'general' });
+    room.permissions = { ...room.permissions, post: 'managers' };
+    const { updates } = textUpdates(1);
+    const append = (viewer: CanvasViewerScope) =>
+      service.appendYjs(
+        viewer,
+        {
+          canvasId: own.id,
+          clientId: '1',
+          batchId: 'batch',
+          update: Buffer.from(updates[0]!).toString('base64'),
+        },
+        vi.fn()
+      );
+    const snapshot = {
+      canvasId: own.id,
+      snapshotJson: { root: {} },
+      markdown: 'x',
+      contentHash: 'a'.repeat(64),
+    };
+
+    for (const write of [
+      () => service.create(alice, { roomId: 'general' }),
+      () => service.update(alice, { canvasId: own.id, title: 'x' }),
+      () => service.saveSnapshot(alice, snapshot),
+      () => append(alice),
+      () => service.delete(alice, own.id),
+    ]) {
+      await expect(write()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
+    expect(canvases.size).toBe(1);
+    expect(repository.appendYjs).not.toHaveBeenCalled();
+
+    const readOnly = {
+      edit: false,
+      comment: false,
+      manageSharing: false,
+      delete: false,
+    };
+    expect((await service.get(alice, own.id)).access).toEqual(readOnly);
+    expect(await service.openYjs(alice, own.id)).toMatchObject({
+      yjsState: null,
+    });
+    expect(await service.listRoomCanvases(alice, 'general')).toMatchObject([
+      { id: own.id, access: readOnly },
+    ]);
+
+    const admin = viewerOf('bob', 'admin');
+    await append(admin);
+    await service.saveSnapshot(admin, snapshot);
+    await service.create(admin, { roomId: 'general' });
+    await service.delete(admin, own.id);
+    expect(repository.appendYjs).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps full access for a channel manager once only managers can post', async () => {
+    const room = roomFor();
+    const { service } = setup(room);
+    const canvas = await service.create(alice, { roomId: 'general' });
+    room.permissions = { ...room.permissions, post: 'managers' };
+    room.membership = { ...room.membership!, role: 'manager' };
+
+    expect((await service.get(bob, canvas.id)).access).toMatchObject({
+      edit: true,
+      comment: true,
+      delete: true,
+    });
+    await service.create(bob, { roomId: 'general' });
+    await service.delete(bob, canvas.id);
+  });
+
   it('shares a standalone canvas, then changes and removes roles', async () => {
     const { service } = setup();
     const canvas = await service.create(alice, { title: 'Plan' });

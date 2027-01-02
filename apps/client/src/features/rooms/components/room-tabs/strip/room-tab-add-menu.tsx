@@ -1,6 +1,6 @@
 'use client';
 
-import { canChannel, MAX_ROOM_TABS } from '@conduit/contract';
+import { canChannel, canCreateCanvas, MAX_ROOM_TABS } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
@@ -73,11 +73,11 @@ export function RoomTabAddMenu({
   const canAddLink =
     canEditTabs ||
     (hasFolders && canChannel('editFolders', workspaceRole, room));
-  const canPost = canChannel('post', workspaceRole, room);
+  const canAddCanvas = canCreateCanvas(workspaceRole, room);
   // Issues turn on once per channel, and the prefix is permanent.
   const canEnableIssues =
     canEditTabs && room.kind === 'channel' && !!state && !state.issuePrefix;
-  if (!canAddLink && !canPost) return null;
+  if (!canAddLink && !canAddCanvas) return null;
   const label = room.kind === 'dm' ? 'Add to conversation' : 'Add to channel';
   const closeDialog = (open: boolean) => !open && setDialog(null);
 
@@ -127,7 +127,7 @@ export function RoomTabAddMenu({
               )}
             </DropdownMenuItem>
           )}
-          {canPost && (
+          {canAddCanvas && (
             <DropdownMenuItem
               onClick={() =>
                 create.mutate(

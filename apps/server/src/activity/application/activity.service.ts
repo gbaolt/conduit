@@ -69,12 +69,12 @@ export class ActivityService {
     key: ConversationKey,
     save: DraftSave
   ) {
-    await this.authorize(viewer, key.roomId, 'post');
+    await this.authorize(viewer, key.roomId, 'participate');
     await this.activity.saveDraft(this.scope(viewer, key), save);
   }
 
   async ping(viewer: ActivityViewer, key: ConversationKey) {
-    await this.authorize(viewer, key.roomId, 'post');
+    await this.authorize(viewer, key.roomId, 'participate');
     await this.activity.setTyping(
       this.scope(viewer, key),
       new Date(Date.now() + TYPING_TTL_MS)

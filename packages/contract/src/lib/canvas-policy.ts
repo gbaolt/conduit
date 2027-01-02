@@ -22,12 +22,18 @@ type Rule = {
   standalone: (role: CanvasRole | null) => boolean;
 };
 
+/** Whether the viewer may add a canvas to this channel or DM: whoever may send a message there. */
+export const canCreateCanvas = (
+  workspaceRole: WorkspaceRole,
+  channel: PolicyChannel
+) => canChannel('sendMessage', workspaceRole, channel);
+
 const canPostIn = (viewer: CanvasViewer, channel: PolicyChannel) =>
-  canChannel('post', viewer.workspaceRole, channel);
+  canChannel('sendMessage', viewer.workspaceRole, channel);
 const isEditor = (role: CanvasRole | null) => role === 'editor';
 const isShared = (role: CanvasRole | null) => role !== null;
 
-// A channel canvas follows its channel: whoever can view the channel reads it, whoever can take part edits it,
+// A channel canvas follows its channel: whoever can view the channel reads it, whoever can post there edits it,
 // and an archived channel leaves it read-only. A standalone canvas opens only for the people it is shared with.
 export const canvasPolicy = {
   view: {

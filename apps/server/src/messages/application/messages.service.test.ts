@@ -444,6 +444,27 @@ describe('MessagesService posting permissions', () => {
     expect(sent[1]).toMatchObject({ authorId: 'author', parentId: root.id });
   });
 
+  it('still lets a member react, pin, edit and delete their own message when posting is for managers', async () => {
+    const { service, stored } = setup({
+      author: channelFor('member', managersOnly('post')),
+      other: channelFor('manager', managersOnly('post')),
+    });
+    const { message: root } = await sendAs(service, other);
+    const { message: own } = await replyTo(service, author, root.id);
+
+    await service.react(author, root.id, '👍');
+    await service.unreact(author, root.id, '👍');
+    await expect(service.pin(author, root.id)).resolves.toMatchObject({
+      pinnedById: 'author',
+    });
+    await service.unpin(author, root.id);
+    await expect(
+      service.edit(author, own.id, 'changed')
+    ).resolves.toMatchObject({ body: 'changed' });
+    await service.delete(author, own.id);
+    expect(stored.get(own.id)?.deletedAt).toBeInstanceOf(Date);
+  });
+
   it('refuses a member reply when replies are for managers', async () => {
     const { service } = setup({
       author: channelFor('member', managersOnly('reply')),

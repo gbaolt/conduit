@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   type AppendCanvasYjsInput,
   canCanvas,
+  canCreateCanvas,
   CANVAS_UNTITLED,
   type CanvasAccess,
   type CanvasAction,
@@ -305,12 +306,9 @@ export class CanvasesService {
       );
     } else {
       const room = await this.readableRoom(viewer, roomId);
-      const denial = checkCanvas('edit', viewer, {
-        createdById: viewer.userId,
-        channel: room,
-        membership: null,
-      });
-      if (denial) throw canvasError(denial);
+      if (!canCreateCanvas(viewer.workspaceRole, room)) {
+        throw canvasError(room.archivedAt ? 'CHANNEL_ARCHIVED' : 'FORBIDDEN');
+      }
       document = await this.canvases.createInChannel(
         viewer,
         room.id,

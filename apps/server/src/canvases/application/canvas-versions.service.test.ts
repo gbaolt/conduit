@@ -311,6 +311,35 @@ describe('CanvasVersionsService', () => {
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
+  it('lets a member browse versions but not save or restore them once only managers can post', async () => {
+    const { service } = setup({
+      ...archived,
+      archivedAt: null,
+      permissions: { ...archived.permissions, post: 'managers' },
+    });
+    const admin: CanvasViewerScope = {
+      ...viewerOf('bob'),
+      workspaceRole: 'admin',
+    };
+    const v1 = await service.create(admin, {
+      canvasId: 'canvas',
+      ...content('Draft 1'),
+    });
+
+    expect(
+      (await service.list(alice, { canvasId: 'canvas', limit: 50 })).items
+    ).toHaveLength(1);
+    expect(
+      await service.get(alice, { canvasId: 'canvas', versionId: v1.id })
+    ).toMatchObject({ markdown: 'Draft 1' });
+    await expect(
+      service.create(alice, { canvasId: 'canvas', ...content('x') })
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(
+      service.restore(alice, { canvasId: 'canvas', versionId: v1.id })
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
   it('hides versions from someone the canvas is not shared with', async () => {
     const { service, versions } = setup();
     const v1 = await service.create(alice, {

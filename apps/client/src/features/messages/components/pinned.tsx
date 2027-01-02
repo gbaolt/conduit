@@ -58,7 +58,9 @@ function PinnedList({ roomId }: { roomId: string }) {
   const workspaceRole = useWorkspaceRole();
   const { authorOf, names } = useAuthors();
   const togglePin = useTogglePin(roomId);
-  const canUnpin = channel ? canChannel('post', workspaceRole, channel) : false;
+  const canUnpin = channel
+    ? canChannel('participate', workspaceRole, channel)
+    : false;
 
   return (
     <MentionNames value={names}>

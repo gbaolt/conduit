@@ -241,7 +241,7 @@ export class MessagesService {
     if (message.authorId !== viewer.userId) {
       throw messageError('FORBIDDEN', 'Only the author can edit a message.');
     }
-    this.authorize(viewer, channel, 'post');
+    this.authorize(viewer, channel, 'participate');
 
     const trimmed = body.trim();
     const mentions = await this.mentionsIn(viewer, channel.id, trimmed);
@@ -287,14 +287,16 @@ export class MessagesService {
     this.authorize(
       viewer,
       channel,
-      message.authorId === viewer.userId ? 'post' : 'deleteOthersMessages'
+      message.authorId === viewer.userId
+        ? 'participate'
+        : 'deleteOthersMessages'
     );
     await this.messages.markDeleted(message.id);
   }
 
   async react(viewer: MessageViewer, messageId: string, emoji: string) {
     const { message, channel } = await this.findLive(viewer, messageId);
-    this.authorize(viewer, channel, 'post');
+    this.authorize(viewer, channel, 'participate');
 
     const item = reactionItemFor(message, {
       actorId: viewer.userId,
@@ -314,7 +316,7 @@ export class MessagesService {
 
   async unreact(viewer: MessageViewer, messageId: string, emoji: string) {
     const { message, channel } = await this.findLive(viewer, messageId);
-    this.authorize(viewer, channel, 'post');
+    this.authorize(viewer, channel, 'participate');
 
     const updated = await this.messages.updateReactions(
       message.id,
@@ -324,10 +326,10 @@ export class MessagesService {
     return updated ?? message;
   }
 
-  /** Any member who can post can pin or unpin. Pinning a pinned message keeps its first pin. */
+  /** Any member of the conversation can pin or unpin. Pinning a pinned message keeps its first pin. */
   async pin(viewer: MessageViewer, messageId: string) {
     const { message, channel } = await this.findLive(viewer, messageId);
-    this.authorize(viewer, channel, 'post');
+    this.authorize(viewer, channel, 'participate');
     return message.pinnedAt
       ? message
       : this.messages.setPinned(message.id, viewer.userId);
@@ -335,7 +337,7 @@ export class MessagesService {
 
   async unpin(viewer: MessageViewer, messageId: string) {
     const { message, channel } = await this.findLive(viewer, messageId);
-    this.authorize(viewer, channel, 'post');
+    this.authorize(viewer, channel, 'participate');
     return message.pinnedAt
       ? this.messages.setPinned(message.id, null)
       : message;
@@ -347,7 +349,7 @@ export class MessagesService {
     if (message.authorId !== viewer.userId) {
       throw messageError('FORBIDDEN', 'Only the author can remove a preview.');
     }
-    this.authorize(viewer, channel, 'post');
+    this.authorize(viewer, channel, 'participate');
 
     if (!message.linkPreview) return message;
     return (await this.messages.setLinkPreview(message.id, null)) ?? message;

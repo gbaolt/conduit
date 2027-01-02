@@ -98,7 +98,7 @@ export const channelPolicy = {
   },
   star: { allow: anyMember, openWhenArchived: true },
   // Taking part in what is already there: react, pin, edit or delete your own message.
-  post: { allow: anyMember },
+  participate: { allow: anyMember },
   sendMessage: { allow: permitted('post') },
   reply: { allow: permitted('reply') },
   mentionEveryone: { allow: permitted('mentionEveryone') },

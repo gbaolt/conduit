@@ -1,5 +1,6 @@
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
@@ -83,6 +84,13 @@ export function FormBase<
           <FieldDescription>{description}</FieldDescription>
         );
 
+        const labelGroup = (
+          <>
+            {labelElement}
+            {descPosition === 'after-label' && descElement}
+          </>
+        );
+
         const control = children({
           ...field,
           id: field.name,
@@ -103,13 +111,18 @@ export function FormBase<
               <>
                 {control}
                 {descPosition === 'after-field' && descElement}
-                {labelElement}
-                {descPosition === 'after-label' && descElement}
+                {labelGroup}
               </>
             ) : (
               <>
-                {labelElement}
-                {descPosition === 'after-label' && descElement}
+                {/* In a row, the description sits under its label instead of becoming its own column. */}
+                {orientation === 'horizontal' &&
+                description &&
+                descPosition === 'after-label' ? (
+                  <FieldContent>{labelGroup}</FieldContent>
+                ) : (
+                  labelGroup
+                )}
                 {control}
                 {descPosition === 'after-field' && descElement}
               </>
