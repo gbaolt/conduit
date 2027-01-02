@@ -24,7 +24,7 @@ export type Move = Stretch & {
   to: ID;
 };
 
-const MARKS = ['homeless', 'erased', 'placed', 'ordered'] as const;
+const MARKS = ['homeless', 'erased', 'placed', 'ordered', 'withheld'] as const;
 
 export type Mark = Stretch & {
   /**
@@ -32,6 +32,7 @@ export type Mark = Stretch & {
    * `erased` for letters someone did erase, while someone else moved them or took them out.
    * `placed` for letters that someone put in another order than before on purpose, so nobody puts them back.
    * `ordered` for letters that a repair put back in order, so the letters around them stay where they are.
+   * `withheld` for letters that a repair took out because a cut of them stood. They come back if it did not any more.
    */
   kind: (typeof MARKS)[number];
 };
@@ -173,7 +174,7 @@ export function toMoves(
  * Tells whether a stretch of ids names letters this document holds. Text that was deleted counts, though Yjs may
  * have discarded what it said. It reads each client's items once, however many stretches ask about them.
  */
-function createLetterCheck({ store }: Doc) {
+export function createLetterCheck({ store }: Doc) {
   /** For each item of a client, how many before it hold something other than letters. */
   const othersBefore = new Map<number, number[]>();
   const countOthers = (client: number) => {
