@@ -96,12 +96,12 @@ const PLACEHOLDERS: Record<ConversationKind, (title: string) => string> = {
 function footerFor(
   archived: boolean,
   rootDeleted: boolean,
-  canPost: boolean,
+  canParticipate: boolean,
   canWrite: boolean
 ) {
   if (archived) return 'none';
   if (rootDeleted) return 'deleted';
-  if (!canPost) return 'join';
+  if (!canParticipate) return 'join';
   return canWrite ? 'composer' : 'restricted';
 }
 
@@ -266,7 +266,7 @@ export function Conversation({
   const lastOwn = messages
     .filter((message) => message.authorId === viewerId && !message.deletedAt)
     .at(-1);
-  const canPost = canChannel('post', workspaceRole, channel);
+  const canParticipate = canChannel('participate', workspaceRole, channel);
   const rootDeleted = Boolean(parentId && root?.deletedAt);
   const waitingForRoot = Boolean(parentId) && !root;
   // Shown from the first failed attempt, while the retries run, so a slow failure never looks like an empty log.
@@ -288,7 +288,7 @@ export function Conversation({
   const footer = footerFor(
     Boolean(channel.archivedAt),
     rootDeleted,
-    canPost,
+    canParticipate,
     canWrite
   );
   const drop = useFileDrop(footer === 'composer' ? uploads.add : undefined);
@@ -309,7 +309,7 @@ export function Conversation({
                 messages={messages}
                 authorOf={authorOf}
                 viewerId={viewerId}
-                canPost={canPost}
+                canPost={canParticipate}
                 canModerate={canChannel(
                   'deleteOthersMessages',
                   workspaceRole,
@@ -365,7 +365,7 @@ export function Conversation({
             <ConversationDropOverlay dragging={drop.dragging} title={title} />
             <SummaryDialog
               shareLabel={SHARE_LABELS[kind]}
-              canShare={canPost}
+              canShare={canParticipate}
               onSource={setScrollTarget}
             />
 

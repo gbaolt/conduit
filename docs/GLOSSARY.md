@@ -73,7 +73,7 @@ An emoji a Member puts on a message. A message holds at most 50 different emoji,
 _Avoid_: Emoji response, like
 
 **Pin**:
-A message kept in a conversation's pinned list. Any Member who can post in the conversation can pin and unpin.
+A message kept in a conversation's pinned list. Any Member of the conversation can pin and unpin.
 _Avoid_: Star, bookmark (for a message)
 
 **Saved message**:

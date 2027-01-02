@@ -5,10 +5,12 @@ import type { WorkspaceRole } from '@/schemas/organizations';
 import {
   type CanvasAction,
   type CanvasViewer,
+  canCanvas,
+  canCreateCanvas,
   checkCanvas,
   type PolicyCanvas,
 } from '../canvas-policy';
-import type { PolicyChannel } from '../channel-policy';
+import { canChannel, type PolicyChannel } from '../channel-policy';
 
 const joined = {
   starredAt: null,
@@ -134,5 +136,193 @@ describe('canvasPolicy', () => {
         );
       }
     }
+  });
+});
+
+const everyone = {
+  post: 'everyone',
+  reply: 'everyone',
+  mentionEveryone: 'everyone',
+  tabs: 'everyone',
+} as const;
+const managers = {
+  post: 'managers',
+  reply: 'managers',
+  mentionEveryone: 'managers',
+  tabs: 'managers',
+} as const;
+const as = (role: 'member' | 'manager') => ({ role, ...joined });
+
+type Person = { workspaceRole: WorkspaceRole; channel: PolicyChannel };
+type Can = (person: Person) => boolean;
+
+const canvasBy =
+  (action: CanvasAction, createdById: string): Can =>
+  ({ workspaceRole, channel }) =>
+    canCanvas(action, viewer(workspaceRole), {
+      createdById,
+      channel,
+      membership: null,
+    });
+const inRoom =
+  (action: Parameters<typeof canChannel>[0]): Can =>
+  ({ workspaceRole, channel }) =>
+    canChannel(action, workspaceRole, channel);
+
+describe('who can do what in a channel', () => {
+  const people: [string, Person][] = [
+    ['member, everyone posts', { workspaceRole: 'member', channel: channel() }],
+    [
+      'member, managers post',
+      {
+        workspaceRole: 'member',
+        channel: channel({ permissions: { ...everyone, post: 'managers' } }),
+      },
+    ],
+    [
+      'manager',
+      {
+        workspaceRole: 'member',
+        channel: channel({
+          permissions: managers,
+          membership: as('manager'),
+        }),
+      },
+    ],
+    [
+      'workspace admin in the channel',
+      {
+        workspaceRole: 'admin',
+        channel: channel({ permissions: managers }),
+      },
+    ],
+    [
+      'workspace owner in the channel',
+      {
+        workspaceRole: 'owner',
+        channel: channel({ permissions: managers }),
+      },
+    ],
+    [
+      'admin outside a public channel',
+      { workspaceRole: 'admin', channel: channel({ membership: null }) },
+    ],
+    [
+      'admin outside a private channel',
+      {
+        workspaceRole: 'admin',
+        channel: channel({ visibility: 'private', membership: null }),
+      },
+    ],
+  ];
+
+  // One letter per person above: y allowed, n refused.
+  const table: [string, string, Can][] = [
+    ['read messages and issues', 'yyyyyyn', inRoom('view')],
+    ['read a canvas', 'yyyyyyn', canvasBy('view', 'author')],
+    [
+      'send a message, create or edit an issue',
+      'ynyyynn',
+      inRoom('sendMessage'),
+    ],
+    [
+      'create a canvas',
+      'ynyyynn',
+      (person) => canCreateCanvas(person.workspaceRole, person.channel),
+    ],
+    [
+      'edit a canvas, save or restore a version',
+      'ynyyynn',
+      canvasBy('edit', 'author'),
+    ],
+    ['edit their own canvas', 'ynyyynn', canvasBy('edit', 'someone')],
+    ['comment on a canvas', 'ynyyynn', canvasBy('comment', 'author')],
+    ['delete their own canvas', 'ynyyynn', canvasBy('delete', 'someone')],
+    ["delete someone else's canvas", 'nnyyynn', canvasBy('delete', 'author')],
+    [
+      'react, pin, edit or delete their own message',
+      'yyyyynn',
+      inRoom('participate'),
+    ],
+    ['reply', 'yyyyynn', inRoom('reply')],
+    ['mention everyone', 'yyyyynn', inRoom('mentionEveryone')],
+    ['edit tabs', 'yyyyynn', inRoom('editTabs')],
+  ];
+
+  describe.each(table)('%s (%s)', (_what, cells, can) => {
+    it.each(people.map(([who, p], i) => [who, p, cells[i] === 'y'] as const))(
+      '%s',
+      (_who, person, allowed) => {
+        expect(can(person)).toBe(allowed);
+      }
+    );
+  });
+
+  it.each([
+    ['reply', 'reply'],
+    ['mentionEveryone', 'mentionEveryone'],
+    ['tabs', 'editTabs'],
+  ] as const)(
+    'refuses a member by the %s setting alone, and keeps their canvases',
+    (setting, action) => {
+      const restricted = channel({
+        permissions: { ...everyone, [setting]: 'managers' },
+      });
+      expect(canChannel(action, 'member', restricted)).toBe(false);
+      expect(canCreateCanvas('member', restricted)).toBe(true);
+    }
+  );
+
+  it('refuses a member with FORBIDDEN, and still lets them read', () => {
+    expect(
+      results(
+        viewer('member', 'author'),
+        inChannel({ permissions: { ...everyone, post: 'managers' } })
+      )
+    ).toEqual({
+      view: null,
+      edit: 'FORBIDDEN',
+      comment: 'FORBIDDEN',
+      manageSharing: 'FORBIDDEN',
+      delete: 'FORBIDDEN',
+    });
+  });
+
+  it.each(['member', 'admin', 'owner'] as const)(
+    'leaves an archived channel read-only for role %s, whoever can post',
+    (role) => {
+      for (const permissions of [everyone, managers]) {
+        const archived = channel({
+          archivedAt: new Date(),
+          permissions,
+          membership: as('manager'),
+        });
+        const person = { workspaceRole: role, channel: archived };
+        expect(canvasBy('view', 'someone')(person)).toBe(true);
+        expect(inRoom('view')(person)).toBe(true);
+        expect(canCreateCanvas(role, archived)).toBe(false);
+        expect(inRoom('sendMessage')(person)).toBe(false);
+        for (const action of ['edit', 'comment', 'delete'] as const) {
+          expect(canvasBy(action, 'someone')(person)).toBe(false);
+        }
+      }
+    }
+  );
+
+  it('lets both people in a DM edit canvases, whatever settings are stored', () => {
+    const dm = channel({
+      kind: 'dm',
+      visibility: 'private',
+      permissions: managers,
+    });
+    const canvas = { createdById: 'author', channel: dm, membership: null };
+    for (const userId of ['author', 'someone']) {
+      expect(results(viewer('member', userId), canvas)).toMatchObject({
+        view: null,
+        edit: null,
+        comment: null,
+      });
+    }
+    expect(canCreateCanvas('member', dm)).toBe(true);
   });
 });

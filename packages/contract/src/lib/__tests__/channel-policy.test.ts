@@ -87,7 +87,8 @@ const table: [ChannelAction, string, Partial<PolicyChannel>?][] = [
   ['leave', 'nyyyn'],
   ['star', 'nyyyn'],
   ['moveToSection', 'nyyyn'],
-  ['post', 'nyyyn'],
+  ['participate', 'nyyyn'],
+  ['participate', 'nyyyn', managersOnly],
   ['deleteOthersMessages', 'yyynn'],
   ['addDmPeople', 'nnnnn'],
   ['convertDm', 'nnnnn'],
@@ -192,7 +193,7 @@ describe('channelPolicy for a DM', () => {
   it('lets a member read, post, and change who is in the DM', () => {
     for (const action of [
       'view',
-      'post',
+      'participate',
       'sendMessage',
       'reply',
       'mentionEveryone',

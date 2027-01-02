@@ -73,16 +73,12 @@ export class IssuesService {
   private access(
     workspaceRole: WorkspaceRole,
     policy: PolicyChannel,
-    action: 'view' | 'post' | 'editTabs'
+    action: 'view' | 'sendMessage' | 'editTabs'
   ) {
     if (checkChannel('view', workspaceRole, policy))
       throw issueError('NOT_FOUND');
     if (policy.kind !== 'channel') throw issueError('FORBIDDEN');
-    const denial = checkChannel(
-      action === 'post' ? 'sendMessage' : action,
-      workspaceRole,
-      policy
-    );
+    const denial = checkChannel(action, workspaceRole, policy);
     if (denial)
       throw issueError(denial === 'CHANNEL_ARCHIVED' ? denial : 'FORBIDDEN');
   }
@@ -91,7 +87,7 @@ export class IssuesService {
     tx: IssuesSession,
     viewer: RoomViewer,
     roomId: string,
-    action: 'view' | 'post' | 'editTabs' = 'view'
+    action: 'view' | 'sendMessage' | 'editTabs' = 'view'
   ) {
     const room = await tx.room(viewer, roomId, action === 'editTabs');
     if (!room) throw issueError('NOT_FOUND');
@@ -119,7 +115,7 @@ export class IssuesService {
   ) {
     const loaded = await tx.loadForWrite(viewer, id);
     if (!loaded?.workspaceRole) throw issueError('NOT_FOUND');
-    this.access(loaded.workspaceRole, loaded.room.policy, 'post');
+    this.access(loaded.workspaceRole, loaded.room.policy, 'sendMessage');
     if (loaded.stored.deletedAt) throw issueError('NOT_FOUND');
     return {
       ...loaded.stored,
@@ -219,7 +215,7 @@ export class IssuesService {
   preview(viewer: RoomViewer, input: PreviewIssueInput) {
     return this.issues.transaction(async (tx) => {
       viewer = await this.viewer(tx, viewer);
-      const room = await this.room(tx, viewer, input.roomId, 'post');
+      const room = await this.room(tx, viewer, input.roomId, 'sendMessage');
       this.enabled(room);
       await this.assignee(tx, viewer, room, input.fields.assigneeId);
       const source = await this.source(tx, viewer, input);
@@ -234,7 +230,7 @@ export class IssuesService {
   async create(viewer: RoomViewer, input: CreateIssueInput) {
     const result = await this.issues.transaction(async (tx) => {
       viewer = await this.viewer(tx, viewer);
-      const room = await this.room(tx, viewer, input.roomId, 'post');
+      const room = await this.room(tx, viewer, input.roomId, 'sendMessage');
       this.enabled(room);
       await tx.lockOrder(input.roomId);
       const hash = createHash('sha256')
@@ -248,8 +244,8 @@ export class IssuesService {
         .digest('hex');
       const previous = await tx.findRequest(viewer, input.requestKey);
       if (previous) {
-        await this.room(tx, viewer, input.roomId, 'post');
-        await this.room(tx, viewer, previous.issue.roomId, 'post');
+        await this.room(tx, viewer, input.roomId, 'sendMessage');
+        await this.room(tx, viewer, previous.issue.roomId, 'sendMessage');
         if (previous.requestHash !== hash)
           throw issueError('REQUEST_KEY_REUSED');
         if (previous.deletedAt) throw issueError('NOT_FOUND');
@@ -272,7 +268,12 @@ export class IssuesService {
         )
           throw issueError('PREVIEW_REQUIRED');
       }
-      const currentRoom = await this.room(tx, viewer, input.roomId, 'post');
+      const currentRoom = await this.room(
+        tx,
+        viewer,
+        input.roomId,
+        'sendMessage'
+      );
       this.enabled(currentRoom);
       await this.assignee(tx, viewer, currentRoom, input.fields.assigneeId);
       const changes = Object.fromEntries(

@@ -8,9 +8,11 @@ import type {
   SetCanvasAwarenessInput,
   UpdateCanvasInput,
 } from '@conduit/contract';
+import { isDefinedError } from '@orpc/client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { client, orpc } from '@/lib/orpc';
+import { roomQuery } from '@/services/rooms/queries';
 
 export function useCreateCanvas() {
   const queryClient = useQueryClient();
@@ -42,6 +44,16 @@ export function useCreateCanvas() {
         return queryClient.invalidateQueries({
           queryKey: orpc.canvases.list.key(),
         });
+      },
+      onError: (error, { roomId }) => {
+        // The room changed since it was read, so a refetch takes away the offer to add a canvas.
+        if (
+          roomId &&
+          isDefinedError(error) &&
+          (error.code === 'FORBIDDEN' || error.code === 'CHANNEL_ARCHIVED')
+        ) {
+          void queryClient.invalidateQueries(roomQuery(roomId));
+        }
       },
     })
   );

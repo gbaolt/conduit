@@ -1,6 +1,6 @@
 'use client';
 
-import { canChannel, MAX_ROOM_TABS, type Room } from '@conduit/contract';
+import { canCreateCanvas, MAX_ROOM_TABS, type Room } from '@conduit/contract';
 import { Button } from '@conduit/ui/components/button';
 import {
   DropdownMenu,
@@ -68,7 +68,7 @@ export function ManageTabsNew({
             <IconFolder />
             Folder
           </DropdownMenuItem>
-          {canChannel('post', workspaceRole, room) && (
+          {canCreateCanvas(workspaceRole, room) && (
             <DropdownMenuItem
               onClick={() =>
                 createCanvas.mutate(

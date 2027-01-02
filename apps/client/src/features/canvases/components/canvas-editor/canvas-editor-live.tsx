@@ -9,7 +9,7 @@ import {
 import { CollaborationPlugin } from '@lexical/react/LexicalCollaborationPlugin';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { IconPlugConnectedX } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   $createParagraphNode,
   $getRoot,
@@ -33,6 +33,7 @@ import {
   canvasYjsApi,
   useClaimCanvasBootstrap,
 } from '@/services/canvases/hooks';
+import { canvasQuery } from '@/services/canvases/queries';
 import { openRawLiveStream } from '@/services/messages/live';
 
 import { $seedCanvasFromMarkdown } from '../../lib/canvas-extension';
@@ -56,8 +57,11 @@ import {
  */
 export type CanvasLiveState = 'loading' | 'ready' | 'offline' | 'failed';
 
-/** The first copy of an empty live document. It is `written` in this editor before the server has it. */
-type CanvasSeedState = 'missing' | 'written' | 'stored';
+/**
+ * The first copy of an empty live document. It is `written` in this editor before the server has it, and
+ * `awaited` when only someone else can write it.
+ */
+type CanvasSeedState = 'missing' | 'awaited' | 'written' | 'stored';
 
 type ProviderFactory = ComponentProps<
   typeof CollaborationPlugin
@@ -167,12 +171,16 @@ export function CanvasEditorLive({
 }) {
   const [editor] = useLexicalComposerContext();
   const { data: session } = useQuery(sessionQuery);
+  const queryClient = useQueryClient();
   const claim = useClaimCanvasBootstrap();
   const canEdit = canvas.access.edit;
   const [provider, setProvider] = useState<NeonYjsProvider | null>(null);
   const [synced, setSynced] = useState(false);
+  // Without a saved copy to show meanwhile, an empty document opens as it is.
+  const unseeded =
+    canvas.snapshotJson || canvas.markdown ? 'awaited' : 'stored';
   const [seedState, setSeedState] = useState<CanvasSeedState>(
-    canEdit ? 'missing' : 'stored'
+    canEdit ? 'missing' : unseeded
   );
   const [status, setStatus] = useState<NeonYjsStatus>('connecting');
   const [deniedReason, setDeniedReason] = useState<string | null>(null);
@@ -215,6 +223,18 @@ export function CanvasEditorLive({
     [canvas.id, canEdit, checkpoint, onReopen, onEditorError]
   );
 
+  // A refused claim can mean that edit access changed. If the viewer may edit after all, posting opened again
+  // in the meantime, so the claim gets one more try. If not, the cached access reopens the canvas to read.
+  const claimSeed = async (root: XmlText) => {
+    const first = await claim.mutateAsync({ canvasId: canvas.id });
+    if (first.claimed || root.length > 0) return first;
+    const latest = await queryClient
+      .fetchQuery({ ...canvasQuery(canvas.id), staleTime: 0 })
+      .catch(() => null);
+    if (!latest?.access.edit || root.length > 0) return first;
+    return claim.mutateAsync({ canvasId: canvas.id });
+  };
+
   // Whoever finds the live document empty asks to seed it; Postgres keeps the first seed that lands.
   const seed = useEffectEvent(() => {
     if (claiming.current || !provider) return;
@@ -224,12 +244,11 @@ export function CanvasEditorLive({
       setSeedState('stored');
       return;
     }
-    claim
-      .mutateAsync({ canvasId: canvas.id })
+    claimSeed(root)
       .then((result) => {
         // Another client's seed can arrive over the stream while the claim is in flight.
         if (!result.claimed || root.length > 0) {
-          setSeedState('stored');
+          setSeedState(root.length > 0 ? 'stored' : unseeded);
           return;
         }
         setSeedState('written');
@@ -248,6 +267,18 @@ export function CanvasEditorLive({
   useEffect(() => {
     if (synced && seedState === 'missing') seed();
   }, [synced, seedState]);
+
+  // The saved copy stays up until the live document has content.
+  useEffect(() => {
+    if (!synced || seedState !== 'awaited' || !provider) return;
+    const root = provider.doc.get('root', XmlText);
+    const check = () => {
+      if (root.length > 0) setSeedState('stored');
+    };
+    check();
+    root.observe(check);
+    return () => root.unobserve(check);
+  }, [synced, seedState, provider]);
 
   const offline = deniedReason !== null || status === 'disconnected';
   // What someone types on a first copy that loses to another one is lost, so it opens only once the server has it.

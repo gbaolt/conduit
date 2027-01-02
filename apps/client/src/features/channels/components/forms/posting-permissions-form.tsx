@@ -23,14 +23,18 @@ const AUDIENCE_ITEMS: { value: ChannelAudience; label: string }[] = [
 export const PERMISSIONS: {
   key: keyof ChannelPermissions;
   label: string;
+  description?: string;
   says: Record<ChannelAudience, string>;
 }[] = [
   {
     key: 'post',
     label: 'Who can post',
+    description: 'Also controls who can create and edit issues and canvases.',
     says: {
-      everyone: 'Everyone can post',
-      managers: 'Only managers and admins can post',
+      everyone:
+        'Everyone can post messages and create or edit issues and canvases',
+      managers:
+        'Only managers and admins can post messages and create or edit issues and canvases',
     },
   },
   {
@@ -73,16 +77,18 @@ export function PostingPermissionsForm({
   return (
     <form className="flex flex-col gap-4 pt-2" onSubmit={onSubmit}>
       <FieldGroup className="gap-3">
-        {PERMISSIONS.map(({ key, label }) => (
+        {PERMISSIONS.map(({ key, label, description }) => (
           <FormSelect
             key={key}
             control={control}
             name={key}
             label={label}
+            description={description}
             items={AUDIENCE_ITEMS}
             orientation="horizontal"
             size="sm"
-            className="w-48 shrink-0"
+            fieldClassName="max-sm:flex-col"
+            className="w-full shrink-0 sm:w-48"
           >
             <SelectItem value="everyone">Everyone</SelectItem>
             <SelectItem value="managers">Managers and admins</SelectItem>

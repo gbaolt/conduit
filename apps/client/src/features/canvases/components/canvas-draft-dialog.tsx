@@ -1,6 +1,6 @@
 'use client';
 
-import type { CanvasDraft } from '@conduit/contract';
+import { canCreateCanvas, type CanvasDraft } from '@conduit/contract';
 import { AILoader } from '@conduit/ui/components/ai-loader';
 import { Button } from '@conduit/ui/components/button';
 import {
@@ -36,6 +36,7 @@ import {
 import { useCreateCanvas } from '@/services/canvases/hooks';
 import { threadRootQuery } from '@/services/messages/queries';
 import { roomQuery } from '@/services/rooms/queries';
+import { useWorkspaceRole } from '@/services/workspaces/hooks';
 
 import { canvasHref } from '../lib/canvas-href';
 
@@ -94,14 +95,15 @@ export function CanvasDraftMenuItem() {
   );
 }
 
-/** The places this thread's draft may go. An archived channel takes no new canvas. */
+/** The places this thread's draft may go. A channel the viewer can't add a canvas to is left out. */
 function useDestinations(threadId: string) {
   const root = useQuery(threadRootQuery(threadId));
   const roomId = root.data?.roomId;
   const room = useQuery({ ...roomQuery(roomId ?? ''), enabled: !!roomId });
+  const workspaceRole = useWorkspaceRole();
 
   const options: { value: Destination; label: string }[] = [STANDALONE];
-  if (room.data && !room.data.archivedAt) {
+  if (room.data && canCreateCanvas(workspaceRole, room.data)) {
     options.unshift({
       value: 'room',
       label: room.data.kind === 'dm' ? 'Canvas in this DM' : 'Channel canvas',

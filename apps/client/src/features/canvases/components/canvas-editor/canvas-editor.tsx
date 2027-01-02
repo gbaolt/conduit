@@ -65,6 +65,8 @@ export function CanvasEditor({
       )}
       <CanvasCollabProvider opening={opening} fallback={null}>
         <CanvasEditorDocument
+          // A live binding opened to read never sends edits, so a change of access opens a new one.
+          key={String(canvas.access.edit)}
           canvas={canvas}
           active={active}
           fallback={fallback}

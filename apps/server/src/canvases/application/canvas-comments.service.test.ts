@@ -2,6 +2,7 @@ import {
   type CanvasAction,
   type CanvasComment,
   type CanvasCommentThread,
+  type ChannelPermissions,
   checkCanvas,
   type PolicyCanvas,
 } from '@conduit/contract';
@@ -273,6 +274,51 @@ describe('CanvasCommentsService', () => {
       service.list(viewerOf('dave'), 'canvas')
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it('lets a member read comments but not write them once only managers can post', async () => {
+    const permissions: ChannelPermissions = {
+      post: 'everyone',
+      reply: 'everyone',
+      mentionEveryone: 'everyone',
+      tabs: 'everyone',
+    };
+    const service = setup(() => ({
+      createdById: 'alice',
+      membership: null,
+      channel: {
+        kind: 'channel',
+        visibility: 'public',
+        isDefault: false,
+        archivedAt: null,
+        permissions,
+        membership: {
+          role: 'member',
+          starredAt: null,
+          sectionId: null,
+          notify: null,
+          mutedAt: null,
+          closedAt: null,
+        },
+      },
+    }));
+    const thread = await start(service);
+    permissions.post = 'managers';
+    const on = { canvasId: 'canvas', threadId: thread.id };
+    const own = { canvasId: 'canvas', commentId: thread.comments[0]!.id };
+
+    for (const write of [
+      () => start(service),
+      () => service.reply(alice, { ...on, body: 'x' }),
+      () => service.edit(alice, { ...own, body: 'x' }),
+      () => service.delete(alice, own),
+      () => service.resolve(alice, { ...on, resolved: true }),
+    ]) {
+      await expect(write()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
+    expect(await service.list(alice, 'canvas')).toMatchObject([
+      { id: thread.id, resolvedAt: null, comments: [{ id: own.commentId }] },
+    ]);
   });
 
   it('keeps comments on an archived channel canvas readable but closed', async () => {
