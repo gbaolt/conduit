@@ -401,9 +401,15 @@ it('deduplicates a letter restored by two concurrent undos when a third Enter st
   await chi.enter();
   await binh.undo();
   server.release();
-  for (let i = 0; i < 3; i++) await settle();
-  for (const person of people) {
-    expect(person.errors).toEqual([]);
-    expect(person.rows().join('')).toBe('abcdefghij');
-  }
+  const check = async (text: string) => {
+    for (let i = 0; i < 3; i++) await settle();
+    for (const person of people) {
+      expect(person.errors).toEqual([]);
+      expect(person.rows().join('')).toBe(text);
+    }
+  };
+  // Chi deleted the letter too.
+  await check('abcdeghij');
+  await chi.undo();
+  await check('abcdefghij');
 });
