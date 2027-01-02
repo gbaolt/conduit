@@ -6,6 +6,7 @@ import {
   decodeUpdate,
   type Doc,
   getItem,
+  getState,
   type ID,
   Item,
   iterateDeletedStructs,
@@ -16,6 +17,7 @@ import {
 } from 'yjs';
 
 import { createCaretFollower } from './canvas-caret-follow';
+import { cutsOf, encodeCut, readOldCuts } from './canvas-cut-log';
 import { findMoves } from './canvas-find-moves';
 import { createMoveIndex } from './canvas-move-index';
 import {
@@ -49,6 +51,7 @@ import {
   isFromBreak,
   isLive,
   isTextNode,
+  joinStretches,
   moveBehind,
   moveInFront,
   offsetOf,
@@ -59,14 +62,16 @@ import {
   rowOf,
   splitRow,
   type Stretch,
+  stretchesOf,
   textOf,
   tidyRows,
   type Untidy,
+  without,
 } from './canvas-text-rows';
 import { placeTypedText } from './canvas-typed-text';
 import { createUndoFollower } from './canvas-undo-follow';
 import { createPlaceLog } from './canvas-undo-places';
-import { changeOrigin } from './canvas-yjs-internals';
+import { addToClosed, changeOrigin } from './canvas-yjs-internals';
 import { encodeDeletions } from './yjs-update-parts';
 
 /** What the edits since the last repair left for the next one. */
@@ -75,6 +80,8 @@ type Unsettled = {
   moved: ID[];
   /** Letters that someone deleted while someone else moved them. */
   deleted: ID[];
+  /** Letters that were taken out for a cut, or whose cut someone took back. */
+  released: Stretch[];
   stranded: Stranded[];
   overtaken: Overtaken[];
   overtaking: Overtaking[];
@@ -87,6 +94,7 @@ type Unsettled = {
 const nothingUnsettled = (): Unsettled => ({
   moved: [],
   deleted: [],
+  released: [],
   stranded: [],
   overtaken: [],
   overtaking: [],
@@ -171,11 +179,38 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     return findMoves(transaction);
   };
 
+  /** Records what an edit of this person deleted on purpose, as part of that edit. */
+  const recordCuts = (transaction: Transaction, moves: Move[]) => {
+    const isUndo = transaction.origin instanceof UndoManager;
+    // Text that only moved would look deleted.
+    if (isUndo && undo.wasTooLong()) return;
+    const isOthers = ({ client }: ID) => client !== doc.clientID;
+    const deleted: Stretch[] = [];
+    iterateDeletedStructs(transaction, transaction.deleteSet, (struct) => {
+      if (!(struct instanceof Item) || textOf(struct) === null) return;
+      const { id, length } = struct;
+      if (id.clock >= (transaction.beforeState.get(id.client) ?? 0)) return;
+      deleted.push({ from: id, length });
+    });
+    const stayed = without(deleteSetOf(deleted), deleteSetOf(moves));
+    const cuts = joinStretches(
+      index
+        .runsOf(stretchesOf(stayed), isOthers)
+        // Redo has already put this person's cut back. Undo can take a second copy away, which is not the letter.
+        .filter(({ isCut, live }) => !isCut && !(isUndo && live.length > 0))
+    );
+    if (cuts.length === 0) return;
+    const first = createID(doc.clientID, getState(doc.store, doc.clientID));
+    addToClosed(doc, transaction, () => cutsOf(doc).push(cuts.map(encodeCut)));
+    index.addCuts(cuts.map((cut, i) => ({ ...cut, entry: idAt(first, i) })));
+  };
+
   const onLocalEdit = (transaction: Transaction) => {
     const { moved } = index.learn(transaction);
     unsettled.moved = unsettled.moved.concat(moved);
     index.erase([transaction.deleteSet]);
     const moves = finishLocalEdit(transaction);
+    recordCuts(transaction, moves);
     unrecorded = unrecorded.concat(moves);
     if (moves.length > 0)
       reordering = { before: order.read(transaction), moves };
@@ -208,7 +243,7 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
 
   const onRemoteEdit = (transaction: Transaction) => {
     order.watch(transaction);
-    const { moved, deleted, erased, placed, ordered, early } =
+    const { moved, deleted, erased, placed, ordered, early, withheld } =
       index.learn(transaction);
     order.forget(early);
     // A row that a repair moved is where it belongs. Letters it put back in order are what the check compares.
@@ -244,6 +279,12 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
     // A repair has no sender. What it deletes, it deletes on purpose.
     index.erase(transaction.local ? [transaction.deleteSet] : sent);
     sent = [];
+    if (transaction.beforeState.size > 0) {
+      unsettled.released = unsettled.released.concat(
+        withheld,
+        readOldCuts(transaction)
+      );
+    }
     if (changedLog(transaction)) {
       const isLost = ({ ids }: Stranded) =>
         toStretches(ids).some(({ from, length }) => {
@@ -387,6 +428,10 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       ...crossed.filter(({ wasErased }) => wasErased),
     ].flatMap(({ keep, extra }) => (keep ? [keep, ...extra] : extra));
     const erasures = toStretches(gone.sort(byAge));
+    const withheld = index
+      .runsOf(erasures)
+      .filter(({ from, isCut }) => isCut && isLive(doc, from))
+      .map(({ from, length }): Mark => ({ kind: 'withheld', from, length }));
     for (const letters of erasures) removeLetters(letters, transaction);
     // A copy that already went down with its row counts too. Its author may be putting it back right now.
     index.erase([deleteSetOf(erasures)]);
@@ -422,14 +467,16 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
         splitRow(keep, gone, transaction)
       )
     );
-    return toMoves([...links.values(), ...split]);
+    return { moves: toMoves([...links.values(), ...split]), marks: withheld };
   };
 
   const settleStranded = ({ stranded }: Unsettled, transaction: Transaction) =>
     // Back to front, so two stretches typed after the same letter keep their order.
     stranded.reverse().flatMap((letters) => {
-      const isPlaced = letters.ids.map(
-        (id) => index.linksFrom(id).length > 0 && !index.settle(id).isLost
+      const isPlaced = index.whileUnchanged(() =>
+        letters.ids.map(
+          (id) => index.linksFrom(id).length > 0 && !index.settle(id).isLost
+        )
       );
       if (isPlaced.includes(true)) remember([letters]);
       const rest: Stranded[] = [];
@@ -487,10 +534,16 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       let marks: Mark[] = [];
       if (current.moved.length + current.deleted.length > 0) {
         // Stranded text waits for the repair after this one, when the extra copies are gone.
+        unsettled.released = current.released;
         unsettled.stranded = current.stranded;
         unsettled.overtaken = current.overtaken;
         unsettled.overtaking = current.overtaking;
-        moves = settleCopies(current, transaction);
+        ({ moves, marks } = settleCopies(current, transaction));
+      } else if (current.released.length > 0) {
+        unsettled.stranded = current.stranded;
+        unsettled.overtaken = current.overtaken;
+        unsettled.overtaking = current.overtaking;
+        moves = undo.release(current.released, transaction);
       } else if (current.misplaced) {
         moves = order.putBack(current.misplaced, transaction);
         marks = markAs('ordered', moves);
@@ -501,7 +554,9 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
         // Others saw these rows the wrong way round, and would put the letters back in that order.
         marks = markAs('placed', rows);
       }
-      if (moves.length > 0) log.push([...moves, ...marks].map(encodeEntry));
+      if (moves.length + marks.length > 0) {
+        log.push([...moves, ...marks].map(encodeEntry));
+      }
       tidyRows(transaction);
     }, REPAIR);
   };
@@ -526,6 +581,8 @@ export function trackTextMoves(doc: Doc, awareness: Awareness) {
       const { moved, deleted, stranded, overtaken, overtaking, caretMoved } =
         unsettled;
       if (moved.length + deleted.length > 0) return repair;
+      unsettled.released = undo.findReleased(unsettled.released);
+      if (unsettled.released.length > 0) return repair;
       if (stranded.length + overtaken.length + overtaking.length > 0) {
         return repair;
       }

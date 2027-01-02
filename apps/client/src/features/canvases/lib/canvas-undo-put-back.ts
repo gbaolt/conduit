@@ -41,7 +41,10 @@ import {
 } from './canvas-yjs-internals';
 
 /** One step of undo or redo. It deletes what is in `insertions` and brings back what is in `deletions`. */
-export type UndoStep = UndoManager['undoStack'][number];
+export type UndoStep = Pick<
+  UndoManager['undoStack'][number],
+  'insertions' | 'deletions'
+>;
 
 /** The items that hold these letters and nothing else. */
 export function itemsIn(

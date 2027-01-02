@@ -59,7 +59,7 @@ type Seen = {
   onPurpose: Stretch[];
   /** Letters that someone else put back in the order they know. */
   putBack: Stretch[];
-  /** Letters that are gone, though nobody erased them. Their author puts them back. */
+  /** Letters that are gone and can come back, by a repair of their author or by an undo. */
   missing: ID[];
 };
 
@@ -353,11 +353,12 @@ export function createOrderKeeper(doc: Doc, index: MoveIndex) {
     order.flatMap(({ from, length }) => {
       const missing: ID[] = [];
       for (let i = 0; i < length; ) {
-        const run = index.settleRun(idAt(from, i));
+        const first = idAt(from, i);
+        const run = index.settleRun(first);
         const end = Math.min(length, i + run.length);
-        for (; i < end; i++) {
-          if (run.settled.isLost) missing.push(idAt(from, i));
-        }
+        // A letter that was cut comes back too, once everyone who cut it has undone that.
+        const canReturn = run.settled.isLost || index.isCut(first) === true;
+        for (; i < end; i++) if (canReturn) missing.push(idAt(from, i));
       }
       return missing;
     });

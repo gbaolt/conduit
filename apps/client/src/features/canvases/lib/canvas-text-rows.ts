@@ -42,6 +42,41 @@ export const deleteSetOf = (letters: Stretch[]) => {
   return mergeDeleteSets([set]);
 };
 
+type DeleteSet = ReturnType<typeof deleteSetOf>;
+
+export const stretchesOf = ({ clients }: DeleteSet): Stretch[] =>
+  [...clients].flatMap(([client, stretches]) =>
+    stretches.map(({ clock, len }) => ({
+      from: createID(client, clock),
+      length: len,
+    }))
+  );
+
+/** The same letters in as few stretches as possible. */
+export const joinStretches = (letters: Stretch[]) =>
+  stretchesOf(deleteSetOf(letters));
+
+/** `ids` without some of them. */
+export const without = (ids: DeleteSet, some: DeleteSet) => {
+  const rest = createDeleteSet();
+  for (const [client, stretches] of ids.clients) {
+    const gone = some.clients.get(client) ?? [];
+    const kept: { clock: number; len: number }[] = [];
+    for (const { clock, len } of stretches) {
+      let from = clock;
+      for (const cut of gone) {
+        if (cut.clock + cut.len <= from || cut.clock >= clock + len) continue;
+        if (cut.clock > from) kept.push({ clock: from, len: cut.clock - from });
+        from = cut.clock + cut.len;
+      }
+      if (from < clock + len)
+        kept.push({ clock: from, len: clock + len - from });
+    }
+    if (kept.length > 0) rest.clients.set(client, kept);
+  }
+  return rest;
+};
+
 export const textOf = ({ content }: Item) =>
   content instanceof ContentString ? content.str : null;
 
